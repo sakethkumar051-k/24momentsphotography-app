@@ -1,0 +1,143 @@
+import { z } from 'zod';
+import { FieldValue } from 'firebase-admin/firestore';
+import { adminDb } from '@/lib/firebase-admin';
+import { defineFn, FnError } from '@/lib/api-fn';
+import { sendPushNotification } from '@/lib/notifications';
+
+const Schema = z.object({
+  weddingId: z.string().min(1),
+  eventId: z.string().min(1),
+  side: z.enum(['bride', 'groom']),
+  teamLeadId: z.string().min(1).nullable(),
+  photographerIds: z.array(z.string().min(1)).max(10).default([]),
+  videographerIds: z.array(z.string().min(1)).max(10).default([]),
+});
+
+async function getNames(uids: string[]): Promise<Record<string, string>> {
+  if (uids.length === 0) return {};
+  const uniq = Array.from(new Set(uids));
+  const snaps = await Promise.all(
+    uniq.map((uid) => adminDb.collection('users').doc(uid).get()),
+  );
+  const map: Record<string, string> = {};
+  snaps.forEach((s) => {
+    const data = s.data();
+    if (data) map[s.id] = data.name ?? 'Team member';
+  });
+  return map;
+}
+
+export const POST = defineFn(
+  async (_ctx, input) => {
+    const ref = adminDb.collection('weddings').doc(input.weddingId);
+    const eventRef = ref.collection('events').doc(input.eventId);
+    const [weddingSnap, eventSnap] = await Promise.all([
+      ref.get(),
+      eventRef.get(),
+    ]);
+    if (!weddingSnap.exists) throw new FnError('Wedding not found', 404);
+    if (!eventSnap.exists) throw new FnError('Event not found', 404);
+    const wedding = weddingSnap.data()!;
+    const event = eventSnap.data()!;
+
+    const photographerIds = input.photographerIds ?? [];
+    const videographerIds = input.videographerIds ?? [];
+
+    const allUids = ([] as string[]).concat(
+      input.teamLeadId ? [input.teamLeadId] : [],
+      photographerIds,
+      videographerIds,
+    );
+    const names = await getNames(allUids);
+
+    const sideKey: 'brideSide' | 'groomSide' =
+      input.side === 'bride' ? 'brideSide' : 'groomSide';
+
+    const update: Record<string, unknown> = {
+      [`${sideKey}.teamLeadId`]: input.teamLeadId,
+      [`${sideKey}.teamLeadName`]: input.teamLeadId
+        ? names[input.teamLeadId] ?? null
+        : null,
+      [`${sideKey}.photographerIds`]: photographerIds,
+      [`${sideKey}.photographerNames`]: photographerIds.map(
+        (id) => names[id] ?? 'Photographer',
+      ),
+      [`${sideKey}.videographerIds`]: videographerIds,
+      [`${sideKey}.videographerNames`]: videographerIds.map(
+        (id) => names[id] ?? 'Videographer',
+      ),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+
+    const anyAssigned =
+      input.teamLeadId ||
+      photographerIds.length > 0 ||
+      videographerIds.length > 0;
+    if (event.status === 'scheduled' && anyAssigned) {
+      update.status = 'team_assigned';
+    }
+
+    await eventRef.update(update);
+
+    const oldSide = event[sideKey] ?? {};
+    const oldList = ([] as string[]).concat(
+      oldSide.teamLeadId ? [oldSide.teamLeadId] : [],
+      oldSide.photographerIds ?? [],
+      oldSide.videographerIds ?? [],
+    );
+    const oldMembers = new Set<string>(oldList);
+    const newMembers = new Set<string>(allUids);
+    const added: string[] = [];
+    newMembers.forEach((u) => {
+      if (!oldMembers.has(u)) added.push(u);
+    });
+    const removed: string[] = [];
+    oldMembers.forEach((u) => {
+      if (!newMembers.has(u)) removed.push(u);
+    });
+
+    const eventLabel = event.eventType ?? 'event';
+    const eventDate = event.eventDate?.toDate?.();
+    const dateStr = eventDate
+      ? eventDate.toLocaleDateString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        })
+      : '';
+    const coupleLabel =
+      wedding.brideName && wedding.groomName
+        ? `${wedding.brideName} & ${wedding.groomName}`
+        : 'a wedding';
+
+    await Promise.all([
+      ...added.map((uid) =>
+        sendPushNotification(
+          uid,
+          'New assignment',
+          `${coupleLabel} — ${eventLabel}${dateStr ? ` on ${dateStr}` : ''}`,
+          {
+            type: 'event_assigned',
+            weddingId: input.weddingId,
+            eventId: input.eventId,
+          },
+        ),
+      ),
+      ...removed.map((uid) =>
+        sendPushNotification(
+          uid,
+          'Assignment updated',
+          `You've been unassigned from ${eventLabel}`,
+          {
+            type: 'event_assigned',
+            weddingId: input.weddingId,
+            eventId: input.eventId,
+          },
+        ),
+      ),
+    ]);
+
+    return { success: true };
+  },
+  { schema: Schema, requireRole: 'admin' },
+);

@@ -1,0 +1,57 @@
+import React from 'react';
+import { Tabs } from 'expo-router';
+
+import FloatingCircleTabBar, { type GetTabIcon } from '../../components/ui/FloatingCircleTabBar';
+
+const HIDDEN = new Set(['job/[id]', 'wedding-event/[weddingId]/[eventId]']);
+
+const getPhotographerIcon: GetTabIcon = (routeName, focused) => {
+  switch (routeName) {
+    case 'index':
+      return focused ? 'briefcase' : 'briefcase-outline';
+    case 'assignments':
+      return focused ? 'list-circle' : 'list-circle-outline';
+    case 'history':
+      return focused ? 'time' : 'time-outline';
+    case 'certificates':
+      return focused ? 'ribbon' : 'ribbon-outline';
+    case 'notifications':
+      return focused ? 'notifications' : 'notifications-outline';
+    case 'profile':
+      return focused ? 'person' : 'person-outline';
+    default:
+      return 'ellipse-outline';
+  }
+};
+
+function PhotographerTabBar(props: any) {
+  return (
+    <FloatingCircleTabBar {...props} hiddenRouteNames={HIDDEN} getIcon={getPhotographerIcon} />
+  );
+}
+
+export default function PhotographerLayout() {
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarShowLabel: false,
+        tabBarStyle: {
+          backgroundColor: 'transparent',
+          borderTopWidth: 0,
+          elevation: 0,
+          shadowOpacity: 0,
+        },
+      }}
+      tabBar={(props) => <PhotographerTabBar {...props} />}
+    >
+      <Tabs.Screen name="index" options={{ title: 'Jobs' }} />
+      <Tabs.Screen name="assignments" options={{ title: 'Work' }} />
+      <Tabs.Screen name="history" options={{ title: 'History' }} />
+      <Tabs.Screen name="certificates" options={{ title: 'Certs' }} />
+      <Tabs.Screen name="notifications" options={{ title: 'Alerts' }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+      <Tabs.Screen name="job/[id]" options={{ href: null }} />
+    </Tabs>
+  );
+}

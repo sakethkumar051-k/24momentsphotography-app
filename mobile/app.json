@@ -1,0 +1,83 @@
+{
+  "expo": {
+    "name": "Team24Moments",
+    "slug": "team24moments",
+    "version": "1.0.0",
+    "scheme": "team24moments",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/brand-logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0A0A0F"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.team24moments.app",
+      "googleServicesFile": "./GoogleService-Info.plist",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "We need your location to track job progress and provide accurate work logs.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "We need your location to track job progress while on assignment.",
+        "NSPhotoLibraryUsageDescription": "Save delivered photos to your camera roll.",
+        "NSPhotoLibraryAddUsageDescription": "Save delivered photos to your camera roll.",
+        "NSCameraUsageDescription": "Take profile photos.",
+        "UIBackgroundModes": [
+          "location",
+          "remote-notification"
+        ]
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1A1A2E"
+      },
+      "package": "com.team24moments.app",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "READ_MEDIA_IMAGES",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE",
+        "POST_NOTIFICATIONS"
+      ],
+      "config": {
+        "googleMaps": {
+          "apiKey": "YOUR_ANDROID_GOOGLE_MAPS_API_KEY"
+        }
+      }
+    },
+    "plugins": [
+      "@react-native-firebase/app",
+      "@react-native-firebase/auth",
+      "@react-native-firebase/messaging",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow Team24Moments to use your location for job tracking."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow Team24Moments to save delivered photos to your gallery.",
+          "savePhotosPermission": "Allow Team24Moments to save delivered photos to your gallery."
+        }
+      ],
+      "expo-font"
+    ],
+    "extra": {
+      "router": {
+        "origin": false
+      }
+    }
+  }
+}

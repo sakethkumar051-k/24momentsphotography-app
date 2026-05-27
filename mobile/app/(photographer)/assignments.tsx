@@ -1,0 +1,674 @@
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+  Modal,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  collection,
+  onSnapshot,
+  orderBy,
+  query,
+  where,
+  getDocs,
+  addDoc,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { callFn } from '../../lib/callFn';
+
+import { db } from '../../lib/firebase';
+import { useAuth } from '../../hooks/useAuth';
+import { COLORS, FONTS, formatDate } from '../../constants';
+import { Card, ScreenHeader, GoldButton, OutlineButton } from '../../components/ui';
+import type {
+  WorkAssignmentDocument,
+  WorkAssignmentStatus,
+  StorageRecordDocument,
+} from '../../types';
+import { log } from '@/lib/log';
+
+const STATUS_LABEL: Record<WorkAssignmentStatus, string> = {
+  pending: 'Pending',
+  in_progress: 'In progress',
+  done: 'Done',
+  blocked: 'Blocked',
+};
+
+const STATUS_COLOR: Record<WorkAssignmentStatus, string> = {
+  pending: '#8A8A9A',
+  in_progress: '#F59E0B',
+  done: '#10B981',
+  blocked: '#EF4444',
+};
+
+export default function AssignmentsScreen() {
+  const { user, userDoc } = useAuth();
+  const [assignments, setAssignments] = useState<WorkAssignmentDocument[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [logTarget, setLogTarget] = useState<WorkAssignmentDocument | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!user) return;
+    const q = query(
+      collection(db, 'workAssignments'),
+      where('assigneeUid', '==', user.uid),
+      orderBy('workDate', 'asc'),
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setAssignments(
+          snap.docs.map(
+            (d) => ({ id: d.id, ...d.data() } as WorkAssignmentDocument),
+          ),
+        );
+        setLoading(false);
+      },
+      (err) => {
+        log.warn('assignments listener', err);
+        setLoading(false);
+      },
+    );
+    return () => unsub();
+  }, [user]);
+
+  async function setStatus(
+    a: WorkAssignmentDocument,
+    status: WorkAssignmentStatus,
+  ) {
+    try {
+      await callFn('setWorkAssignmentStatus', {
+        assignmentId: a.id,
+        status,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not update';
+      Alert.alert('Error', msg);
+    }
+  }
+
+  // Group by day for a "day-by-day" view.
+  const groups = React.useMemo(() => {
+    const map = new Map<string, WorkAssignmentDocument[]>();
+    for (const a of assignments) {
+      const d = a.workDate?.toDate?.();
+      const key = d
+        ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+        : 'Undated';
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(a);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [assignments]);
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <ScreenHeader title="My Work" />
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={COLORS.accent} size="large" />
+        </View>
+      ) : assignments.length === 0 ? (
+        <View style={styles.center}>
+          <Ionicons name="checkmark-done" size={36} color={COLORS.accent} />
+          <Text style={styles.emptyTitle}>You&apos;re all clear</Text>
+          <Text style={styles.emptyBody}>
+            New assignments will appear here as soon as the studio schedules
+            them.
+          </Text>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.scroll}>
+          {groups.map(([day, items]) => (
+            <View key={day} style={styles.daySection}>
+              <Text style={styles.dayHeader}>
+                {day === 'Undated'
+                  ? 'Undated'
+                  : formatDate(new Date(`${day}T12:00:00`))}
+              </Text>
+              {items.map((a) => (
+                <Card key={a.id} style={styles.card}>
+                  <View style={styles.cardHead}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.cardTitle}>{a.title}</Text>
+                      <Text style={styles.cardParent}>{a.parentLabel}</Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.statusPill,
+                        {
+                          backgroundColor: `${STATUS_COLOR[a.status]}22`,
+                          borderColor: `${STATUS_COLOR[a.status]}55`,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.statusPillText,
+                          { color: STATUS_COLOR[a.status] },
+                        ]}
+                      >
+                        {STATUS_LABEL[a.status]}
+                      </Text>
+                    </View>
+                  </View>
+                  {a.description ? (
+                    <Text style={styles.cardDesc}>{a.description}</Text>
+                  ) : null}
+                  <DiskInfo parentId={a.parentId} />
+                  <View style={styles.actionsRow}>
+                    {a.status !== 'in_progress' && a.status !== 'done' && (
+                      <ActionBtn
+                        icon="play"
+                        label="Start"
+                        onPress={() => setStatus(a, 'in_progress')}
+                      />
+                    )}
+                    {a.status !== 'done' && (
+                      <ActionBtn
+                        icon="checkmark"
+                        label="Done"
+                        primary
+                        onPress={() => setStatus(a, 'done')}
+                      />
+                    )}
+                    {a.status !== 'blocked' && a.status !== 'done' && (
+                      <ActionBtn
+                        icon="alert-circle"
+                        label="Blocked"
+                        onPress={() =>
+                          Alert.alert(
+                            'Mark blocked?',
+                            'You can resume this assignment later.',
+                            [
+                              { text: 'Cancel', style: 'cancel' },
+                              {
+                                text: 'Mark blocked',
+                                style: 'destructive',
+                                onPress: () => setStatus(a, 'blocked'),
+                              },
+                            ],
+                          )
+                        }
+                      />
+                    )}
+                    {a.status === 'done' && (
+                      <Text style={styles.completedHint}>
+                        ✓ Completed
+                        {a.completedAt?.toDate
+                          ? ` ${formatDate(a.completedAt.toDate())}`
+                          : ''}
+                      </Text>
+                    )}
+                    <ActionBtn
+                      icon="document-text-outline"
+                      label="Log work"
+                      onPress={() => setLogTarget(a)}
+                    />
+                  </View>
+                </Card>
+              ))}
+            </View>
+          ))}
+        </ScrollView>
+      )}
+
+      <WorkLogModal
+        assignment={logTarget}
+        userUid={user?.uid ?? null}
+        userRole={userDoc?.role ?? null}
+        onClose={() => setLogTarget(null)}
+      />
+    </SafeAreaView>
+  );
+}
+
+function WorkLogModal({
+  assignment,
+  userUid,
+  userRole,
+  onClose,
+}: {
+  assignment: WorkAssignmentDocument | null;
+  userUid: string | null;
+  userRole: string | null;
+  onClose: () => void;
+}) {
+  const [hours, setHours] = useState('');
+  const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (assignment) {
+      setHours('');
+      setNotes('');
+    }
+  }, [assignment]);
+
+  if (!assignment) return null;
+
+  async function submit() {
+    if (!userUid || !assignment) return;
+    const h = parseFloat(hours);
+    if (isNaN(h) || h <= 0) {
+      Alert.alert('Hours required', 'Enter a positive number of hours.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const isPhotographer =
+        userRole === 'photographer' || userRole === 'videographer';
+      const data: Record<string, unknown> = {
+        submittedByUid: userUid,
+        submittedByRole: userRole ?? 'editor',
+        kind: userRole ?? 'editor',
+        assignmentId: assignment.id,
+        parentType: assignment.parentType,
+        parentId: assignment.parentId,
+        hoursWorked: h,
+        notes: notes.trim(),
+        submittedAt: serverTimestamp(),
+      };
+      if (assignment.bookingId) data.bookingId = assignment.bookingId;
+      if (assignment.weddingId) data.weddingId = assignment.weddingId;
+      if (assignment.weddingEventId)
+        data.weddingEventId = assignment.weddingEventId;
+      // Photographers keep `photographerId` so the legacy GPS-log flow + admin
+      // queries on that field continue to find their entries.
+      if (isPhotographer) data.photographerId = userUid;
+
+      await addDoc(collection(db, 'workLogs'), data);
+      Alert.alert('Logged', 'Your work log has been recorded.');
+      onClose();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not log work';
+      Alert.alert('Error', msg);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={logStyles.backdrop}
+      >
+        <View style={logStyles.sheet}>
+          <View style={logStyles.head}>
+            <Text style={logStyles.title}>Log work</Text>
+            <TouchableOpacity onPress={onClose} hitSlop={10}>
+              <Ionicons name="close" size={20} color={COLORS.textSecondary} />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={logStyles.parent}>{assignment.title}</Text>
+          <Text style={logStyles.parentSub}>{assignment.parentLabel}</Text>
+
+          <Text style={logStyles.label}>HOURS WORKED</Text>
+          <TextInput
+            style={logStyles.input}
+            keyboardType="numeric"
+            placeholder="e.g. 4.5"
+            placeholderTextColor={COLORS.textTertiary}
+            value={hours}
+            onChangeText={setHours}
+          />
+
+          <Text style={logStyles.label}>NOTES</Text>
+          <TextInput
+            style={[logStyles.input, logStyles.textarea]}
+            placeholder="What did you complete? Anything blocked?"
+            placeholderTextColor={COLORS.textTertiary}
+            value={notes}
+            onChangeText={setNotes}
+            multiline
+            textAlignVertical="top"
+          />
+
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+            <OutlineButton
+              title="Cancel"
+              onPress={onClose}
+              style={{ flex: 1 }}
+            />
+            <GoldButton
+              title="Submit"
+              onPress={submit}
+              loading={submitting}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const logStyles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    backgroundColor: COLORS.bgCard,
+    paddingTop: 18,
+    paddingHorizontal: 20,
+    paddingBottom: Platform.OS === 'ios' ? 36 : 20,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderTopWidth: 1,
+    borderColor: COLORS.border,
+  },
+  head: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  title: {
+    fontSize: 16,
+    fontFamily: FONTS.headingMedium,
+    color: COLORS.textPrimary,
+  },
+  parent: {
+    marginTop: 4,
+    fontSize: 14,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.textPrimary,
+  },
+  parentSub: {
+    marginTop: 2,
+    marginBottom: 16,
+    fontSize: 11,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+  },
+  label: {
+    marginTop: 10,
+    marginBottom: 6,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.accent,
+  },
+  input: {
+    backgroundColor: COLORS.bgElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: COLORS.textPrimary,
+    fontFamily: FONTS.body,
+    fontSize: 14,
+  },
+  textarea: {
+    minHeight: 80,
+  },
+});
+
+function DiskInfo({ parentId }: { parentId: string }) {
+  const [records, setRecords] = useState<StorageRecordDocument[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const snap = await getDocs(
+          query(
+            collection(db, 'storageRecords'),
+            where('parentId', '==', parentId),
+          ),
+        );
+        if (cancelled) return;
+        setRecords(
+          snap.docs.map(
+            (d) => ({ id: d.id, ...d.data() } as StorageRecordDocument),
+          ),
+        );
+      } catch {
+        // Permission errors here are normal until rules + records propagate;
+        // fall through to "no disks".
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [parentId]);
+
+  if (loading || records.length === 0) return null;
+  return (
+    <View style={diskStyles.wrap}>
+      <Text style={diskStyles.label}>HARD DISKS</Text>
+      {records.map((r) => (
+        <View key={r.id} style={diskStyles.row}>
+          <Ionicons
+            name="server-outline"
+            size={14}
+            color={COLORS.accent}
+          />
+          <View style={{ flex: 1 }}>
+            <Text style={diskStyles.disk}>
+              {r.diskName}{' '}
+              {r.driveNumber ? (
+                <Text style={diskStyles.muted}>#{r.driveNumber}</Text>
+              ) : null}
+            </Text>
+            {r.physicalLocation ? (
+              <Text style={diskStyles.muted}>{r.physicalLocation}</Text>
+            ) : null}
+            {r.folderPath ? (
+              <Text style={diskStyles.path} numberOfLines={2}>
+                {r.folderPath}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function ActionBtn({
+  icon,
+  label,
+  primary,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  primary?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      style={[styles.actionBtn, primary && styles.actionBtnPrimary]}
+      onPress={onPress}
+      activeOpacity={0.85}
+    >
+      <Ionicons
+        name={icon}
+        size={14}
+        color={primary ? '#0A0A0F' : COLORS.accent}
+      />
+      <Text
+        style={[
+          styles.actionBtnText,
+          primary && styles.actionBtnTextPrimary,
+        ]}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 30,
+    paddingVertical: 60,
+  },
+  emptyTitle: {
+    marginTop: 14,
+    fontSize: 18,
+    fontFamily: FONTS.headingMedium,
+    color: COLORS.textPrimary,
+  },
+  emptyBody: {
+    marginTop: 6,
+    fontSize: 13,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  scroll: { padding: 18, paddingBottom: 120 },
+  daySection: { marginBottom: 18 },
+  dayHeader: {
+    fontSize: 11,
+    letterSpacing: 1.4,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.accent,
+    marginBottom: 8,
+  },
+  card: {
+    padding: 14,
+    marginBottom: 10,
+    backgroundColor: COLORS.bgCard,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 14,
+  },
+  cardHead: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  cardTitle: {
+    fontSize: 14,
+    fontFamily: FONTS.headingMedium,
+    color: COLORS.textPrimary,
+  },
+  cardParent: {
+    marginTop: 2,
+    fontSize: 11,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+  },
+  cardDesc: {
+    marginTop: 8,
+    fontSize: 13,
+    fontFamily: FONTS.body,
+    color: COLORS.textPrimary,
+    lineHeight: 18,
+  },
+  statusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 99,
+    borderWidth: 1,
+  },
+  statusPillText: {
+    fontSize: 10,
+    letterSpacing: 0.5,
+    fontFamily: FONTS.bodySemiBold,
+  },
+  actionsRow: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    alignItems: 'center',
+  },
+  actionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.4)',
+  },
+  actionBtnPrimary: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  actionBtnText: {
+    fontSize: 12,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.accent,
+  },
+  actionBtnTextPrimary: { color: '#0A0A0F' },
+  completedHint: {
+    fontSize: 12,
+    fontFamily: FONTS.bodyMedium,
+    color: '#10B981',
+  },
+});
+
+const diskStyles = StyleSheet.create({
+  wrap: {
+    marginTop: 10,
+    paddingTop: 10,
+    paddingHorizontal: 10,
+    paddingBottom: 8,
+    borderRadius: 10,
+    backgroundColor: 'rgba(201,168,76,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.18)',
+  },
+  label: {
+    fontSize: 10,
+    letterSpacing: 1.2,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.accent,
+    marginBottom: 6,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  disk: {
+    fontSize: 13,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.textPrimary,
+  },
+  muted: {
+    fontSize: 11,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+  },
+  path: {
+    marginTop: 2,
+    fontSize: 11,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+  },
+});

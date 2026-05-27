@@ -1,0 +1,197 @@
+import { z } from 'zod';
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { adminDb } from '@/lib/firebase-admin';
+import { defineFn, FnError } from '@/lib/api-fn';
+import { sendPushNotification } from '@/lib/notifications';
+
+const STAGE_VALUES = [
+  'preparing',
+  'crew_dispatched',
+  'on_site',
+  'shoot_in_progress',
+  'shoot_complete',
+  'data_first_copy',
+  'data_copied',
+  'sent_to_editing',
+  'editing',
+  'review_ready',
+  'delivered',
+] as const;
+type Stage = (typeof STAGE_VALUES)[number];
+
+const STAGE_LABELS: Record<Stage, string> = {
+  preparing: 'Preparing',
+  crew_dispatched: 'Crew dispatched',
+  on_site: 'Crew on site',
+  shoot_in_progress: 'Shoot in progress',
+  shoot_complete: 'Shoot complete',
+  data_first_copy: 'First copy completed',
+  data_copied: 'Data copied',
+  sent_to_editing: 'Sent to editing',
+  editing: 'Editing in progress',
+  review_ready: 'Ready for review',
+  delivered: 'Delivered',
+};
+
+const Schema = z.discriminatedUnion('target', [
+  z.object({
+    target: z.literal('booking'),
+    bookingId: z.string().min(1),
+    stage: z.enum(STAGE_VALUES),
+    note: z.string().max(500).optional(),
+  }),
+  z.object({
+    target: z.literal('weddingEvent'),
+    weddingId: z.string().min(1),
+    eventId: z.string().min(1),
+    stage: z.enum(STAGE_VALUES),
+    note: z.string().max(500).optional(),
+  }),
+]);
+
+function deriveBookingStatus(stage: Stage): Record<string, string> {
+  if (stage === 'delivered' || stage === 'review_ready') {
+    return { status: 'delivered' };
+  }
+  if (
+    stage === 'shoot_complete' ||
+    stage === 'data_first_copy' ||
+    stage === 'data_copied' ||
+    stage === 'sent_to_editing' ||
+    stage === 'editing'
+  ) {
+    return { status: 'completed' };
+  }
+  if (stage === 'shoot_in_progress' || stage === 'on_site') {
+    return { status: 'in_progress' };
+  }
+  return {};
+}
+
+function deriveEventStatus(stage: Stage): Record<string, string> {
+  if (stage === 'delivered' || stage === 'review_ready') {
+    return { status: 'delivered' };
+  }
+  if (
+    stage === 'shoot_complete' ||
+    stage === 'data_first_copy' ||
+    stage === 'data_copied' ||
+    stage === 'sent_to_editing' ||
+    stage === 'editing'
+  ) {
+    return { status: 'completed' };
+  }
+  if (stage === 'shoot_in_progress' || stage === 'on_site') {
+    return { status: 'in_progress' };
+  }
+  if (stage === 'crew_dispatched') {
+    return { status: 'team_assigned' };
+  }
+  return {};
+}
+
+export const POST = defineFn(
+  async (ctx, input) => {
+    const stageEntry = {
+      stage: input.stage,
+      at: Timestamp.now(),
+      byUid: ctx.uid,
+      ...(input.note ? { note: input.note } : {}),
+    };
+
+    if (input.target === 'booking') {
+      // Bookings: admin only.
+      const callerSnap = await adminDb.collection('users').doc(ctx.uid).get();
+      const role = ctx.role ?? callerSnap.data()?.role;
+      if (role !== 'admin') {
+        throw new FnError('Admin only', 403);
+      }
+      const ref = adminDb.collection('bookings').doc(input.bookingId);
+      const snap = await ref.get();
+      if (!snap.exists) throw new FnError('Booking not found', 404);
+      await ref.update({
+        progress: {
+          stage: input.stage,
+          history: FieldValue.arrayUnion(stageEntry),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        ...deriveBookingStatus(input.stage),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      const customerId = snap.data()?.customerId;
+      if (customerId) {
+        await sendPushNotification(
+          customerId,
+          'Booking update',
+          STAGE_LABELS[input.stage],
+          { type: 'booking_status', bookingId: input.bookingId },
+        );
+      }
+      return { success: true };
+    }
+
+    // Wedding event branch — admin OR assigned crew.
+    const eventRef = adminDb
+      .collection('weddings')
+      .doc(input.weddingId)
+      .collection('events')
+      .doc(input.eventId);
+    const eventSnap = await eventRef.get();
+    if (!eventSnap.exists) throw new FnError('Event not found', 404);
+    const eventData = eventSnap.data()!;
+
+    const callerSnap = await adminDb.collection('users').doc(ctx.uid).get();
+    const role = ctx.role ?? callerSnap.data()?.role;
+    const isAdmin = role === 'admin';
+    const isCrew =
+      ctx.uid === eventData.brideSide?.teamLeadId ||
+      ctx.uid === eventData.groomSide?.teamLeadId ||
+      (Array.isArray(eventData.brideSide?.photographerIds) &&
+        eventData.brideSide.photographerIds.includes(ctx.uid)) ||
+      (Array.isArray(eventData.groomSide?.photographerIds) &&
+        eventData.groomSide.photographerIds.includes(ctx.uid)) ||
+      (Array.isArray(eventData.brideSide?.videographerIds) &&
+        eventData.brideSide.videographerIds.includes(ctx.uid)) ||
+      (Array.isArray(eventData.groomSide?.videographerIds) &&
+        eventData.groomSide.videographerIds.includes(ctx.uid));
+
+    if (!isAdmin && !isCrew) {
+      throw new FnError(
+        'Only admin or assigned crew can update event progress',
+        403,
+      );
+    }
+
+    await eventRef.update({
+      progress: {
+        stage: input.stage,
+        history: FieldValue.arrayUnion(stageEntry),
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      ...deriveEventStatus(input.stage),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    const wedSnap = await adminDb
+      .collection('weddings')
+      .doc(input.weddingId)
+      .get();
+    const customerId = wedSnap.data()?.customerId;
+    if (customerId) {
+      const eventLabel =
+        eventData.customLabel || eventData.eventType || 'Event';
+      await sendPushNotification(
+        customerId,
+        `${eventLabel}`,
+        STAGE_LABELS[input.stage],
+        {
+          type: 'event_progress',
+          weddingId: input.weddingId,
+          eventId: input.eventId,
+        },
+      );
+    }
+    return { success: true };
+  },
+  { schema: Schema },
+);

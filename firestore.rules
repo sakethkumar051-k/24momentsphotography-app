@@ -1,0 +1,418 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Prefer the custom auth claim (set via Admin SDK by setUserRole etc.)
+    // since it's a free read; fall back to the users/{uid} Firestore doc when
+    // the claim isn't populated. The exists() guard avoids a "no such doc"
+    // failure for users that only exist as Firebase Auth records.
+    function userDocRole() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : null;
+    }
+    function tokenRole() {
+      // `'role' in map` is the safe way to check custom-claim presence;
+      // direct member access can throw on absent keys.
+      return isSignedIn() && 'role' in request.auth.token
+        ? request.auth.token.role
+        : null;
+    }
+    function isAdmin() {
+      return isSignedIn() && (tokenRole() == 'admin' || userDocRole() == 'admin');
+    }
+    function isCustomer() {
+      return isSignedIn() && (tokenRole() == 'customer' || userDocRole() == 'customer');
+    }
+    function isTeamMember() {
+      return isSignedIn() && (
+        tokenRole() in ['team_lead', 'photographer', 'videographer', 'editor']
+        || userDocRole() in ['team_lead', 'photographer', 'videographer', 'editor']
+      );
+    }
+    function isActiveUser() {
+      // If a Firestore profile exists, honour its isActive flag; otherwise
+      // treat any signed-in user as active (custom-claim-only admins, etc.).
+      return isSignedIn()
+        && (
+          !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isActive == true
+        );
+    }
+
+    // ── users ──────────────────────────────────────────────────────────────
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      // Users can only create their own document as a customer (admins create
+      // photographers via the Admin SDK, which bypasses rules).
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == 'customer'
+        && request.resource.data.uid == userId;
+
+      // Self-updates can't escalate role or reactivate a deactivated account.
+      // Admins can update anything.
+      allow update: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.auth.uid == userId
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.isActive == resource.data.isActive
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ── bookings ──────────────────────────────────────────────────────────
+    match /bookings/{bookingId} {
+      allow read: if isSignedIn() && (
+        isAdmin()
+        || resource.data.customerId == request.auth.uid
+        || resource.data.assignedPhotographerId == request.auth.uid
+      );
+
+      allow create: if isSignedIn()
+        && isCustomer()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.paymentStatus == 'unpaid'
+        && request.resource.data.assignedPhotographerId == null
+        && !('price' in request.resource.data && request.resource.data.price != null)
+        && (
+          !('quotation' in request.resource.data)
+          || request.resource.data.quotation.status == 'draft'
+        )
+        && (
+          !('advance' in request.resource.data)
+          || request.resource.data.advance.status == 'not_requested'
+        );
+
+      allow update: if isSignedIn() && (
+        isAdmin()
+        || (
+          resource.data.assignedPhotographerId == request.auth.uid
+          // Photographers can only change status and add a rating-visibility flag,
+          // never edit price/payment/assignment/customer fields.
+          && request.resource.data.customerId == resource.data.customerId
+          && request.resource.data.assignedPhotographerId == resource.data.assignedPhotographerId
+          && request.resource.data.price == resource.data.price
+          && request.resource.data.paymentStatus == resource.data.paymentStatus
+          && request.resource.data.paymentId == resource.data.paymentId
+          && request.resource.data.paymentOrderId == resource.data.paymentOrderId
+        )
+        || (
+          // Customers can submit a rating and nothing else.
+          // Quotation/advance are managed only through trusted cloud functions
+          // (Admin SDK), so client-side writes must leave them unchanged.
+          resource.data.customerId == request.auth.uid
+          && request.resource.data.customerId == resource.data.customerId
+          && request.resource.data.status == resource.data.status
+          && request.resource.data.price == resource.data.price
+          && request.resource.data.paymentStatus == resource.data.paymentStatus
+          && request.resource.data.assignedPhotographerId == resource.data.assignedPhotographerId
+          && (
+            !('quotation' in resource.data)
+            || request.resource.data.quotation == resource.data.quotation
+          )
+          && (
+            !('advance' in resource.data)
+            || request.resource.data.advance == resource.data.advance
+          )
+        )
+      );
+      allow delete: if false;
+
+      // ── messages (subcollection) ───────────────────────────────────────
+      match /messages/{messageId} {
+        allow read: if isSignedIn() && (
+          isAdmin()
+          || get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid
+          || get(/databases/$(database)/documents/bookings/$(bookingId)).data.assignedPhotographerId == request.auth.uid
+        );
+        allow create: if isSignedIn()
+          && request.resource.data.senderId == request.auth.uid
+          && (
+            isAdmin()
+            || get(/databases/$(database)/documents/bookings/$(bookingId)).data.assignedPhotographerId == request.auth.uid
+            || get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    // ── payments ──────────────────────────────────────────────────────────
+    match /payments/{paymentId} {
+      allow read: if isSignedIn() && (
+        isAdmin()
+        || resource.data.customerId == request.auth.uid
+      );
+      // Writes happen exclusively from trusted server code (Admin SDK bypasses
+      // rules), so no client writes are allowed.
+      allow write: if false;
+    }
+
+    // ── workLogs ──────────────────────────────────────────────────────────
+    // Photographers' GPS logs use `photographerId`; editor / videographer /
+    // team-lead logs use the more general `submittedByUid`. Both are allowed
+    // and the submitter must be the authed user.
+    match /workLogs/{logId} {
+      allow read: if isSignedIn() && (
+        isAdmin()
+        || (
+          'photographerId' in resource.data
+          && resource.data.photographerId == request.auth.uid
+        )
+        || (
+          'submittedByUid' in resource.data
+          && resource.data.submittedByUid == request.auth.uid
+        )
+      );
+      allow create: if isSignedIn()
+        && (
+          (
+            'photographerId' in request.resource.data
+            && request.resource.data.photographerId == request.auth.uid
+          )
+          || (
+            'submittedByUid' in request.resource.data
+            && request.resource.data.submittedByUid == request.auth.uid
+          )
+        );
+      allow update: if isSignedIn()
+        && (
+          (
+            'photographerId' in resource.data
+            && resource.data.photographerId == request.auth.uid
+          )
+          || (
+            'submittedByUid' in resource.data
+            && resource.data.submittedByUid == request.auth.uid
+          )
+        );
+      allow delete: if false;
+    }
+
+    // ── deliveries ────────────────────────────────────────────────────────
+    // Customers see released deliveries for their bookings or weddings.
+    match /deliveries/{deliveryId} {
+      allow read: if isSignedIn() && (
+        isAdmin()
+        || (
+          resource.data.released == true
+          && (
+            (
+              'bookingId' in resource.data
+              && resource.data.bookingId != null
+              && exists(/databases/$(database)/documents/bookings/$(resource.data.bookingId))
+              && get(/databases/$(database)/documents/bookings/$(resource.data.bookingId)).data.customerId == request.auth.uid
+            )
+            || (
+              'weddingId' in resource.data
+              && resource.data.weddingId != null
+              && exists(/databases/$(database)/documents/weddings/$(resource.data.weddingId))
+              && get(/databases/$(database)/documents/weddings/$(resource.data.weddingId)).data.customerId == request.auth.uid
+            )
+          )
+        )
+      );
+      allow write: if isAdmin();
+    }
+
+    // ── storageRecords ────────────────────────────────────────────────────
+    // Admin always read/write. Crew assigned directly to the parent (booking
+    // event or wedding event) can also read so they know which disk holds
+    // their data. Wedding-event records are matched via a stored
+    // `weddingEventId` that we cross-reference with the event's team rosters.
+    match /storageRecords/{recordId} {
+      function isBookingCrew() {
+        return resource.data.bookingId != null
+          && exists(/databases/$(database)/documents/bookings/$(resource.data.bookingId))
+          && get(/databases/$(database)/documents/bookings/$(resource.data.bookingId)).data.assignedPhotographerId == request.auth.uid;
+      }
+      function isEventCrew() {
+        return resource.data.parentType == 'weddingEvent'
+          && resource.data.weddingId != null
+          && resource.data.weddingEventId != null
+          && exists(/databases/$(database)/documents/weddings/$(resource.data.weddingId)/events/$(resource.data.weddingEventId))
+          && (
+            get(/databases/$(database)/documents/weddings/$(resource.data.weddingId)/events/$(resource.data.weddingEventId)).data.brideSide.teamLeadId == request.auth.uid
+            || get(/databases/$(database)/documents/weddings/$(resource.data.weddingId)/events/$(resource.data.weddingEventId)).data.groomSide.teamLeadId == request.auth.uid
+            || request.auth.uid in get(/databases/$(database)/documents/weddings/$(resource.data.weddingId)/events/$(resource.data.weddingEventId)).data.brideSide.photographerIds
+            || request.auth.uid in get(/databases/$(database)/documents/weddings/$(resource.data.weddingId)/events/$(resource.data.weddingEventId)).data.groomSide.photographerIds
+            || request.auth.uid in get(/databases/$(database)/documents/weddings/$(resource.data.weddingId)/events/$(resource.data.weddingEventId)).data.brideSide.videographerIds
+            || request.auth.uid in get(/databases/$(database)/documents/weddings/$(resource.data.weddingId)/events/$(resource.data.weddingEventId)).data.groomSide.videographerIds
+          );
+      }
+      allow read: if isAdmin()
+        || (
+          isActiveUser() && isTeamMember()
+          && (isBookingCrew() || isEventCrew())
+        );
+      allow write: if isAdmin();
+    }
+
+    // ── workAssignments ───────────────────────────────────────────────────
+    // Admin manages assignments. Assignees can read their own assignments
+    // and update status / startedAt / completedAt fields on them.
+    match /workAssignments/{assignmentId} {
+      allow read: if isSignedIn() && (
+        isAdmin()
+        || resource.data.assigneeUid == request.auth.uid
+      );
+      allow create: if isAdmin();
+      allow update: if isAdmin()
+        || (
+          resource.data.assigneeUid == request.auth.uid
+          && request.resource.data.assigneeUid == resource.data.assigneeUid
+          && request.resource.data.parentId == resource.data.parentId
+          && request.resource.data.title == resource.data.title
+          && request.resource.data.workDate == resource.data.workDate
+          && request.resource.data.createdByAdminId == resource.data.createdByAdminId
+        );
+      allow delete: if isAdmin();
+    }
+
+    // ── ratings ───────────────────────────────────────────────────────────
+    match /ratings/{ratingId} {
+      allow read: if isSignedIn() && (
+        isAdmin()
+        || resource.data.customerId == request.auth.uid
+        || resource.data.photographerId == request.auth.uid
+      );
+      allow create: if isSignedIn()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.stars is number
+        && request.resource.data.stars >= 1
+        && request.resource.data.stars <= 5;
+      allow update, delete: if false;
+    }
+
+    // ── notifications (server writes only) ────────────────────────────────
+    match /notifications/{notifId} {
+      allow read: if isSignedIn() && (
+        isAdmin()
+        || resource.data.userId == request.auth.uid
+      );
+      allow write: if false;
+    }
+
+    // ── weddings ──────────────────────────────────────────────────────────
+    match /weddings/{weddingId} {
+      allow read: if isSignedIn() && (
+        isAdmin()
+        || (isActiveUser() && isCustomer()
+            && resource.data.customerId == request.auth.uid)
+      );
+
+      // Customers create inquiries only — all financial fields start empty.
+      allow create: if isActiveUser()
+        && isCustomer()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'inquiry'
+        && request.resource.data.advance.status == 'not_requested'
+        && request.resource.data.quotation.status == 'draft';
+
+      allow update: if isAdmin();
+      allow delete: if false;
+
+      // ── events subcollection ──────────────────────────────────────────
+      match /events/{eventId} {
+        allow read: if isSignedIn() && (
+          isAdmin()
+          || (
+            isActiveUser()
+            && isCustomer()
+            && get(/databases/$(database)/documents/weddings/$(weddingId)).data.customerId == request.auth.uid
+            && get(/databases/$(database)/documents/weddings/$(weddingId)).data.advance.status == 'paid'
+          )
+          || (
+            isActiveUser()
+            && (
+              request.auth.uid == resource.data.brideSide.teamLeadId
+              || request.auth.uid == resource.data.groomSide.teamLeadId
+              || request.auth.uid in resource.data.brideSide.photographerIds
+              || request.auth.uid in resource.data.brideSide.videographerIds
+              || request.auth.uid in resource.data.groomSide.photographerIds
+              || request.auth.uid in resource.data.groomSide.videographerIds
+            )
+          )
+        );
+
+        // Customers may create initial event docs when creating a wedding.
+        // Use `getAfter` so this works inside the same batch as the parent
+        // wedding doc create — otherwise `get` sees pre-batch state where the
+        // wedding doesn't exist yet and the rule errors out.
+        allow create: if isAdmin()
+          || (
+            isActiveUser()
+            && isCustomer()
+            && getAfter(/databases/$(database)/documents/weddings/$(weddingId)).data.customerId == request.auth.uid
+          );
+
+        // Team members can bump status (start/complete) on their own events.
+        allow update: if isAdmin()
+          || (
+            isActiveUser()
+            && (
+              request.auth.uid == resource.data.brideSide.teamLeadId
+              || request.auth.uid == resource.data.groomSide.teamLeadId
+              || request.auth.uid in resource.data.brideSide.photographerIds
+              || request.auth.uid in resource.data.brideSide.videographerIds
+              || request.auth.uid in resource.data.groomSide.photographerIds
+              || request.auth.uid in resource.data.groomSide.videographerIds
+            )
+            && request.resource.data.weddingId == resource.data.weddingId
+            && request.resource.data.brideSide == resource.data.brideSide
+            && request.resource.data.groomSide == resource.data.groomSide
+            && request.resource.data.quotedPrice == resource.data.quotedPrice
+          );
+
+        allow delete: if isAdmin();
+      }
+
+      // Per-wedding chat (admin <> customer).
+      match /messages/{msgId} {
+        allow read: if isSignedIn() && (
+          isAdmin()
+          || get(/databases/$(database)/documents/weddings/$(weddingId)).data.customerId == request.auth.uid
+        );
+        allow create: if isSignedIn()
+          && request.resource.data.senderId == request.auth.uid
+          && (
+            isAdmin()
+            || get(/databases/$(database)/documents/weddings/$(weddingId)).data.customerId == request.auth.uid
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    // ── installments (server writes only) ─────────────────────────────────
+    match /installments/{installmentId} {
+      allow read: if isSignedIn() && (
+        isAdmin()
+        || (
+          isActiveUser()
+          && isCustomer()
+          && (
+            (
+              'weddingId' in resource.data
+              && resource.data.weddingId != null
+              && get(/databases/$(database)/documents/weddings/$(resource.data.weddingId)).data.customerId == request.auth.uid
+            )
+            || (
+              'bookingId' in resource.data
+              && resource.data.bookingId != null
+              && get(/databases/$(database)/documents/bookings/$(resource.data.bookingId)).data.customerId == request.auth.uid
+            )
+          )
+        )
+      );
+      allow write: if false;
+    }
+  }
+}

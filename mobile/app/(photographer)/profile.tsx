@@ -1,0 +1,326 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Platform,
+  TouchableOpacity,
+  Alert,
+  TextInput,
+  Linking,
+  ScrollView,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { StaggerFadeIn } from '../../components/auth/AuthEntrance';
+import { doc, updateDoc, serverTimestamp, collection, query, where, getCountFromServer } from 'firebase/firestore';
+import { sendPasswordResetEmail, signOut } from 'firebase/auth';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useQuery } from '@tanstack/react-query';
+import { Ionicons } from '@expo/vector-icons';
+
+import { auth, db } from '../../lib/firebase';
+import { useAuth } from '../../hooks/useAuth';
+import { Card, GoldButton, OutlineButton } from '../../components/ui';
+import { COLORS, FONTS, ASYNC_STORAGE_KEYS } from '../../constants';
+import { log } from '@/lib/log';
+
+export default function PhotographerProfileScreen() {
+  const router = useRouter();
+  const { user, userDoc } = useAuth();
+
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(userDoc?.name || '');
+  const [phone, setPhone] = useState(userDoc?.phone || '');
+  const [saving, setSaving] = useState(false);
+
+  const { data: totalJobs = 0 } = useQuery({
+    queryKey: ['photographer-completed-jobs', userDoc?.uid],
+    queryFn: async () => {
+      if (!userDoc?.uid) return 0;
+      const q = query(
+        collection(db, 'bookings'), 
+        where('assignedPhotographerId', '==', userDoc.uid),
+        where('status', 'in', ['completed', 'delivered'])
+      );
+      const snap = await getCountFromServer(q);
+      return snap.data().count;
+    },
+    enabled: !!userDoc?.uid,
+  });
+
+  const { data: certsCount = 0 } = useQuery({
+    queryKey: ['photographer-certs-count', userDoc?.uid],
+    queryFn: async () => {
+      if (!userDoc?.uid) return 0;
+      const q = query(
+        collection(db, 'certificates'), 
+        where('photographerId', '==', userDoc.uid)
+      );
+      const snap = await getCountFromServer(q);
+      return snap.data().count;
+    },
+    enabled: !!userDoc?.uid,
+  });
+
+  const getInitials = () => {
+    if (!userDoc?.name) return 'P';
+    return userDoc.name
+      .split(' ')
+      .map(w => w[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
+  };
+
+  const handleSave = async () => {
+    if (!user || !name.trim() || !phone.trim()) {
+      Alert.alert('Error', 'Name and phone are required.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await updateDoc(doc(db, 'users', user.uid), {
+        name: name.trim(),
+        phone: phone.trim(),
+        updatedAt: serverTimestamp(),
+      });
+      setEditing(false);
+      Alert.alert('Success', 'Profile updated successfully.');
+    } catch {
+      Alert.alert('Error', 'Failed to update profile.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    if (!userDoc?.email) return;
+    try {
+      await sendPasswordResetEmail(auth, userDoc.email);
+      Alert.alert('Email Sent', 'Instructions to reset your password have been securely dispatched to your inbox.');
+    } catch {
+      Alert.alert('Error', 'We could not send a password reset protocol at this time.');
+    }
+  };
+
+  const handleLogout = () => {
+    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign Out',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await AsyncStorage.removeItem(ASYNC_STORAGE_KEYS.notifications);
+            await AsyncStorage.clear();
+            await signOut(auth);
+            router.replace('/(auth)/login');
+          } catch (e) {
+            log.info('Error logging out', e);
+          }
+        },
+      },
+    ]);
+  };
+
+  const openURL = (url: string) => {
+    Linking.openURL(url).catch(() => Alert.alert('Error', 'Could not open URL automatically'));
+  };
+
+  // Allow dynamic reading of rating or default 5.0
+  const avgRating = (userDoc as any)?.rating?.average || '5.0';
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StaggerFadeIn duration={320} offsetY={10} style={{ flex: 1 }}>
+      <ScrollView 
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.headerSection}>
+          <View style={styles.avatarWrapper}>
+            <View style={styles.avatarInner}>
+              <Text style={styles.avatarInitials}>{getInitials()}</Text>
+            </View>
+          </View>
+          <Text style={styles.nameLabel}>{userDoc?.name}</Text>
+          <View style={styles.roleBadgeWrapper}>
+            <Text style={styles.roleBadgeText}>Photographer</Text>
+          </View>
+        </View>
+
+        <View style={styles.statsContainer}>
+          <View style={styles.statCard}>
+            <Text style={styles.statNumber}>{totalJobs}</Text>
+            <Text style={styles.statLabel}>Completed</Text>
+          </View>
+          <View style={styles.statCard}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
+              <Text style={styles.statNumber}>{avgRating}</Text>
+              <Ionicons name="star" size={16} color={COLORS.accent} style={{ marginLeft: 4 }} />
+            </View>
+            <Text style={styles.statLabel}>Avg Rating</Text>
+          </View>
+          <View style={styles.statCard}>
+            <Text style={styles.statNumber}>{certsCount}</Text>
+            <Text style={styles.statLabel}>Certs</Text>
+          </View>
+        </View>
+
+        <Card style={styles.infoCard}>
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.sectionTitle}>Personal Info</Text>
+            {!editing && (
+              <TouchableOpacity style={styles.editBtnOutline} onPress={() => setEditing(true)}>
+                <Text style={styles.editBtnLabel}>Edit</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <View style={styles.infoRow}>
+            <View style={styles.infoIconWrapper}>
+              <Ionicons name="person" size={16} color={COLORS.accent} />
+            </View>
+            <View style={styles.infoContent}>
+              <Text style={styles.infoValueSub}>Name</Text>
+              {editing ? (
+                <TextInput
+                  style={styles.textInput}
+                  value={name}
+                  onChangeText={setName}
+                  placeholderTextColor="#4A4A5A"
+                  autoCorrect={false}
+                  autoCapitalize="words"
+                  returnKeyType="done"
+                  editable={!saving}
+                />
+              ) : (
+                <Text style={styles.infoValueData}>{userDoc?.name}</Text>
+              )}
+            </View>
+          </View>
+
+          <View style={styles.infoRow}>
+            <View style={styles.infoIconWrapper}>
+              <Ionicons name="mail" size={16} color={COLORS.accent} />
+            </View>
+            <View style={styles.infoContent}>
+              <Text style={styles.infoValueSub}>Email</Text>
+              <Text style={[styles.infoValueData, { color: '#8A8A9A' }]}>{userDoc?.email}</Text>
+            </View>
+          </View>
+
+          <View style={[styles.infoRow, { borderBottomWidth: 0, paddingBottom: 0 }]}>
+            <View style={styles.infoIconWrapper}>
+              <Ionicons name="call" size={16} color={COLORS.accent} />
+            </View>
+            <View style={styles.infoContent}>
+              <Text style={styles.infoValueSub}>Phone</Text>
+              {editing ? (
+                <TextInput
+                  style={styles.textInput}
+                  value={phone}
+                  onChangeText={setPhone}
+                  placeholderTextColor="#4A4A5A"
+                  keyboardType="phone-pad"
+                  returnKeyType="done"
+                  maxLength={15}
+                  editable={!saving}
+                />
+              ) : (
+                <Text style={styles.infoValueData}>{userDoc?.phone || 'Add phone number'}</Text>
+              )}
+            </View>
+          </View>
+
+          {editing && (
+            <View style={styles.actionPanelRow}>
+              <GoldButton title="Save Changes" onPress={handleSave} loading={saving} style={{ flex: 1 }} />
+              <TouchableOpacity 
+                style={styles.cancelEditorBtn} 
+                onPress={() => { setEditing(false); setName(userDoc?.name || ''); setPhone(userDoc?.phone || ''); }}
+              >
+                <Text style={styles.cancelEditorLabel}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </Card>
+
+        <Card style={styles.actionEngineCard}>
+          <Text style={styles.sectionTitle}>Account</Text>
+          
+          <TouchableOpacity style={styles.listModuleRow} onPress={handlePasswordReset}>
+            <Text style={styles.listModuleLabel}>Change Password</Text>
+            <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.listModuleRow} onPress={() => Alert.alert('Coming Soon', 'Notification preferences arriving soon!')}>
+            <Text style={styles.listModuleLabel}>Notification Preferences</Text>
+            <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.listModuleRow} onPress={() => openURL('https://24moments.in/privacy')}>
+            <Text style={styles.listModuleLabel}>Privacy Policy</Text>
+            <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.listModuleRow} onPress={() => openURL('https://24moments.in/terms')}>
+            <Text style={styles.listModuleLabel}>Terms of Service</Text>
+            <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />
+          </TouchableOpacity>
+
+          <View style={[styles.listModuleRow, { borderBottomWidth: 0 }]}>
+            <Text style={styles.listModuleLabel}>App Version</Text>
+            <Text style={styles.versionLabel}>1.0.0</Text>
+          </View>
+        </Card>
+
+        <OutlineButton
+          title="Sign Out"
+          onPress={handleLogout}
+          icon="log-out-outline"
+          style={styles.logoutButtonEngine}
+          textStyle={{ color: '#EF4444' }}
+          iconColor="#EF4444"
+        />
+      </ScrollView>
+      </StaggerFadeIn>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  scrollContent: { paddingBottom: 110 },
+  headerSection: { backgroundColor: '#12121A', paddingBottom: 24, paddingTop: Platform.OS === 'android' ? 40 : 20, alignItems: 'center', marginBottom: 20, borderBottomWidth: 1, borderBottomColor: '#2A2A3A' },
+  avatarWrapper: { width: 80, height: 80, borderRadius: 40, backgroundColor: COLORS.accentBg, borderColor: COLORS.accent, borderWidth: 2, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
+  avatarInner: { alignItems: 'center', justifyContent: 'center' },
+  avatarInitials: { fontSize: 28, fontFamily: FONTS.heading, color: COLORS.accent },
+  nameLabel: { fontSize: 22, fontFamily: FONTS.heading, color: COLORS.textPrimary, textAlign: 'center', marginBottom: 10 },
+  roleBadgeWrapper: { backgroundColor: 'rgba(59,130,246,0.15)', borderWidth: 1, borderColor: '#3B82F6', paddingHorizontal: 16, paddingVertical: 4, borderRadius: 20 },
+  roleBadgeText: { fontSize: 12, fontFamily: FONTS.bodyMedium, color: '#3B82F6' },
+  statsContainer: { flexDirection: 'row', paddingHorizontal: 20, justifyContent: 'space-between', gap: 8, marginBottom: 20 },
+  statCard: { flex: 1, backgroundColor: '#1A1A26', borderRadius: 16, padding: 12, alignItems: 'center', justifyContent: 'center', minHeight: 88 },
+  statNumber: { fontSize: 24, fontFamily: FONTS.heading, color: COLORS.accent, marginBottom: 2 },
+  statLabel: { fontSize: 11, fontFamily: FONTS.body, color: '#8A8A9A' },
+  infoCard: { marginHorizontal: 20, marginBottom: 20, padding: 20 },
+  cardHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  sectionTitle: { fontSize: 18, fontFamily: FONTS.headingMedium, color: COLORS.textPrimary },
+  editBtnOutline: { borderWidth: 1, borderColor: COLORS.accent, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 6 },
+  editBtnLabel: { fontSize: 12, fontFamily: FONTS.headingMedium, color: COLORS.accent },
+  infoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#2A2A3A' },
+  infoIconWrapper: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#1A1A26', justifyContent: 'center', alignItems: 'center', marginRight: 16 },
+  infoContent: { flex: 1 },
+  infoValueSub: { fontSize: 11, fontFamily: FONTS.body, color: '#8A8A9A', marginBottom: 2 },
+  infoValueData: { fontSize: 16, fontFamily: FONTS.bodyMedium, color: COLORS.textPrimary },
+  textInput: { fontSize: 16, fontFamily: FONTS.bodyMedium, color: COLORS.textPrimary, borderBottomWidth: 1, borderBottomColor: COLORS.accent, paddingVertical: 4, paddingHorizontal: 0 },
+  actionPanelRow: { marginTop: 24, flexDirection: 'column', gap: 16 },
+  cancelEditorBtn: { alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
+  cancelEditorLabel: { fontSize: 14, fontFamily: FONTS.headingMedium, color: '#8A8A9A' },
+  actionEngineCard: { marginHorizontal: 20, marginBottom: 24, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8 },
+  listModuleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: '#2A2A3A' },
+  listModuleLabel: { fontSize: 15, fontFamily: FONTS.bodyMedium, color: COLORS.textPrimary },
+  versionLabel: { fontSize: 15, fontFamily: FONTS.body, color: '#8A8A9A' },
+  logoutButtonEngine: { marginHorizontal: 20, borderColor: '#EF4444', backgroundColor: 'transparent' },
+});

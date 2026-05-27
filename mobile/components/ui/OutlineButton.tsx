@@ -1,0 +1,126 @@
+import React, { useRef } from 'react';
+import {
+  ActivityIndicator,
+  Text,
+  StyleSheet,
+  ViewStyle,
+  TextStyle,
+  Pressable,
+  View,
+  Animated,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { COLORS, FONTS, RADIUS } from '../../constants';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+interface OutlineButtonProps {
+  title: string;
+  onPress: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+  style?: ViewStyle;
+  icon?: keyof typeof Ionicons.glyphMap;
+  textStyle?: TextStyle;
+  iconColor?: string;
+}
+
+export default function OutlineButton({
+  title,
+  onPress,
+  loading,
+  disabled,
+  style,
+  icon,
+  textStyle,
+  iconColor,
+}: OutlineButtonProps) {
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    Animated.spring(scale, {
+      toValue: 0.97,
+      useNativeDriver: true,
+      friction: 8,
+      tension: 400,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scale, {
+      toValue: 1,
+      useNativeDriver: true,
+      friction: 8,
+      tension: 400,
+    }).start();
+  };
+
+  const handlePress = () => {
+    if (loading || disabled) return;
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    } catch (e) {}
+    onPress();
+  };
+
+  return (
+    <AnimatedPressable
+      onPress={handlePress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      disabled={disabled || loading}
+      style={[
+        styles.button,
+        { transform: [{ scale }] },
+        (disabled || loading) && styles.disabled,
+        style,
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator color={iconColor ?? COLORS.accent} size="small" />
+      ) : (
+        <View style={styles.content}>
+          {icon && (
+            <Ionicons
+              name={icon}
+              size={20}
+              color={iconColor ?? COLORS.accent}
+              style={styles.icon}
+            />
+          )}
+          <Text style={[styles.text, textStyle]}>{title}</Text>
+        </View>
+      )}
+    </AnimatedPressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: {
+    backgroundColor: 'rgba(201,168,76,0.08)',
+    borderColor: 'rgba(201,168,76,0.38)',
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  content: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  icon: {
+    marginRight: 2,
+  },
+  text: {
+    color: COLORS.accent,
+    fontSize: 16,
+    fontFamily: FONTS.headingMedium,
+    letterSpacing: 0.3,
+  },
+  disabled: {
+    opacity: 0.4,
+  },
+});

@@ -1,0 +1,3675 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  collection,
+  doc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  where,
+  addDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  serverTimestamp,
+  Timestamp,
+} from 'firebase/firestore';
+import { callFn } from '@/lib/call-fn';
+import { clientDb } from '@/lib/firebase-client';
+import { useAdminAuthUid } from '@/hooks/useAdminAuthUid';
+import { reviveTimestamps } from '@/lib/revive-timestamps';
+import type {
+  WeddingDocument,
+  WeddingEventDocument,
+  WeddingStatus,
+  InstallmentDocument,
+} from '@/types';
+import { StageStepper } from '@/components/StageStepper';
+import { WorkAssignmentsPanel } from '@/components/WorkAssignmentsPanel';
+import { StorageRecordPanel } from '@/components/StorageRecordPanel';
+import { LifecycleStepper } from '@/components/LifecycleStepper';
+import { EventDeliveryPanel } from '@/components/EventDeliveryPanel';
+import {
+  Heart,
+  Search,
+  ChevronDown,
+  X,
+  Calendar,
+  User,
+  MapPin,
+  Loader2,
+  Send,
+  IndianRupee,
+  CheckCircle2,
+  AlertCircle,
+  Plus,
+  Users as UsersIcon,
+  MessageSquare,
+  SendHorizonal,
+  Pencil,
+  Trash2,
+} from 'lucide-react';
+// `eventLocation` is read on weddings; ensure type covers it (already in WeddingDocument).
+import { cn, shortId, formatDate, formatDateTime } from '@/lib/utils';
+import AdminTopbar from '@/components/ui/AdminTopbar';
+
+const WEDDING_STATUS_LABELS: Record<WeddingStatus, string> = {
+  inquiry: 'Inquiry',
+  quotation_sent: 'Quotation Sent',
+  quotation_accepted: 'Quote Accepted',
+  advance_pending: 'Advance Pending',
+  active: 'Active',
+  completed: 'Completed',
+  delivered: 'Delivered',
+};
+
+const WEDDING_STATUS_COLORS: Record<WeddingStatus, string> = {
+  inquiry: 'bg-amber-500/20 text-amber-400',
+  quotation_sent: 'bg-gold/20 text-gold',
+  quotation_accepted: 'bg-blue-500/20 text-blue-400',
+  advance_pending: 'bg-gold/20 text-gold',
+  active: 'bg-emerald-500/20 text-emerald-400',
+  completed: 'bg-indigo-500/20 text-indigo-400',
+  delivered: 'bg-purple-500/20 text-purple-400',
+};
+
+// Design-aligned stage tone: muted, premium dot+pill colors
+function weddingStageTone(s: WeddingStatus): { bg: string; fg: string } {
+  switch (s) {
+    case 'active':
+      return { bg: 'rgba(201,168,76,0.12)', fg: '#C9A84C' };
+    case 'quotation_accepted':
+      return { bg: 'rgba(122,168,232,0.12)', fg: '#7AA8E8' };
+    case 'completed':
+    case 'delivered':
+      return { bg: 'rgba(62,157,124,0.12)', fg: '#3E9D7C' };
+    case 'quotation_sent':
+    case 'advance_pending':
+      return { bg: 'rgba(217,141,76,0.12)', fg: '#D89D5C' };
+    case 'inquiry':
+    default:
+      return { bg: 'rgba(255,255,255,0.04)', fg: '#8A8A95' };
+  }
+}
+
+// Stable seeded gradient for couple avatar tiles
+const WEDDING_AVATAR_GRADIENTS: [string, string][] = [
+  ['#3a2e1f', '#5a4628'],
+  ['#28342f', '#3a4f47'],
+  ['#3a2122', '#5a3438'],
+  ['#1f2a3a', '#324558'],
+  ['#3a3422', '#5a5232'],
+  ['#22322f', '#324742'],
+  ['#3a2638', '#5a3a58'],
+];
+function weddingAvatarGradient(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  const [a, b] =
+    WEDDING_AVATAR_GRADIENTS[Math.abs(hash) % WEDDING_AVATAR_GRADIENTS.length];
+  return `linear-gradient(135deg, ${a}, ${b})`;
+}
+
+const EVENT_LABELS: Record<string, string> = {
+  engagement: 'Engagement',
+  haldi: 'Haldi',
+  mehendi: 'Mehendi',
+  sangeet: 'Sangeet',
+  wedding: 'Wedding',
+  reception: 'Reception',
+  post_wedding_shoot: 'Post-Wedding Shoot',
+  other: 'Other',
+};
+
+function formatRupees(paise: number | null | undefined): string {
+  if (paise == null) return '—';
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(paise / 100);
+}
+
+function useWeddings() {
+  return useQuery({
+    queryKey: ['weddings'],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const res = await fetch('/api/admin/weddings', {
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body?.error || `Failed to load weddings (${res.status})`);
+      }
+      const json = (await res.json()) as { weddings: unknown[] };
+      return reviveTimestamps(json.weddings) as WeddingDocument[];
+    },
+  });
+}
+
+export default function WeddingsAdminPage() {
+  const { data: weddings, isLoading, isError, error } = useWeddings();
+  const [statusFilter, setStatusFilter] = useState('');
+  const [searchQ, setSearchQ] = useState('');
+  const [selected, setSelected] = useState<WeddingDocument | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: 'success' | 'error';
+  } | null>(null);
+
+  const filtered = useMemo(() => {
+    if (!weddings) return [];
+    return weddings.filter((w) => {
+      if (statusFilter && w.status !== statusFilter) return false;
+      if (searchQ) {
+        const q = searchQ.toLowerCase();
+        return (
+          w.brideName?.toLowerCase().includes(q) ||
+          w.groomName?.toLowerCase().includes(q) ||
+          w.customerName?.toLowerCase().includes(q) ||
+          w.id.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [weddings, statusFilter, searchQ]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const statusCounts: Record<string, number> = {};
+  (weddings ?? []).forEach((w) => {
+    statusCounts[w.status] = (statusCounts[w.status] ?? 0) + 1;
+  });
+  const filterOptions: { value: string; label: string }[] = [
+    { value: '', label: `All · ${weddings?.length ?? 0}` },
+    ...Object.entries(WEDDING_STATUS_LABELS).map(([value, label]) => ({
+      value,
+      label: statusCounts[value] ? `${label} · ${statusCounts[value]}` : label,
+    })),
+  ];
+
+  // When a wedding is selected, render the workspace INSTEAD of the list
+  if (selected) {
+    return (
+      <>
+        {toast && (
+          <div
+            className={cn(
+              'fixed top-6 right-6 z-[100] flex items-center gap-3 px-5 py-3.5 rounded-xl text-sm font-medium shadow-2xl',
+              toast.type === 'success'
+                ? 'bg-emerald-500/20 border border-emerald-500/30 text-emerald-400'
+                : 'bg-red-500/20 border border-red-500/30 text-red-400',
+            )}
+          >
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4" />
+            ) : (
+              <AlertCircle className="w-4 h-4" />
+            )}
+            {toast.message}
+          </div>
+        )}
+        <WeddingDetail
+          wedding={selected}
+          onClose={() => setSelected(null)}
+          onToast={(message, type) => setToast({ message, type })}
+        />
+      </>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-full animate-fade-in">
+      {toast && (
+        <div
+          className={cn(
+            'fixed top-6 right-6 z-[100] flex items-center gap-3 px-5 py-3.5 rounded-xl text-sm font-medium shadow-2xl',
+            toast.type === 'success'
+              ? 'bg-emerald-500/20 border border-emerald-500/30 text-emerald-400'
+              : 'bg-red-500/20 border border-red-500/30 text-red-400',
+          )}
+        >
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4" />
+          ) : (
+            <AlertCircle className="w-4 h-4" />
+          )}
+          {toast.message}
+        </div>
+      )}
+
+      <AdminTopbar
+        title="Weddings"
+        sub={`${weddings?.length ?? 0} total · ${
+          (weddings ?? []).filter((w) => w.status === 'inquiry').length
+        } new this week`}
+      />
+
+      {/* Filter strip (matches design) */}
+      <div
+        className="flex items-center gap-[8px] shrink-0"
+        style={{
+          padding: '12px 28px',
+          borderBottom: '1px solid rgba(255,255,255,0.06)',
+        }}
+      >
+        {filterOptions.map((f) => {
+          const active = statusFilter === f.value;
+          return (
+            <button
+              key={f.value || 'all'}
+              onClick={() => setStatusFilter(f.value)}
+              className="text-[11.5px] font-medium transition-colors"
+              style={{
+                padding: '6px 12px',
+                borderRadius: 8,
+                background: active ? 'rgba(201,168,76,0.10)' : 'transparent',
+                color: active ? '#C9A84C' : '#8A8A95',
+                border: `1px solid ${
+                  active ? 'rgba(201,168,76,0.18)' : 'rgba(255,255,255,0.06)'
+                }`,
+              }}
+            >
+              {f.label}
+            </button>
+          );
+        })}
+        <div className="relative ml-auto min-w-[260px]">
+          <Search
+            className="absolute left-3 top-1/2 -translate-y-1/2 w-[14px] h-[14px]"
+            style={{ color: '#55555F' }}
+          />
+          <input
+            type="text"
+            value={searchQ}
+            onChange={(e) => setSearchQ(e.target.value)}
+            placeholder="Search couples, customers…"
+            className="w-full pl-9 pr-3 outline-none"
+            style={{
+              background: 'rgba(255,255,255,0.03)',
+              border: '1px solid rgba(255,255,255,0.06)',
+              borderRadius: 8,
+              padding: '7px 12px 7px 32px',
+              fontSize: 12,
+              color: '#F5F2EA',
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Inline error */}
+      {isError && (
+        <div
+          className="flex items-center gap-2 mx-[28px] mt-[14px] px-4 py-3 text-sm text-red-200"
+          style={{
+            border: '1px solid rgba(201,90,79,0.4)',
+            background: 'rgba(201,90,79,0.10)',
+            borderRadius: 8,
+          }}
+        >
+          <AlertCircle className="w-4 h-4" />
+          <span>
+            Could not load weddings
+            {error instanceof Error ? `: ${error.message}` : '.'}
+          </span>
+        </div>
+      )}
+
+      <div className="flex-1 overflow-auto" style={{ padding: 22 }}>
+
+      {/* Weddings table — design-aligned row pattern */}
+      <div
+        style={{
+          background: '#121214',
+          border: '1px solid rgba(255,255,255,0.06)',
+          borderRadius: 12,
+          overflow: 'hidden',
+        }}
+      >
+        {/* Header row */}
+        <div
+          className="grid items-center"
+          style={{
+            gridTemplateColumns: '2.2fr 1.4fr 1.2fr 1.4fr 1fr 60px',
+            padding: '10px 22px',
+            fontSize: 10,
+            color: '#55555F',
+            letterSpacing: '0.5px',
+            textTransform: 'uppercase',
+            fontWeight: 600,
+            borderBottom: '1px solid rgba(255,255,255,0.06)',
+          }}
+        >
+          <div>Couple</div>
+          <div>Date · Location</div>
+          <div>Stage</div>
+          <div>Quotation · Payment</div>
+          <div>Advance</div>
+          <div></div>
+        </div>
+
+        {/* Rows */}
+        {isLoading
+          ? Array.from({ length: 6 }).map((_, i) => (
+              <div
+                key={i}
+                className="grid items-center animate-pulse"
+                style={{
+                  gridTemplateColumns: '2.2fr 1.4fr 1.2fr 1.4fr 1fr 60px',
+                  padding: '14px 22px',
+                  borderBottom: '1px solid rgba(255,255,255,0.06)',
+                }}
+              >
+                <div className="h-[14px] bg-white/[0.04] rounded col-span-6" />
+              </div>
+            ))
+          : filtered.map((w, i) => {
+              const initials = `${w.brideName?.[0] ?? '?'}${w.groomName?.[0] ?? '?'}`.toUpperCase();
+              const stageTone = weddingStageTone(w.status);
+              const date = w.weddingDate?.toDate?.();
+              const total = w.quotation.totalAmount ?? 0;
+              const paid = w.advance.paidAmount ?? 0;
+              const paidPct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+              return (
+                <div
+                  key={w.id}
+                  className="grid items-center cursor-pointer transition-colors hover:bg-white/[0.02]"
+                  style={{
+                    gridTemplateColumns: '2.2fr 1.4fr 1.2fr 1.4fr 1fr 60px',
+                    padding: '14px 22px',
+                    borderBottom:
+                      i < filtered.length - 1
+                        ? '1px solid rgba(255,255,255,0.06)'
+                        : 'none',
+                  }}
+                  onClick={() => setSelected(w)}
+                >
+                  {/* Couple with avatar */}
+                  <div className="flex items-center gap-[12px] min-w-0">
+                    <div
+                      className="flex items-center justify-center font-serif font-semibold text-[11px] shrink-0"
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 8,
+                        background: weddingAvatarGradient(w.id),
+                        color: '#C9A84C',
+                      }}
+                    >
+                      {initials}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-medium truncate" style={{ color: '#F5F2EA' }}>
+                        {w.brideName} & {w.groomName}
+                      </div>
+                      <div className="text-[10.5px] mt-[2px]" style={{ color: '#8A8A95' }}>
+                        {w.customerName}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Date · location */}
+                  <div>
+                    <div className="text-[12px] tabular-nums" style={{ color: '#F5F2EA' }}>
+                      {date
+                        ? date.toLocaleDateString('en-IN', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })
+                        : '—'}
+                    </div>
+                    {w.primaryLocation && (
+                      <div className="text-[10.5px] mt-[2px] truncate" style={{ color: '#8A8A95' }}>
+                        {w.primaryLocation}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Stage pill with dot */}
+                  <div>
+                    <span
+                      className="inline-flex items-center gap-[6px] text-[10.5px] font-medium"
+                      style={{
+                        padding: '3px 8px',
+                        borderRadius: 999,
+                        background: stageTone.bg,
+                        color: stageTone.fg,
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 5,
+                          height: 5,
+                          borderRadius: 999,
+                          background: stageTone.fg,
+                        }}
+                      />
+                      {WEDDING_STATUS_LABELS[w.status]}
+                    </span>
+                  </div>
+
+                  {/* Quotation + payment progress bar */}
+                  <div>
+                    <div className="text-[12px] tabular-nums" style={{ color: '#F5F2EA' }}>
+                      {total > 0 ? formatRupees(total) : <span className="italic" style={{ color: '#55555F' }}>Not sent</span>}
+                    </div>
+                    {total > 0 && (
+                      <div className="flex items-center gap-[6px] mt-[6px]">
+                        <div
+                          className="h-[3px] rounded overflow-hidden"
+                          style={{ width: 80, background: 'rgba(255,255,255,0.06)' }}
+                        >
+                          <div
+                            className="h-full rounded"
+                            style={{
+                              width: `${paidPct}%`,
+                              background: paidPct === 100 ? '#3E9D7C' : '#C9A84C',
+                            }}
+                          />
+                        </div>
+                        <span className="text-[10px] tabular-nums" style={{ color: '#8A8A95' }}>
+                          {paidPct}% paid
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Advance */}
+                  <div>
+                    {w.advance.status === 'paid' ? (
+                      <div>
+                        <span
+                          className="text-[11.5px] font-mono tabular-nums"
+                          style={{ color: '#3E9D7C' }}
+                        >
+                          {formatRupees(w.advance.paidAmount)}
+                        </span>
+                        <div
+                          className="text-[9.5px] uppercase font-semibold tracking-[0.4px] mt-[2px]"
+                          style={{ color: '#3E9D7C' }}
+                        >
+                          Paid
+                        </div>
+                      </div>
+                    ) : w.advance.amount != null ? (
+                      <div>
+                        <span
+                          className="text-[11.5px] font-mono tabular-nums"
+                          style={{ color: '#D89D5C' }}
+                        >
+                          {formatRupees(w.advance.amount)}
+                        </span>
+                        <div
+                          className="text-[9.5px] uppercase font-semibold tracking-[0.4px] mt-[2px]"
+                          style={{ color: '#D89D5C' }}
+                        >
+                          Due
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="italic text-[11px]" style={{ color: '#55555F' }}>
+                        Not set
+                      </span>
+                    )}
+                  </div>
+
+                  {/* chevron */}
+                  <div className="text-right">
+                    <ChevronDown
+                      style={{ color: '#55555F', transform: 'rotate(-90deg)', width: 14, height: 14, marginLeft: 'auto' }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+        {!isLoading && filtered.length === 0 && (
+          <div className="text-center py-16 text-gray-500">
+            No weddings match the filters.
+          </div>
+        )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TH({ children }: { children: React.ReactNode }) {
+  return (
+    <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+      {children}
+    </th>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DETAIL SLIDE-OVER
+// ═══════════════════════════════════════════════════════════════
+
+type TabKey = 'overview' | 'events' | 'quotation' | 'payments' | 'chat';
+
+function WeddingDetail({
+  wedding,
+  onClose,
+  onToast,
+}: {
+  wedding: WeddingDocument;
+  onClose: () => void;
+  onToast: (m: string, t: 'success' | 'error') => void;
+}) {
+  const [tab, setTab] = useState<TabKey>('overview');
+  const [live, setLive] = useState<WeddingDocument>(wedding);
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(clientDb, 'weddings', wedding.id),
+      (snap) => {
+        if (snap.exists()) {
+          setLive({ id: snap.id, ...snap.data() } as WeddingDocument);
+        }
+      },
+    );
+    return () => unsub();
+  }, [wedding.id]);
+
+  // Hero KPIs
+  const eventDate = live.weddingDate?.toDate?.();
+  const daysToEvent = eventDate
+    ? Math.max(0, Math.ceil((eventDate.getTime() - Date.now()) / 86400000))
+    : null;
+  const total = live.quotation?.totalAmount ?? 0;
+  const advancePaid = live.advance?.paidAmount ?? 0;
+  const paymentPct =
+    total > 0 ? Math.round((advancePaid / total) * 100) : 0;
+  const initials =
+    `${live.brideName?.[0] ?? '?'}${live.groomName?.[0] ?? '?'}`.toUpperCase();
+  const stageTone = weddingStageTone(live.status);
+
+  const TABS: { id: TabKey; label: string }[] = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'events', label: 'Events' },
+    { id: 'quotation', label: 'Quotation' },
+    { id: 'payments', label: 'Payments' },
+    { id: 'chat', label: 'Activity' },
+  ];
+
+  return (
+    <div
+      className="flex flex-col h-full animate-fade-in"
+      style={{ background: '#0A0A0B' }}
+    >
+      {/* Topbar */}
+      <div
+        className="flex items-center gap-[16px] shrink-0"
+        style={{
+          height: 56,
+          padding: '0 28px',
+          borderBottom: '1px solid rgba(255,255,255,0.06)',
+        }}
+      >
+        <div className="flex-1 min-w-0">
+          <div
+            className="font-display text-[16px] font-semibold tracking-[-0.2px] truncate"
+            style={{ color: '#F5F2EA' }}
+          >
+            Weddings · {live.brideName} & {live.groomName}
+          </div>
+          <div
+            className="text-[11px] mt-[1px] truncate font-mono"
+            style={{ color: '#8A8A95' }}
+          >
+            #{shortId(live.id)} ·{' '}
+            {live.createdAt?.toDate
+              ? formatDate(live.createdAt.toDate())
+              : '—'}
+          </div>
+        </div>
+        <button
+          type="button"
+          className="text-[11.5px] font-medium"
+          style={{
+            padding: '7px 12px',
+            background: 'transparent',
+            border: '1px solid rgba(255,255,255,0.06)',
+            borderRadius: 8,
+            color: '#8A8A95',
+          }}
+        >
+          Share with couple
+        </button>
+        <button
+          type="button"
+          className="text-[11.5px] font-medium"
+          style={{
+            padding: '7px 12px',
+            background: 'rgba(201,168,76,0.10)',
+            border: '1px solid rgba(201,168,76,0.25)',
+            borderRadius: 8,
+            color: '#C9A84C',
+          }}
+        >
+          Open client preview
+        </button>
+        <button
+          onClick={onClose}
+          className="p-2 rounded-lg hover:bg-white/[0.06]"
+          style={{ color: '#8A8A95' }}
+          aria-label="Close"
+        >
+          <X className="w-[16px] h-[16px]" />
+        </button>
+      </div>
+
+      {/* Hero strip */}
+      <div
+        className="shrink-0"
+        style={{
+          padding: '18px 28px',
+          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          background:
+            'linear-gradient(180deg, rgba(201,168,76,0.04), transparent)',
+        }}
+      >
+        <div className="flex items-center gap-[20px]">
+          <div
+            className="flex items-center justify-center font-serif font-semibold shrink-0"
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: 12,
+              background: weddingAvatarGradient(live.id),
+              fontSize: 18,
+              color: '#C9A84C',
+              border: '1px solid rgba(201,168,76,0.2)',
+            }}
+          >
+            {initials}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div
+              className="font-display font-semibold tracking-[-0.4px] truncate"
+              style={{ fontSize: 22, color: '#F5F2EA' }}
+            >
+              {live.brideName} & {live.groomName}
+            </div>
+            <div
+              className="flex flex-wrap gap-[14px] mt-[4px] text-[11.5px]"
+              style={{ color: '#8A8A95' }}
+            >
+              {live.primaryLocation && (
+                <span className="inline-flex items-center gap-[4px]">
+                  <MapPin className="w-[11px] h-[11px]" />{' '}
+                  {live.primaryLocation}
+                </span>
+              )}
+              {eventDate && (
+                <span className="inline-flex items-center gap-[4px]">
+                  <Calendar className="w-[11px] h-[11px]" />{' '}
+                  {eventDate.toLocaleDateString('en-IN', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </span>
+              )}
+              <span
+                className="inline-flex items-center gap-[6px] text-[10.5px] font-medium"
+                style={{
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: stageTone.bg,
+                  color: stageTone.fg,
+                }}
+              >
+                <span
+                  style={{
+                    width: 5,
+                    height: 5,
+                    borderRadius: 999,
+                    background: stageTone.fg,
+                  }}
+                />
+                {WEDDING_STATUS_LABELS[live.status]}
+              </span>
+            </div>
+          </div>
+          <div className="flex gap-[24px]">
+            <WeddingHeroKPI
+              label="Quotation"
+              value={total > 0 ? formatRupees(total) : '—'}
+              color="#C9A84C"
+            />
+            <WeddingHeroKPI
+              label="Payment"
+              value={`${paymentPct}%`}
+              color="#3E9D7C"
+            />
+            <WeddingHeroKPI
+              label="Days to event"
+              value={daysToEvent != null ? String(daysToEvent) : '—'}
+              color="#C9A84C"
+              big
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Tab strip */}
+      <div
+        className="flex shrink-0"
+        style={{
+          padding: '0 28px',
+          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          gap: 4,
+        }}
+      >
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className="text-[12px] font-medium transition-colors"
+            style={{
+              padding: '12px 14px',
+              color: tab === t.id ? '#C9A84C' : '#8A8A95',
+              borderBottom:
+                tab === t.id
+                  ? '2px solid #C9A84C'
+                  : '2px solid transparent',
+              marginBottom: -1,
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab content */}
+      {tab === 'chat' ? (
+        <div className="flex-1 overflow-y-auto" style={{ padding: 22 }}>
+          <WeddingChatTab wedding={live} />
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          {tab === 'overview' && (
+            <OverviewTab wedding={live} onToast={onToast} />
+          )}
+          {tab === 'events' && (
+            <EventsTab weddingId={live.id} onToast={onToast} />
+          )}
+          {tab === 'quotation' && (
+            <QuotationTab
+              wedding={live}
+              onToast={(msg, t) => {
+                onToast(msg, t);
+                queryClient.invalidateQueries({ queryKey: ['weddings'] });
+              }}
+            />
+          )}
+          {tab === 'payments' && (
+            <PaymentsTab
+              wedding={live}
+              onToast={(msg, t) => {
+                onToast(msg, t);
+                queryClient.invalidateQueries({ queryKey: ['weddings'] });
+              }}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Wedding hero KPI tile ────────────────────────────────
+function WeddingHeroKPI({
+  label,
+  value,
+  color,
+  big = false,
+}: {
+  label: string;
+  value: string;
+  color: string;
+  big?: boolean;
+}) {
+  return (
+    <div className="text-right">
+      <div
+        className="font-semibold uppercase tracking-[0.5px]"
+        style={{ fontSize: 9.5, color: '#8A8A95' }}
+      >
+        {label}
+      </div>
+      <div
+        className="font-display tabular-nums mt-[4px]"
+        style={{
+          fontSize: big ? 22 : 17,
+          fontWeight: 600,
+          color,
+        }}
+      >
+        {value}
+      </div>
+    </div>
+  );
+}
+
+// ── Overview ───────────────────────────────────────────────
+
+function OverviewTab({
+  wedding,
+  onToast: _onToast,
+}: {
+  wedding: WeddingDocument;
+  onToast: (m: string, t: 'success' | 'error') => void;
+}) {
+  const date = wedding.weddingDate?.toDate?.();
+  const created = wedding.createdAt?.toDate?.();
+  const updated = wedding.updatedAt?.toDate?.();
+  const stage = weddingStageTone(wedding.status);
+  const total = wedding.quotation?.totalAmount ?? 0;
+  const paid = wedding.advance?.paidAmount ?? 0;
+  const paidPct = total > 0 ? Math.round((paid / total) * 100) : 0;
+
+  const deliverables = [
+    ['photos', 'Photos'],
+    ['videos', 'Videos'],
+    ['album', 'Album'],
+    ['droneShots', 'Drone'],
+    ['cinematicFilm', 'Cinematic'],
+  ] as const;
+
+  return (
+    <div
+      className="grid"
+      style={{
+        gridTemplateColumns: 'minmax(0, 1fr) 340px',
+        gap: 14,
+        alignItems: 'start',
+      }}
+    >
+      {/* LEFT COLUMN — main work surface */}
+      <div className="space-y-[14px]">
+        {/* Wedding summary card */}
+        <WPanel
+          title="Wedding summary"
+          right={
+            <span
+              className="inline-flex items-center gap-[6px] text-[10.5px] font-medium"
+              style={{
+                padding: '3px 8px',
+                borderRadius: 999,
+                background: stage.bg,
+                color: stage.fg,
+              }}
+            >
+              <span style={{ width: 5, height: 5, borderRadius: 999, background: stage.fg }} />
+              {WEDDING_STATUS_LABELS[wedding.status]}
+            </span>
+          }
+        >
+          <div
+            className="grid"
+            style={{
+              gridTemplateColumns: 'repeat(2, 1fr)',
+              gap: 24,
+              padding: '4px 0',
+            }}
+          >
+            <KV label="Bride" value={wedding.brideName ?? '—'} />
+            <KV label="Groom" value={wedding.groomName ?? '—'} />
+            <KV label="Wedding date" value={date ? formatDate(date) : '—'} mono />
+            <KV
+              label="Days to event"
+              value={
+                date
+                  ? String(
+                      Math.max(
+                        0,
+                        Math.ceil((date.getTime() - Date.now()) / 86400000),
+                      ),
+                    )
+                  : '—'
+              }
+              mono
+              accent
+            />
+            <KV
+              label="Venue"
+              value={wedding.primaryLocation || '—'}
+              span={2}
+            />
+          </div>
+        </WPanel>
+
+        {/* Couple / contacts card */}
+        <WPanel title="Customer & contacts" sub="Primary booking contact + both sides of the family">
+          {[
+            { name: wedding.customerName, role: 'Booking contact', phone: wedding.customerPhone, accent: true, show: true },
+            { name: wedding.brideName ?? 'Bride side', role: 'Bride side', phone: wedding.brideSideContact ?? '', accent: false, show: !!wedding.brideSideContact },
+            { name: wedding.groomName ?? 'Groom side', role: 'Groom side', phone: wedding.groomSideContact ?? '', accent: false, show: !!wedding.groomSideContact },
+          ]
+            .filter((c) => c.show)
+            .map((c, i) => (
+              <ContactRow
+                key={c.role}
+                name={c.name}
+                role={c.role}
+                phone={c.phone}
+                accent={c.accent}
+                first={i === 0}
+              />
+            ))}
+        </WPanel>
+
+        {/* Deliverables */}
+        <WPanel
+          title="Deliverables"
+          sub={`${deliverables.filter(([k]) => wedding.deliverables[k]).length} of ${deliverables.length} included`}
+        >
+          <div className="flex flex-wrap gap-[8px]" style={{ paddingTop: 4 }}>
+            {deliverables.map(([key, label]) => {
+              const on = wedding.deliverables[key];
+              return (
+                <span
+                  key={key}
+                  className="text-[11.5px] font-medium"
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 999,
+                    background: on ? 'rgba(201,168,76,0.10)' : 'rgba(255,255,255,0.03)',
+                    border: `1px solid ${
+                      on ? 'rgba(201,168,76,0.30)' : 'rgba(255,255,255,0.06)'
+                    }`,
+                    color: on ? '#C9A84C' : '#55555F',
+                  }}
+                >
+                  {on ? '✓ ' : ''}
+                  {label}
+                </span>
+              );
+            })}
+          </div>
+        </WPanel>
+      </div>
+
+      {/* RIGHT COLUMN — at-a-glance side panels */}
+      <div className="space-y-[14px]" style={{ position: 'sticky', top: 0 }}>
+        <WPanel
+          title="Payment progress"
+          right={
+            total > 0 ? (
+              <span
+                className="font-mono tabular-nums text-[11px]"
+                style={{ color: '#C9A84C' }}
+              >
+                {formatRupees(paid)} / {formatRupees(total)}
+              </span>
+            ) : null
+          }
+        >
+          <div
+            className="h-[5px] rounded mb-[14px] overflow-hidden"
+            style={{ background: 'rgba(255,255,255,0.06)' }}
+          >
+            <div
+              className="h-full"
+              style={{
+                width: total > 0 ? `${Math.min(100, paidPct)}%` : '0%',
+                background: paidPct >= 100 ? '#3E9D7C' : '#C9A84C',
+              }}
+            />
+          </div>
+          <KvSide label="Quotation" value={total > 0 ? formatRupees(total) : 'Not sent'} />
+          <KvSide
+            label="Advance status"
+            value={(wedding.advance?.status ?? 'not_requested')
+              .replace(/_/g, ' ')
+              .toUpperCase()}
+            valueColor={
+              wedding.advance?.status === 'paid'
+                ? '#3E9D7C'
+                : wedding.advance?.status === 'requested'
+                  ? '#D89D5C'
+                  : '#8A8A95'
+            }
+          />
+          <KvSide
+            label="Installments"
+            value={`${wedding.paidInstallmentsCount ?? 0} / ${wedding.totalInstallments ?? 0}`}
+            mono
+          />
+        </WPanel>
+
+        <WPanel title="Notes" sub={wedding.notes ? '' : 'No internal notes yet'}>
+          {wedding.notes ? (
+            <p
+              className="text-[12px] leading-[1.6]"
+              style={{ color: '#8A8A95', whiteSpace: 'pre-wrap' }}
+            >
+              {wedding.notes}
+            </p>
+          ) : (
+            <p
+              className="text-[11.5px] italic"
+              style={{ color: '#55555F' }}
+            >
+              Add internal notes for your studio team.
+            </p>
+          )}
+        </WPanel>
+
+        <WPanel title="Record">
+          <KvSide label="Created" value={created ? formatDateTime(created) : '—'} mono />
+          <KvSide label="Updated" value={updated ? formatDateTime(updated) : '—'} mono />
+          <KvSide label="ID" value={shortId(wedding.id)} mono />
+        </WPanel>
+      </div>
+    </div>
+  );
+}
+
+// ─── Wedding tab UI primitives ──────────────────────────────
+function WPanel({
+  title,
+  sub,
+  right,
+  children,
+}: {
+  title: string;
+  sub?: string;
+  right?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      style={{
+        background: '#121214',
+        border: '1px solid rgba(255,255,255,0.06)',
+        borderRadius: 12,
+        overflow: 'hidden',
+      }}
+    >
+      <div
+        className="flex items-center justify-between"
+        style={{
+          padding: '14px 18px',
+          borderBottom: '1px solid rgba(255,255,255,0.06)',
+        }}
+      >
+        <div>
+          <div className="font-semibold" style={{ fontSize: 13, color: '#F5F2EA' }}>
+            {title}
+          </div>
+          {sub && (
+            <div className="text-[11px] mt-[2px]" style={{ color: '#8A8A95' }}>
+              {sub}
+            </div>
+          )}
+        </div>
+        {right}
+      </div>
+      <div style={{ padding: '14px 18px' }}>{children}</div>
+    </div>
+  );
+}
+
+function KV({
+  label,
+  value,
+  mono = false,
+  accent = false,
+  span = 1,
+}: {
+  label: string;
+  value: React.ReactNode;
+  mono?: boolean;
+  accent?: boolean;
+  span?: 1 | 2;
+}) {
+  return (
+    <div style={{ gridColumn: span === 2 ? 'span 2' : 'auto' }}>
+      <div
+        className="font-semibold uppercase tracking-[0.5px]"
+        style={{ fontSize: 10, color: '#8A8A95' }}
+      >
+        {label}
+      </div>
+      <div
+        className={mono ? 'tabular-nums font-mono' : 'tabular-nums'}
+        style={{
+          fontSize: 14,
+          fontWeight: 500,
+          marginTop: 4,
+          color: accent ? '#C9A84C' : '#F5F2EA',
+        }}
+      >
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function KvSide({
+  label,
+  value,
+  valueColor,
+  mono = false,
+}: {
+  label: string;
+  value: string;
+  valueColor?: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="flex justify-between items-center" style={{ padding: '7px 0' }}>
+      <span className="text-[11.5px]" style={{ color: '#8A8A95' }}>
+        {label}
+      </span>
+      <span
+        className={mono ? 'tabular-nums font-mono text-[11.5px]' : 'tabular-nums text-[11.5px] font-medium'}
+        style={{ color: valueColor ?? '#F5F2EA' }}
+      >
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function ContactRow({
+  name,
+  role,
+  phone,
+  accent = false,
+  first = false,
+}: {
+  name: string;
+  role: string;
+  phone: string;
+  accent?: boolean;
+  first?: boolean;
+}) {
+  return (
+    <div
+      className="flex items-center gap-[12px]"
+      style={{
+        padding: '12px 0',
+        borderTop: first ? 'none' : '1px solid rgba(255,255,255,0.06)',
+      }}
+    >
+      <div
+        className="flex items-center justify-center font-bold shrink-0"
+        style={{
+          width: 32,
+          height: 32,
+          borderRadius: 999,
+          background: accent ? 'rgba(201,168,76,0.15)' : 'rgba(255,255,255,0.04)',
+          color: accent ? '#C9A84C' : '#8A8A95',
+          fontSize: 11,
+        }}
+      >
+        {name
+          .split(' ')
+          .slice(0, 2)
+          .map((p) => p[0]?.toUpperCase() ?? '')
+          .join('')}
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="text-[12.5px] font-medium truncate" style={{ color: '#F5F2EA' }}>
+          {name}
+        </div>
+        <div className="text-[11px] mt-[1px]" style={{ color: '#8A8A95' }}>
+          {role}
+        </div>
+      </div>
+      <a
+        href={`tel:${phone}`}
+        className="text-[11.5px] font-mono tabular-nums hover:underline"
+        style={{ color: '#C9A84C' }}
+      >
+        {phone}
+      </a>
+    </div>
+  );
+}
+
+// ── Events ─────────────────────────────────────────────────
+
+function EventsTab({
+  weddingId,
+  onToast,
+}: {
+  weddingId: string;
+  onToast: (m: string, t: 'success' | 'error') => void;
+}) {
+  const [events, setEvents] = useState<WeddingEventDocument[]>([]);
+  const [loading, setLoading] = useState(true);
+  // null = closed; 'new' = create modal; event = edit modal
+  const [editor, setEditor] = useState<'new' | WeddingEventDocument | null>(
+    null,
+  );
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(
+        collection(clientDb, 'weddings', weddingId, 'events'),
+        orderBy('eventDate', 'asc'),
+      ),
+      (snap) => {
+        setEvents(
+          snap.docs.map(
+            (d) => ({ id: d.id, ...d.data() } as WeddingEventDocument),
+          ),
+        );
+        setLoading(false);
+      },
+      (err) => {
+        console.warn('events listener', err);
+        setLoading(false);
+      },
+    );
+    return () => unsub();
+  }, [weddingId]);
+
+  // Stats
+  const total = events.length;
+  const totalCoverageHours = events.reduce((s, e) => {
+    const start = e.startTime?.split(':').map(Number) ?? [0, 0];
+    const end = e.endTime?.split(':').map(Number) ?? [0, 0];
+    const sm = start[0] * 60 + start[1];
+    const em = end[0] * 60 + end[1];
+    return s + Math.max(0, (em - sm) / 60);
+  }, 0);
+  const upcoming = events.filter((e) => {
+    const d = e.eventDate?.toDate?.();
+    return d && d.getTime() > Date.now();
+  }).length;
+
+  return (
+    <div className="space-y-[14px]">
+      {/* Top stats row */}
+      <div
+        className="grid"
+        style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}
+      >
+        <EventStat label="Functions" value={total} sub={`${upcoming} upcoming`} />
+        <EventStat
+          label="Coverage hours"
+          value={totalCoverageHours.toFixed(1)}
+          sub="across all events"
+        />
+        <EventStat
+          label="Crew assigned"
+          value={events.reduce(
+            (s, e) =>
+              s +
+              (e.brideSide?.photographerIds?.length ?? 0) +
+              (e.brideSide?.videographerIds?.length ?? 0) +
+              (e.groomSide?.photographerIds?.length ?? 0) +
+              (e.groomSide?.videographerIds?.length ?? 0),
+            0,
+          )}
+          sub="photographers + videographers"
+        />
+      </div>
+
+      {/* Function timeline panel */}
+      <WPanel
+        title="Function timeline"
+        sub={
+          loading
+            ? 'Loading…'
+            : `${total} ${total === 1 ? 'event' : 'events'}`
+        }
+        right={
+          <button
+            onClick={() => setEditor('new')}
+            className="text-[11px] font-medium flex items-center gap-[6px]"
+            style={{
+              padding: '6px 10px',
+              background: 'transparent',
+              border: '1px solid rgba(255,255,255,0.06)',
+              borderRadius: 8,
+              color: '#8A8A95',
+            }}
+          >
+            <Plus className="w-[12px] h-[12px]" />
+            Add function
+          </button>
+        }
+      >
+        {loading ? (
+          <p className="text-[11.5px] italic" style={{ color: '#8A8A95' }}>
+            Loading events…
+          </p>
+        ) : events.length === 0 ? (
+          <div className="text-center" style={{ padding: '40px 20px' }}>
+            <div
+              className="text-[12.5px] font-medium mb-[6px]"
+              style={{ color: '#F5F2EA' }}
+            >
+              No events yet
+            </div>
+            <p className="text-[11.5px]" style={{ color: '#8A8A95' }}>
+              Click <span style={{ color: '#C9A84C' }}>Add function</span> above
+              to create the first event.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-[10px]">
+            {events.map((ev) => (
+              <EventDetail
+                key={ev.id}
+                weddingId={weddingId}
+                event={ev}
+                onEdit={() => setEditor(ev)}
+                onToast={onToast}
+              />
+            ))}
+          </div>
+        )}
+      </WPanel>
+
+      {editor && (
+        <EventEditorModal
+          weddingId={weddingId}
+          event={editor === 'new' ? null : editor}
+          onClose={() => setEditor(null)}
+          onSaved={() => {
+            onToast(
+              editor === 'new' ? 'Event added' : 'Event updated',
+              'success',
+            );
+            setEditor(null);
+          }}
+          onError={(msg) => onToast(msg, 'error')}
+        />
+      )}
+    </div>
+  );
+}
+
+function EventStat({
+  label,
+  value,
+  sub,
+}: {
+  label: string;
+  value: React.ReactNode;
+  sub?: string;
+}) {
+  return (
+    <div
+      style={{
+        background: '#121214',
+        border: '1px solid rgba(255,255,255,0.06)',
+        borderRadius: 12,
+        padding: 18,
+      }}
+    >
+      <div
+        className="font-semibold uppercase tracking-[0.5px]"
+        style={{ fontSize: 10.5, color: '#8A8A95' }}
+      >
+        {label}
+      </div>
+      <div
+        className="font-display tabular-nums tracking-[-0.5px]"
+        style={{ fontSize: 22, fontWeight: 600, marginTop: 8, color: '#F5F2EA' }}
+      >
+        {value}
+      </div>
+      {sub && (
+        <div className="text-[10.5px] mt-[4px]" style={{ color: '#8A8A95' }}>
+          {sub}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EventDetail({
+  weddingId,
+  event,
+  onEdit,
+  onToast,
+}: {
+  weddingId: string;
+  event: WeddingEventDocument;
+  onEdit: () => void;
+  onToast: (m: string, t: 'success' | 'error') => void;
+}) {
+  const [teamModal, setTeamModal] = useState<null | 'bride' | 'groom'>(null);
+  const [deleting, setDeleting] = useState(false);
+  const date = event.eventDate?.toDate?.();
+
+  async function handleDelete() {
+    if (
+      !window.confirm(
+        `Delete ${event.customLabel || EVENT_LABELS[event.eventType] || 'this event'}?\n\nThis cannot be undone.`,
+      )
+    )
+      return;
+    setDeleting(true);
+    try {
+      await deleteDoc(doc(clientDb, 'weddings', weddingId, 'events', event.id));
+      onToast('Event deleted', 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not delete';
+      onToast(msg, 'error');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <div className="bg-[#12121A]/60 rounded-xl p-4 border border-[#2A2A3A]/60">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h4 className="text-sm font-semibold text-white truncate">
+            {event.customLabel || EVENT_LABELS[event.eventType] || event.eventType}
+          </h4>
+          <p className="text-xs text-gray-500 mt-0.5">
+            {date ? formatDate(date) : '—'} · {event.startTime}–{event.endTime}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="badge bg-gold/10 text-gold text-[10px]">
+            {event.status.replace('_', ' ')}
+          </span>
+          <button
+            onClick={onEdit}
+            className="p-1.5 rounded-md hover:bg-white/5 text-gray-400 hover:text-gold transition-colors"
+            title="Edit event"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={handleDelete}
+            disabled={deleting}
+            className="p-1.5 rounded-md hover:bg-white/5 text-gray-400 hover:text-red-400 transition-colors disabled:opacity-40"
+            title="Delete event"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+      <p className="text-xs text-gray-500 mt-1">
+        <MapPin className="inline w-3 h-3" /> {event.location}
+      </p>
+
+      {(['bride', 'groom'] as const).map((side) => {
+        const data = side === 'bride' ? event.brideSide : event.groomSide;
+        return (
+          <div
+            key={side}
+            className="mt-3 border-t border-[#2A2A3A] pt-3 space-y-1.5"
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] uppercase tracking-wider text-gold">
+                {side === 'bride' ? 'Bride Side' : 'Groom Side'}
+              </p>
+              <button
+                onClick={() => setTeamModal(side)}
+                className="text-[11px] text-gold hover:text-gold-light underline"
+              >
+                Assign team
+              </button>
+            </div>
+            <div className="text-xs text-gray-400 space-y-0.5">
+              <p>
+                Lead:{' '}
+                {data.teamLeadName || (
+                  <span className="text-gray-600 italic">Not assigned</span>
+                )}
+              </p>
+              <p>
+                Photographers:{' '}
+                {data.photographerNames.length
+                  ? data.photographerNames.join(', ')
+                  : 'None'}
+              </p>
+              <p>
+                Videographers:{' '}
+                {data.videographerNames.length
+                  ? data.videographerNames.join(', ')
+                  : 'None'}
+              </p>
+            </div>
+          </div>
+        );
+      })}
+
+      {/* Live tracking stage stepper */}
+      <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+        <p className="text-[11px] uppercase tracking-wider text-gold mb-2">
+          Live Tracking
+        </p>
+        <StageStepper
+          progress={event.progress}
+          target={{
+            kind: 'weddingEvent',
+            weddingId,
+            eventId: event.id,
+          }}
+          onToast={onToast}
+        />
+      </div>
+
+      {/* Work assignments */}
+      <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+        <WorkAssignmentsPanel
+          target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
+          onToast={onToast}
+        />
+      </div>
+
+      {/* Storage records (hard disks for this event) */}
+      <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+        <StorageRecordPanel
+          target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
+          onToast={onToast}
+        />
+      </div>
+
+      {/* Deliverables (photos / videos) */}
+      <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+        <EventDeliveryPanel
+          weddingId={weddingId}
+          eventId={event.id}
+          onToast={onToast}
+        />
+      </div>
+
+      {/* Album lifecycle */}
+      <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+        <p className="text-[11px] uppercase tracking-wider text-gold mb-2">
+          Album
+        </p>
+        <LifecycleStepper
+          track="album"
+          lifecycle={event.album as never}
+          target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
+          onToast={onToast}
+        />
+      </div>
+
+      {/* Disk delivery lifecycle */}
+      <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+        <p className="text-[11px] uppercase tracking-wider text-gold mb-2">
+          Disk Delivery
+        </p>
+        <LifecycleStepper
+          track="diskDelivery"
+          lifecycle={event.diskDelivery as never}
+          target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
+          onToast={onToast}
+        />
+      </div>
+
+      {teamModal && (
+        <TeamAssignModal
+          weddingId={weddingId}
+          event={event}
+          side={teamModal}
+          onClose={() => setTeamModal(null)}
+          onSaved={() => {
+            setTeamModal(null);
+            onToast(
+              `${teamModal === 'bride' ? 'Bride' : 'Groom'} side team saved`,
+              'success',
+            );
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Event Editor Modal ─────────────────────────────────────
+
+const EVENT_TYPE_OPTIONS: { value: string; label: string }[] = [
+  { value: 'engagement', label: 'Engagement' },
+  { value: 'haldi', label: 'Haldi' },
+  { value: 'mehendi', label: 'Mehendi' },
+  { value: 'sangeet', label: 'Sangeet' },
+  { value: 'wedding', label: 'Wedding' },
+  { value: 'reception', label: 'Reception' },
+  { value: 'post_wedding_shoot', label: 'Post-Wedding Shoot' },
+  { value: 'other', label: 'Other' },
+];
+
+function dateInputValue(d: Date | null): string {
+  if (!d) return '';
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function EventEditorModal({
+  weddingId,
+  event,
+  onClose,
+  onSaved,
+  onError,
+}: {
+  weddingId: string;
+  event: WeddingEventDocument | null;
+  onClose: () => void;
+  onSaved: () => void;
+  onError: (msg: string) => void;
+}) {
+  const isEdit = event !== null;
+  const initialDate = event?.eventDate?.toDate?.() ?? null;
+  const [eventType, setEventType] = useState<string>(
+    event?.eventType ?? 'engagement',
+  );
+  const [customLabel, setCustomLabel] = useState<string>(
+    event?.customLabel ?? '',
+  );
+  const [dateStr, setDateStr] = useState<string>(dateInputValue(initialDate));
+  const [startTime, setStartTime] = useState<string>(event?.startTime ?? '17:00');
+  const [endTime, setEndTime] = useState<string>(event?.endTime ?? '22:00');
+  const [location, setLocation] = useState<string>(event?.location ?? '');
+  const [notes, setNotes] = useState<string>(event?.notes ?? '');
+  const [saving, setSaving] = useState(false);
+
+  const canSave =
+    !saving &&
+    !!eventType &&
+    !!dateStr &&
+    !!startTime &&
+    !!endTime &&
+    location.trim().length > 0;
+
+  async function handleSave() {
+    if (!canSave) return;
+    setSaving(true);
+    try {
+      const [y, m, d] = dateStr.split('-').map((s) => parseInt(s, 10));
+      // Use noon local time so the date doesn't shift across timezones.
+      const eventDate = new Date(y, m - 1, d, 12, 0, 0);
+
+      if (isEdit) {
+        await updateDoc(
+          doc(clientDb, 'weddings', weddingId, 'events', event.id),
+          {
+            eventType,
+            customLabel: customLabel.trim() || null,
+            eventDate: Timestamp.fromDate(eventDate),
+            startTime,
+            endTime,
+            location: location.trim(),
+            notes: notes.trim(),
+            updatedAt: serverTimestamp(),
+          },
+        );
+      } else {
+        const newDocRef = doc(
+          collection(clientDb, 'weddings', weddingId, 'events'),
+        );
+        await setDoc(newDocRef, {
+          weddingId,
+          eventType,
+          customLabel: customLabel.trim() || null,
+          eventDate: Timestamp.fromDate(eventDate),
+          startTime,
+          endTime,
+          location: location.trim(),
+          locationCoords: null,
+          status: 'scheduled',
+          brideSide: {
+            teamLeadId: null,
+            teamLeadName: null,
+            photographerIds: [],
+            photographerNames: [],
+            videographerIds: [],
+            videographerNames: [],
+          },
+          groomSide: {
+            teamLeadId: null,
+            teamLeadName: null,
+            photographerIds: [],
+            photographerNames: [],
+            videographerIds: [],
+            videographerNames: [],
+          },
+          quotedPrice: null,
+          photosDelivered: false,
+          videosDelivered: false,
+          notes: notes.trim(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      onSaved();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not save';
+      onError(msg);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
+        onClick={onClose}
+      />
+      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#0D0D14] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+        <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
+          <h3 className="text-sm font-semibold text-white">
+            {isEdit ? 'Edit event' : 'Add event'}
+          </h3>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
+                Type
+              </label>
+              <select
+                value={eventType}
+                onChange={(e) => setEventType(e.target.value)}
+                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+              >
+                {EVENT_TYPE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
+                Date
+              </label>
+              <input
+                type="date"
+                value={dateStr}
+                onChange={(e) => setDateStr(e.target.value)}
+                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+              />
+            </div>
+          </div>
+
+          {eventType === 'other' && (
+            <div>
+              <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
+                Custom label
+              </label>
+              <input
+                value={customLabel}
+                onChange={(e) => setCustomLabel(e.target.value)}
+                placeholder="e.g. Cocktail Night"
+                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
+                Start time
+              </label>
+              <input
+                type="time"
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
+                End time
+              </label>
+              <input
+                type="time"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
+              Location
+            </label>
+            <input
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Venue name or address"
+              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
+              Notes (optional)
+            </label>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Anything specific about this event"
+              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[60px]"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 px-5 py-4 border-t border-[#2A2A3A]">
+          <button
+            onClick={onClose}
+            className="btn-ghost py-2 px-4 text-sm"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={!canSave}
+            className="btn-gold py-2 px-4 text-sm flex items-center gap-2 disabled:opacity-40"
+          >
+            {saving ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Saving…
+              </>
+            ) : isEdit ? (
+              'Save'
+            ) : (
+              'Add Event'
+            )}
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ── Quotation ──────────────────────────────────────────────
+
+function QuotationTab({
+  wedding,
+  onToast,
+}: {
+  wedding: WeddingDocument;
+  onToast: (m: string, t: 'success' | 'error') => void;
+}) {
+  const [events, setEvents] = useState<WeddingEventDocument[]>([]);
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState(wedding.quotation.notes ?? '');
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(
+        collection(clientDb, 'weddings', wedding.id, 'events'),
+        orderBy('eventDate', 'asc'),
+      ),
+      (snap) => {
+        const arr = snap.docs.map(
+          (d) => ({ id: d.id, ...d.data() } as WeddingEventDocument),
+        );
+        setEvents(arr);
+        setPrices((prev) => {
+          const next = { ...prev };
+          for (const e of arr) {
+            if (next[e.id] === undefined) {
+              next[e.id] =
+                e.quotedPrice != null ? String(e.quotedPrice / 100) : '';
+            }
+          }
+          return next;
+        });
+      },
+    );
+    return () => unsub();
+  }, [wedding.id]);
+
+  const totalPaise = useMemo(() => {
+    return events.reduce((acc, e) => {
+      const val = parseFloat(prices[e.id] ?? '0');
+      if (isNaN(val) || val < 0) return acc;
+      return acc + Math.round(val * 100);
+    }, 0);
+  }, [events, prices]);
+
+  async function handleSend() {
+    if (totalPaise <= 0) {
+      onToast('Set a price for at least one event', 'error');
+      return;
+    }
+    setSending(true);
+    try {
+      await callFn('sendQuotation', {
+        weddingId: wedding.id,
+        totalAmount: totalPaise,
+        notes,
+        eventPrices: events.map((e) => ({
+          eventId: e.id,
+          price: Math.round(parseFloat(prices[e.id] || '0') * 100) || 0,
+        })),
+      });
+      onToast('Quotation sent to customer', 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to send';
+      onToast(msg, 'error');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const quote = wedding.quotation;
+  const status = (quote.status ?? 'draft').toLowerCase();
+  const statusTone =
+    status === 'accepted'
+      ? { bg: 'rgba(62,157,124,0.12)', fg: '#3E9D7C' }
+      : status === 'sent'
+        ? { bg: 'rgba(201,168,76,0.12)', fg: '#C9A84C' }
+        : { bg: 'rgba(255,255,255,0.04)', fg: '#8A8A95' };
+
+  return (
+    <div
+      className="grid"
+      style={{
+        gridTemplateColumns: 'minmax(0, 1fr) 340px',
+        gap: 14,
+        alignItems: 'start',
+      }}
+    >
+      {/* LEFT — line items + notes */}
+      <div className="space-y-[14px]">
+        <WPanel
+          title="Line items"
+          sub="Per-event pricing (₹)"
+          right={
+            <span className="text-[11px]" style={{ color: '#8A8A95' }}>
+              {events.length} {events.length === 1 ? 'event' : 'events'}
+            </span>
+          }
+        >
+          {events.length === 0 ? (
+            <p className="text-[11.5px] italic" style={{ color: '#8A8A95' }}>
+              No events yet — add events on the Events tab first.
+            </p>
+          ) : (
+            <div>
+              {/* Header row */}
+              <div
+                className="grid items-center"
+                style={{
+                  gridTemplateColumns: '1fr 100px 140px',
+                  padding: '8px 0',
+                  fontSize: 10,
+                  color: '#55555F',
+                  letterSpacing: '0.5px',
+                  textTransform: 'uppercase',
+                  fontWeight: 600,
+                  borderBottom: '1px solid rgba(255,255,255,0.06)',
+                }}
+              >
+                <div>Function</div>
+                <div>Date</div>
+                <div className="text-right">Price (₹)</div>
+              </div>
+              {events.map((e, i) => (
+                <div
+                  key={e.id}
+                  className="grid items-center"
+                  style={{
+                    gridTemplateColumns: '1fr 100px 140px',
+                    padding: '12px 0',
+                    borderBottom:
+                      i < events.length - 1
+                        ? '1px solid rgba(255,255,255,0.06)'
+                        : 'none',
+                  }}
+                >
+                  <div>
+                    <div
+                      className="text-[12.5px] font-medium"
+                      style={{ color: '#F5F2EA' }}
+                    >
+                      {e.customLabel || EVENT_LABELS[e.eventType] || e.eventType}
+                    </div>
+                    {e.startTime && (
+                      <div
+                        className="text-[10.5px] mt-[2px]"
+                        style={{ color: '#8A8A95' }}
+                      >
+                        {e.startTime} – {e.endTime}
+                      </div>
+                    )}
+                  </div>
+                  <div
+                    className="text-[11.5px] tabular-nums"
+                    style={{ color: '#8A8A95' }}
+                  >
+                    {e.eventDate?.toDate
+                      ? formatDate(e.eventDate.toDate())
+                      : '—'}
+                  </div>
+                  <div className="relative">
+                    <IndianRupee
+                      className="w-[12px] h-[12px] absolute left-[10px] top-1/2 -translate-y-1/2"
+                      style={{ color: '#55555F' }}
+                    />
+                    <input
+                      type="number"
+                      step="1"
+                      min="0"
+                      value={prices[e.id] ?? ''}
+                      placeholder="0"
+                      onChange={(ev) =>
+                        setPrices((p) => ({ ...p, [e.id]: ev.target.value }))
+                      }
+                      className="w-full outline-none tabular-nums"
+                      style={{
+                        background: 'rgba(255,255,255,0.03)',
+                        border: '1px solid rgba(255,255,255,0.06)',
+                        borderRadius: 8,
+                        padding: '6px 12px 6px 28px',
+                        fontSize: 12.5,
+                        color: '#F5F2EA',
+                        textAlign: 'right',
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </WPanel>
+
+        <WPanel title="Notes to customer" sub="Shown alongside the quotation">
+          <textarea
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="What's included, timeline, any caveats…"
+            className="w-full outline-none"
+            style={{
+              background: 'rgba(255,255,255,0.03)',
+              border: '1px solid rgba(255,255,255,0.06)',
+              borderRadius: 8,
+              padding: '12px 14px',
+              fontSize: 12.5,
+              color: '#F5F2EA',
+              minHeight: 100,
+              resize: 'vertical',
+              lineHeight: 1.5,
+            }}
+          />
+        </WPanel>
+      </div>
+
+      {/* RIGHT — summary + send action */}
+      <div className="space-y-[14px]" style={{ position: 'sticky', top: 0 }}>
+        <WPanel
+          title={`Quotation v${quote.version}`}
+          right={
+            <span
+              className="text-[10.5px] font-medium uppercase tracking-[0.5px]"
+              style={{
+                padding: '3px 8px',
+                borderRadius: 999,
+                background: statusTone.bg,
+                color: statusTone.fg,
+              }}
+            >
+              {status}
+            </span>
+          }
+        >
+          <div className="text-[10.5px] uppercase tracking-[0.5px] font-semibold" style={{ color: '#8A8A95' }}>
+            Total
+          </div>
+          <div
+            className="font-display tabular-nums tracking-[-0.5px]"
+            style={{ fontSize: 32, fontWeight: 600, marginTop: 6, color: '#C9A84C' }}
+          >
+            {formatRupees(totalPaise)}
+          </div>
+          <div className="text-[11px] mt-[2px]" style={{ color: '#8A8A95' }}>
+            {events.length} {events.length === 1 ? 'event' : 'events'} priced
+          </div>
+
+          <div
+            style={{
+              height: 1,
+              background: 'rgba(255,255,255,0.06)',
+              margin: '14px 0',
+            }}
+          />
+
+          {quote.sentAt?.toDate && (
+            <KvSide
+              label="Last sent"
+              value={formatDateTime(quote.sentAt.toDate())}
+              mono
+            />
+          )}
+          {quote.acceptedAt?.toDate && (
+            <KvSide
+              label="Accepted"
+              value={formatDateTime(quote.acceptedAt.toDate())}
+              valueColor="#3E9D7C"
+              mono
+            />
+          )}
+          <KvSide
+            label="Customer"
+            value={wedding.customerName}
+          />
+
+          <button
+            onClick={handleSend}
+            disabled={sending || totalPaise <= 0}
+            className="w-full flex items-center justify-center gap-[8px] disabled:opacity-50"
+            style={{
+              marginTop: 14,
+              padding: '11px 16px',
+              background: '#C9A84C',
+              color: '#1a1408',
+              border: 'none',
+              borderRadius: 8,
+              fontSize: 12.5,
+              fontWeight: 600,
+            }}
+          >
+            {sending ? (
+              <>
+                <Loader2 className="w-[14px] h-[14px] animate-spin" />
+                Sending…
+              </>
+            ) : (
+              <>
+                <Send className="w-[14px] h-[14px]" />
+                {wedding.status === 'inquiry'
+                  ? 'Send Quotation'
+                  : 'Send Revised Quotation'}
+              </>
+            )}
+          </button>
+        </WPanel>
+
+        {/* Discount panel — works any time before delivered, even after acceptance */}
+        <WeddingDiscountPanel wedding={wedding} onToast={onToast} />
+
+        <WPanel title="Tips" sub="">
+          <ul
+            className="text-[11.5px] leading-[1.6]"
+            style={{ color: '#8A8A95', listStyle: 'none', padding: 0 }}
+          >
+            <li style={{ marginBottom: 8 }}>
+              <span style={{ color: '#C9A84C' }}>•</span> Add a brief note that
+              clarifies what's included.
+            </li>
+            <li style={{ marginBottom: 8 }}>
+              <span style={{ color: '#C9A84C' }}>•</span> Sending a revised
+              quotation overwrites the previous version.
+            </li>
+            <li>
+              <span style={{ color: '#C9A84C' }}>•</span> Customer accepts in the
+              mobile app — you'll see status update here.
+            </li>
+          </ul>
+        </WPanel>
+      </div>
+    </div>
+  );
+}
+
+function WeddingDiscountPanel({
+  wedding,
+  onToast,
+}: {
+  wedding: WeddingDocument;
+  onToast: (m: string, t: 'success' | 'error') => void;
+}) {
+  const queryClient = useQueryClient();
+  const total = wedding.quotation?.totalAmount ?? 0;
+  const discount = (wedding.quotation as unknown as
+    | { discount?: { amountPaise: number; reason: string; appliedAt?: unknown } }
+    | undefined)?.discount;
+
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (total <= 0) return null;
+  const isLocked =
+    wedding.status === 'delivered' || wedding.status === 'completed';
+
+  async function apply() {
+    const rupees = parseFloat(amount);
+    if (isNaN(rupees) || rupees <= 0) {
+      onToast('Enter a valid discount amount', 'error');
+      return;
+    }
+    if (!reason.trim() || reason.trim().length < 2) {
+      onToast('Reason is required for the audit log', 'error');
+      return;
+    }
+    setBusy(true);
+    try {
+      const out = await callFn<{ newTotal: number }>('applyWeddingDiscount', {
+        weddingId: wedding.id,
+        amountPaise: Math.round(rupees * 100),
+        reason: reason.trim(),
+      });
+      onToast(
+        `Discount applied — new total ₹${(out.newTotal / 100).toLocaleString('en-IN')}`,
+        'success',
+      );
+      setOpen(false);
+      setAmount('');
+      setReason('');
+      queryClient.invalidateQueries({ queryKey: ['weddings'] });
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <WPanel
+      title="Discount"
+      sub={
+        discount
+          ? `${formatRupees(discount.amountPaise)} off — "${discount.reason}"`
+          : 'Apply a discount on the quotation total'
+      }
+    >
+      {isLocked ? (
+        <p className="text-[11.5px] italic" style={{ color: '#8A8A95' }}>
+          Wedding already delivered — discount no longer applicable.
+        </p>
+      ) : !open ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="text-[12px] font-medium flex items-center gap-[6px]"
+          style={{
+            padding: '8px 14px',
+            background: 'rgba(201,168,76,0.10)',
+            border: '1px solid rgba(201,168,76,0.22)',
+            borderRadius: 8,
+            color: '#C9A84C',
+          }}
+        >
+          {discount ? 'Update discount' : 'Apply discount'}
+        </button>
+      ) : (
+        <div className="space-y-2">
+          <div className="relative">
+            <IndianRupee className="w-[14px] h-[14px] absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+            <input
+              type="number"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="Discount amount in ₹"
+              max={total / 100}
+              className="w-full outline-none"
+              style={{
+                background: 'rgba(255,255,255,0.03)',
+                border: '1px solid rgba(255,255,255,0.06)',
+                borderRadius: 8,
+                padding: '8px 14px 8px 32px',
+                fontSize: 12.5,
+                color: '#F5F2EA',
+              }}
+            />
+          </div>
+          <input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Reason (e.g. referral, off-season)"
+            className="w-full outline-none"
+            style={{
+              background: 'rgba(255,255,255,0.03)',
+              border: '1px solid rgba(255,255,255,0.06)',
+              borderRadius: 8,
+              padding: '8px 14px',
+              fontSize: 12.5,
+              color: '#F5F2EA',
+            }}
+          />
+          <div className="flex gap-2">
+            <button
+              onClick={apply}
+              disabled={busy}
+              className="text-[12px] font-semibold disabled:opacity-50"
+              style={{
+                padding: '8px 14px',
+                background: '#C9A84C',
+                color: '#1a1408',
+                border: 'none',
+                borderRadius: 8,
+              }}
+            >
+              {busy ? 'Applying…' : 'Apply'}
+            </button>
+            <button
+              onClick={() => {
+                setOpen(false);
+                setAmount('');
+                setReason('');
+              }}
+              className="text-[12px]"
+              style={{
+                padding: '8px 14px',
+                background: 'transparent',
+                border: '1px solid rgba(255,255,255,0.06)',
+                borderRadius: 8,
+                color: '#8A8A95',
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </WPanel>
+  );
+}
+
+// ── Payments ───────────────────────────────────────────────
+
+function PaymentsTab({
+  wedding,
+  onToast,
+}: {
+  wedding: WeddingDocument;
+  onToast: (m: string, t: 'success' | 'error') => void;
+}) {
+  const [advanceRupees, setAdvanceRupees] = useState('');
+  const [settingAdvance, setSettingAdvance] = useState(false);
+  const [installments, setInstallments] = useState<InstallmentDocument[]>([]);
+  const [showInstForm, setShowInstForm] = useState(false);
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(
+        collection(clientDb, 'installments'),
+        where('weddingId', '==', wedding.id),
+        orderBy('installmentNumber', 'asc'),
+      ),
+      (snap) => {
+        setInstallments(
+          snap.docs.map(
+            (d) => ({ id: d.id, ...d.data() } as InstallmentDocument),
+          ),
+        );
+      },
+    );
+    return () => unsub();
+  }, [wedding.id]);
+
+  async function setAdvance() {
+    const rupees = parseFloat(advanceRupees);
+    if (isNaN(rupees) || rupees <= 0) {
+      onToast('Enter a valid advance amount', 'error');
+      return;
+    }
+    const paise = Math.round(rupees * 100);
+    setSettingAdvance(true);
+    try {
+      await callFn('setAdvance', {
+        weddingId: wedding.id,
+        advanceAmount: paise,
+      });
+      onToast('Advance requested — customer notified', 'success');
+      setAdvanceRupees('');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed', 'error');
+    } finally {
+      setSettingAdvance(false);
+    }
+  }
+
+  // Computed totals
+  const total = wedding.quotation?.totalAmount ?? 0;
+  const advancePaid =
+    wedding.advance?.status === 'paid' ? wedding.advance.paidAmount ?? 0 : 0;
+  const installmentsPaid = installments
+    .filter((i) => i.status === 'paid')
+    .reduce((s, i) => s + i.amount, 0);
+  const received = advancePaid + installmentsPaid;
+  const outstanding = Math.max(0, total - received);
+  const receivedPct = total > 0 ? Math.round((received / total) * 100) : 0;
+
+  return (
+    <div className="space-y-[14px]">
+      {/* Big 3-number summary row */}
+      <div
+        style={{
+          background: '#121214',
+          border: '1px solid rgba(255,255,255,0.06)',
+          borderRadius: 12,
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          className="grid"
+          style={{
+            padding: '20px 24px',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: 24,
+          }}
+        >
+          <BigNum
+            label="Contract value"
+            value={total > 0 ? formatRupees(total) : 'No quote'}
+            tone="#F5F2EA"
+          />
+          <BigNum
+            label="Received"
+            value={formatRupees(received)}
+            tone="#3E9D7C"
+            sub={total > 0 ? `${receivedPct}% of contract` : undefined}
+          />
+          <BigNum
+            label="Outstanding"
+            value={formatRupees(outstanding)}
+            tone="#C9A84C"
+            sub={
+              outstanding === 0 && total > 0
+                ? 'All paid'
+                : `${Math.max(0, 100 - receivedPct)}% remaining`
+            }
+          />
+        </div>
+        {total > 0 && (
+          <div style={{ padding: '0 24px 20px' }}>
+            <div
+              className="h-[8px] rounded overflow-hidden flex"
+              style={{ background: 'rgba(255,255,255,0.06)' }}
+            >
+              <div
+                style={{
+                  height: '100%',
+                  width: `${Math.min(100, (advancePaid / total) * 100)}%`,
+                  background: '#3E9D7C',
+                }}
+              />
+              <div
+                style={{
+                  height: '100%',
+                  width: `${Math.min(
+                    100 - (advancePaid / total) * 100,
+                    (installmentsPaid / total) * 100,
+                  )}%`,
+                  background: '#3E9D7C',
+                  opacity: 0.7,
+                }}
+              />
+              <div
+                style={{
+                  height: '100%',
+                  width: `${Math.max(
+                    0,
+                    100 - Math.min(100, (received / total) * 100),
+                  )}%`,
+                  background: 'rgba(201,168,76,0.6)',
+                }}
+              />
+            </div>
+            <div
+              className="flex justify-between text-[10px] mt-[8px]"
+              style={{ color: '#8A8A95' }}
+            >
+              <span style={{ color: '#3E9D7C' }}>Advance · {formatRupees(advancePaid)}</span>
+              <span style={{ color: '#3E9D7C', opacity: 0.7 }}>
+                Installments · {formatRupees(installmentsPaid)}
+              </span>
+              <span style={{ color: '#C9A84C' }}>
+                Outstanding · {formatRupees(outstanding)}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 2-column: Advance + Installments | Quick actions */}
+      <div
+        className="grid"
+        style={{
+          gridTemplateColumns: 'minmax(0, 1fr) 340px',
+          gap: 14,
+          alignItems: 'start',
+        }}
+      >
+        <div className="space-y-[14px]">
+          {/* Advance */}
+          <WPanel
+            title="Advance"
+            right={
+              <span
+                className="text-[10.5px] font-medium uppercase tracking-[0.5px]"
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: 999,
+                  background:
+                    wedding.advance.status === 'paid'
+                      ? 'rgba(62,157,124,0.12)'
+                      : wedding.advance.status === 'requested'
+                        ? 'rgba(217,141,76,0.12)'
+                        : 'rgba(255,255,255,0.04)',
+                  color:
+                    wedding.advance.status === 'paid'
+                      ? '#3E9D7C'
+                      : wedding.advance.status === 'requested'
+                        ? '#D89D5C'
+                        : '#8A8A95',
+                }}
+              >
+                {(wedding.advance.status ?? 'not_requested').replace(/_/g, ' ')}
+              </span>
+            }
+          >
+            {wedding.advance.status === 'not_requested' &&
+              (wedding.status !== 'quotation_accepted' ? (
+                <p className="text-[11.5px] italic" style={{ color: '#8A8A95' }}>
+                  Customer must accept the quotation before you can request an
+                  advance.
+                </p>
+              ) : (
+                <div className="flex items-center gap-[10px]">
+                  <div className="relative flex-1">
+                    <IndianRupee
+                      className="w-[14px] h-[14px] absolute left-[12px] top-1/2 -translate-y-1/2"
+                      style={{ color: '#55555F' }}
+                    />
+                    <input
+                      type="number"
+                      min="1"
+                      max={(wedding.quotation.totalAmount ?? 0) / 100}
+                      value={advanceRupees}
+                      onChange={(e) => setAdvanceRupees(e.target.value)}
+                      placeholder="Advance amount in ₹"
+                      className="w-full outline-none tabular-nums"
+                      style={{
+                        background: 'rgba(255,255,255,0.03)',
+                        border: '1px solid rgba(255,255,255,0.06)',
+                        borderRadius: 8,
+                        padding: '9px 14px 9px 32px',
+                        fontSize: 12.5,
+                        color: '#F5F2EA',
+                      }}
+                    />
+                  </div>
+                  <button
+                    onClick={setAdvance}
+                    disabled={settingAdvance}
+                    className="text-[12px] font-semibold whitespace-nowrap disabled:opacity-50"
+                    style={{
+                      padding: '9px 16px',
+                      background: '#C9A84C',
+                      color: '#1a1408',
+                      border: 'none',
+                      borderRadius: 8,
+                    }}
+                  >
+                    {settingAdvance ? 'Setting…' : 'Request advance'}
+                  </button>
+                </div>
+              ))}
+
+            {wedding.advance.status === 'requested' && (
+              <div
+                className="flex items-center gap-[10px]"
+                style={{
+                  padding: '12px 14px',
+                  background: 'rgba(217,141,76,0.08)',
+                  border: '1px solid rgba(217,141,76,0.20)',
+                  borderRadius: 8,
+                }}
+              >
+                <AlertCircle className="w-4 h-4" style={{ color: '#D89D5C' }} />
+                <div className="flex-1">
+                  <div
+                    className="text-[12px] font-medium"
+                    style={{ color: '#D89D5C' }}
+                  >
+                    Waiting for customer payment
+                  </div>
+                  <div className="text-[10.5px] mt-[2px]" style={{ color: '#8A8A95' }}>
+                    {formatRupees(wedding.advance.amount)} due
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {wedding.advance.status === 'paid' && (
+              <div
+                className="flex items-center justify-between"
+                style={{
+                  padding: '14px 16px',
+                  background: 'rgba(62,157,124,0.08)',
+                  border: '1px solid rgba(62,157,124,0.20)',
+                  borderRadius: 8,
+                }}
+              >
+                <div className="flex items-center gap-[10px]">
+                  <CheckCircle2 className="w-4 h-4" style={{ color: '#3E9D7C' }} />
+                  <div>
+                    <div
+                      className="text-[12.5px] font-semibold"
+                      style={{ color: '#3E9D7C' }}
+                    >
+                      {formatRupees(wedding.advance.paidAmount)} received
+                    </div>
+                    {wedding.advance.paidAt?.toDate && (
+                      <div
+                        className="text-[10.5px] mt-[2px]"
+                        style={{ color: '#8A8A95' }}
+                      >
+                        {formatDateTime(wedding.advance.paidAt.toDate())}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </WPanel>
+
+          {/* Installments — only after advance paid */}
+          {wedding.advance.status === 'paid' && (
+            <WPanel
+              title="Installments"
+              sub={`${installments.filter((i) => i.status === 'paid').length} of ${installments.length} paid`}
+              right={
+                <button
+                  onClick={() => setShowInstForm((v) => !v)}
+                  className="text-[11px] font-medium flex items-center gap-[6px]"
+                  style={{
+                    padding: '6px 10px',
+                    background: 'transparent',
+                    border: '1px solid rgba(255,255,255,0.06)',
+                    borderRadius: 8,
+                    color: '#8A8A95',
+                  }}
+                >
+                  <Plus className="w-[12px] h-[12px]" />
+                  Add installment
+                </button>
+              }
+            >
+              {showInstForm && (
+                <div style={{ marginBottom: 12 }}>
+                  <AddInstallmentForm
+                    weddingId={wedding.id}
+                    nextNumber={installments.length + 1}
+                    onDone={() => setShowInstForm(false)}
+                    onToast={onToast}
+                  />
+                </div>
+              )}
+
+              {installments.length === 0 ? (
+                <p className="text-[11.5px] italic" style={{ color: '#8A8A95' }}>
+                  No installments yet.
+                </p>
+              ) : (
+                <div>
+                  {installments.map((i, idx) => {
+                    const tone =
+                      i.status === 'paid'
+                        ? { bg: 'rgba(62,157,124,0.12)', fg: '#3E9D7C' }
+                        : i.status === 'requested'
+                          ? { bg: 'rgba(217,141,76,0.12)', fg: '#D89D5C' }
+                          : { bg: 'rgba(255,255,255,0.04)', fg: '#8A8A95' };
+                    return (
+                      <div
+                        key={i.id}
+                        className="grid items-center"
+                        style={{
+                          gridTemplateColumns: '40px 1fr 140px 80px',
+                          gap: 14,
+                          padding: '12px 0',
+                          borderTop:
+                            idx > 0
+                              ? '1px solid rgba(255,255,255,0.06)'
+                              : 'none',
+                        }}
+                      >
+                        <div
+                          className="flex items-center justify-center font-mono tabular-nums"
+                          style={{
+                            width: 28,
+                            height: 28,
+                            borderRadius: 999,
+                            background:
+                              i.status === 'paid'
+                                ? 'rgba(62,157,124,0.18)'
+                                : 'rgba(201,168,76,0.12)',
+                            color: i.status === 'paid' ? '#3E9D7C' : '#C9A84C',
+                            fontSize: 11,
+                            fontWeight: 600,
+                          }}
+                        >
+                          {i.installmentNumber}
+                        </div>
+                        <div>
+                          <div
+                            className="text-[12.5px] font-medium"
+                            style={{ color: '#F5F2EA' }}
+                          >
+                            Installment {i.installmentNumber}
+                          </div>
+                          {i.dueDate?.toDate && (
+                            <div
+                              className="text-[10.5px] mt-[2px]"
+                              style={{ color: '#8A8A95' }}
+                            >
+                              Due {formatDate(i.dueDate.toDate())}
+                            </div>
+                          )}
+                        </div>
+                        <div
+                          className="font-mono tabular-nums text-[12.5px] font-semibold text-right"
+                          style={{ color: '#F5F2EA' }}
+                        >
+                          {formatRupees(i.amount)}
+                        </div>
+                        <div className="text-right">
+                          <span
+                            className="text-[10px] font-semibold uppercase tracking-[0.4px]"
+                            style={{
+                              padding: '3px 8px',
+                              borderRadius: 4,
+                              background: tone.bg,
+                              color: tone.fg,
+                            }}
+                          >
+                            {i.status}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </WPanel>
+          )}
+        </div>
+
+        {/* RIGHT side panel: quick actions + status flags */}
+        <div className="space-y-[14px]" style={{ position: 'sticky', top: 0 }}>
+          <WPanel title="Quick actions">
+            <div className="flex flex-col gap-[6px]">
+              {[
+                'Send payment reminder',
+                'Generate invoice',
+                'Record manual payment',
+                'Edit milestone schedule',
+                'Download receipts (PDF)',
+              ].map((label) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="flex items-center justify-between text-left"
+                  style={{
+                    padding: '10px 12px',
+                    background: 'rgba(255,255,255,0.02)',
+                    border: '1px solid rgba(255,255,255,0.06)',
+                    borderRadius: 8,
+                    fontSize: 11.5,
+                    color: '#F5F2EA',
+                    fontWeight: 500,
+                  }}
+                >
+                  {label}
+                  <span style={{ color: '#55555F', fontSize: 14 }}>›</span>
+                </button>
+              ))}
+            </div>
+          </WPanel>
+
+          <WPanel title="Status flags">
+            <KvSide
+              label="Quotation"
+              value={(wedding.quotation?.status ?? 'draft').toUpperCase()}
+              valueColor="#C9A84C"
+            />
+            <KvSide
+              label="Advance"
+              value={(wedding.advance?.status ?? 'not_requested')
+                .replace(/_/g, ' ')
+                .toUpperCase()}
+              valueColor={
+                wedding.advance?.status === 'paid' ? '#3E9D7C' : '#C9A84C'
+              }
+            />
+            <KvSide
+              label="Installments"
+              value={`${wedding.paidInstallmentsCount ?? 0} / ${wedding.totalInstallments ?? 0}`}
+              mono
+            />
+          </WPanel>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BigNum({
+  label,
+  value,
+  tone,
+  sub,
+}: {
+  label: string;
+  value: string;
+  tone: string;
+  sub?: string;
+}) {
+  return (
+    <div>
+      <div
+        className="font-semibold uppercase tracking-[0.5px]"
+        style={{ fontSize: 10.5, color: '#8A8A95' }}
+      >
+        {label}
+      </div>
+      <div
+        className="font-display tabular-nums tracking-[-0.5px]"
+        style={{ fontSize: 30, fontWeight: 600, marginTop: 8, color: tone }}
+      >
+        {value}
+      </div>
+      {sub && (
+        <div className="text-[11px] mt-[4px]" style={{ color: tone }}>
+          {sub}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AddInstallmentForm({
+  weddingId,
+  nextNumber,
+  onDone,
+  onToast,
+}: {
+  weddingId: string;
+  nextNumber: number;
+  onDone: () => void;
+  onToast: (m: string, t: 'success' | 'error') => void;
+}) {
+  const [amount, setAmount] = useState('');
+  const [num, setNum] = useState(String(nextNumber));
+  const [due, setDue] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function submit() {
+    const rupees = parseFloat(amount);
+    if (isNaN(rupees) || rupees <= 0) {
+      onToast('Enter a valid amount', 'error');
+      return;
+    }
+    setSaving(true);
+    try {
+      await callFn('createInstallment', {
+        weddingId,
+        amount: Math.round(rupees * 100),
+        installmentNumber: parseInt(num, 10) || nextNumber,
+        dueDate: due || undefined,
+      });
+      onToast('Installment requested', 'success');
+      onDone();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed', 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="bg-[#12121A]/60 border border-[#2A2A3A]/60 rounded-lg p-4 mb-3 space-y-2">
+      <div className="grid grid-cols-3 gap-2">
+        <input
+          type="number"
+          min="1"
+          value={num}
+          onChange={(e) => setNum(e.target.value)}
+          placeholder="#"
+          className="bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+        />
+        <input
+          type="number"
+          min="1"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder="Amount (₹)"
+          className="col-span-2 bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+        />
+      </div>
+      <input
+        type="date"
+        value={due}
+        onChange={(e) => setDue(e.target.value)}
+        className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+      />
+      <div className="flex gap-2">
+        <button
+          onClick={submit}
+          disabled={saving}
+          className="btn-gold py-1.5 px-4 text-xs flex-1 disabled:opacity-50"
+        >
+          {saving ? 'Saving…' : 'Request'}
+        </button>
+        <button
+          onClick={onDone}
+          className="btn-ghost py-1.5 px-4 text-xs"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TEAM ASSIGNMENT MODAL
+// ═══════════════════════════════════════════════════════════════
+
+interface TeamMember {
+  uid: string;
+  name: string;
+  phone: string;
+  role: string;
+}
+
+function TeamAssignModal({
+  weddingId,
+  event,
+  side,
+  onClose,
+  onSaved,
+}: {
+  weddingId: string;
+  event: WeddingEventDocument;
+  side: 'bride' | 'groom';
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const current = side === 'bride' ? event.brideSide : event.groomSide;
+  const [teamLeads, setTeamLeads] = useState<TeamMember[]>([]);
+  const [photographers, setPhotographers] = useState<TeamMember[]>([]);
+  const [videographers, setVideographers] = useState<TeamMember[]>([]);
+  const [leadId, setLeadId] = useState<string>(current.teamLeadId ?? '');
+  const [photoIds, setPhotoIds] = useState<string[]>(
+    current.photographerIds ?? [],
+  );
+  const [videoIds, setVideoIds] = useState<string[]>(
+    current.videographerIds ?? [],
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function loadRole(role: string): Promise<TeamMember[]> {
+      const snap = await getDocs(
+        query(
+          collection(clientDb, 'users'),
+          where('role', '==', role),
+          where('isActive', '==', true),
+        ),
+      );
+      return snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          uid: d.id,
+          name: data.name ?? 'Team member',
+          phone: data.phone ?? '',
+          role,
+        };
+      });
+    }
+    (async () => {
+      const [leads, photos, videos] = await Promise.all([
+        loadRole('team_lead'),
+        loadRole('photographer'),
+        loadRole('videographer'),
+      ]);
+      setTeamLeads(leads);
+      setPhotographers(photos);
+      setVideographers(videos);
+    })();
+  }, []);
+
+  function togglePhoto(uid: string) {
+    setPhotoIds((prev) =>
+      prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid],
+    );
+  }
+  function toggleVideo(uid: string) {
+    setVideoIds((prev) =>
+      prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid],
+    );
+  }
+
+  async function save() {
+    if (!leadId) {
+      setError('Please select a team lead');
+      return;
+    }
+    setError(null);
+    setSaving(true);
+    try {
+      await callFn('assignTeam', {
+        weddingId,
+        eventId: event.id,
+        side,
+        teamLeadId: leadId,
+        photographerIds: photoIds,
+        videographerIds: videoIds,
+      });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 bg-black/70 z-[60]"
+        onClick={onClose}
+      />
+      <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+        <div className="bg-[#0D0D14] border border-[#2A2A3A] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+          <div className="flex items-center justify-between px-6 h-14 border-b border-[#2A2A3A] sticky top-0 bg-[#0D0D14]">
+            <div>
+              <h3 className="text-white font-semibold">
+                Assign {side === 'bride' ? 'Bride' : 'Groom'} Side Team
+              </h3>
+              <p className="text-xs text-gray-500">
+                {EVENT_LABELS[event.eventType] || event.eventType} ·{' '}
+                {event.eventDate?.toDate
+                  ? formatDate(event.eventDate.toDate())
+                  : ''}
+              </p>
+            </div>
+            <button
+              onClick={onClose}
+              className="p-2 rounded-lg hover:bg-white/10 text-gray-400"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-6 space-y-5">
+            <div>
+              <label className="text-xs text-gold uppercase tracking-wider mb-2 block flex items-center gap-1">
+                <UsersIcon className="w-3 h-3" /> Team Lead
+              </label>
+              <select
+                value={leadId}
+                onChange={(e) => setLeadId(e.target.value)}
+                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-gold/50"
+              >
+                <option value="">Select team lead…</option>
+                {teamLeads.map((tl) => (
+                  <option key={tl.uid} value={tl.uid}>
+                    {tl.name} — {tl.phone}
+                  </option>
+                ))}
+              </select>
+              {teamLeads.length === 0 && (
+                <p className="text-[11px] text-gray-500 mt-1">
+                  No team leads exist yet — add one in the Team page.
+                </p>
+              )}
+            </div>
+
+            <MultiSelectList
+              label="Photographers"
+              items={photographers}
+              selected={photoIds}
+              onToggle={togglePhoto}
+            />
+
+            <MultiSelectList
+              label="Videographers"
+              items={videographers}
+              selected={videoIds}
+              onToggle={toggleVideo}
+            />
+
+            {error && (
+              <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+                {error}
+              </div>
+            )}
+
+            <div className="flex gap-3 pt-2 sticky bottom-0 bg-[#0D0D14]">
+              <button
+                onClick={onClose}
+                className="flex-1 py-2.5 rounded-lg text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={save}
+                disabled={saving}
+                className="btn-gold flex-1 flex items-center justify-center gap-2 text-sm disabled:opacity-50"
+              >
+                {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                Save Team
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function MultiSelectList({
+  label,
+  items,
+  selected,
+  onToggle,
+}: {
+  label: string;
+  items: TeamMember[];
+  selected: string[];
+  onToggle: (uid: string) => void;
+}) {
+  const [q, setQ] = useState('');
+  const filtered = items.filter((i) =>
+    `${i.name} ${i.phone}`.toLowerCase().includes(q.toLowerCase()),
+  );
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-2">
+        <label className="text-xs text-gold uppercase tracking-wider">
+          {label}
+        </label>
+        <span className="text-[11px] text-gray-500">
+          {selected.length} selected
+        </span>
+      </div>
+      <input
+        type="text"
+        placeholder={`Search ${label.toLowerCase()}…`}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        className="w-full mb-2 bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+      />
+      <div className="max-h-48 overflow-y-auto border border-[#2A2A3A] rounded-lg">
+        {filtered.length === 0 ? (
+          <p className="text-xs text-gray-500 italic px-3 py-3">
+            No matches.
+          </p>
+        ) : (
+          filtered.map((m) => {
+            const on = selected.includes(m.uid);
+            return (
+              <button
+                key={m.uid}
+                onClick={() => onToggle(m.uid)}
+                className={cn(
+                  'w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-[#1A1A26]',
+                  on && 'bg-gold/10',
+                )}
+              >
+                <div
+                  className={cn(
+                    'w-4 h-4 rounded border flex items-center justify-center',
+                    on ? 'bg-gold border-gold' : 'border-[#3A3A4A]',
+                  )}
+                >
+                  {on && <CheckCircle2 className="w-3 h-3 text-navy" />}
+                </div>
+                <div className="flex-1">
+                  <p className="text-sm text-white">{m.name}</p>
+                  <p className="text-[11px] text-gray-500">{m.phone}</p>
+                </div>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── UI primitives ────────────────────────────────────────
+
+function Section({
+  title,
+  icon,
+  children,
+}: {
+  title: string;
+  icon?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="bg-[#12121A]/60 rounded-xl p-4 border border-[#2A2A3A]/60">
+      <h4 className="flex items-center gap-2 text-xs font-semibold text-gold uppercase tracking-wider mb-3">
+        {icon}
+        {title}
+      </h4>
+      <div className="space-y-2">{children}</div>
+    </div>
+  );
+}
+
+function Row({
+  label,
+  value,
+}: {
+  label: string;
+  value: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="text-sm text-gray-400 w-28 shrink-0">{label}</span>
+      <span className="text-sm text-white flex-1">{value || '—'}</span>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// WEDDING CHAT
+// ═══════════════════════════════════════════════════════════════
+
+interface ChatMessage {
+  id: string;
+  senderId: string;
+  senderRole: 'admin' | 'customer';
+  senderName: string;
+  text: string;
+  sentAt: { toDate?: () => Date } | null;
+}
+
+function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
+  const adminUid = useAdminAuthUid();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const q = query(
+      collection(clientDb, 'weddings', wedding.id, 'messages'),
+      orderBy('sentAt', 'asc'),
+    );
+    const unsub = onSnapshot(q, (snap) => {
+      setMessages(
+        snap.docs.map((d) => ({ id: d.id, ...d.data() } as ChatMessage)),
+      );
+      setTimeout(
+        () => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }),
+        80,
+      );
+    });
+    return () => unsub();
+  }, [wedding.id]);
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (!text.trim() || sending) return;
+    if (!adminUid) {
+      setError('Not signed in');
+      return;
+    }
+    setError(null);
+    setSending(true);
+    try {
+      await addDoc(
+        collection(clientDb, 'weddings', wedding.id, 'messages'),
+        {
+          senderId: adminUid,
+          senderRole: 'admin',
+          senderName: 'Studio',
+          text: text.trim(),
+          sentAt: serverTimestamp(),
+        },
+      );
+      setText('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  // Group messages by date for cleaner reading
+  type Group = { d: string; items: ChatMessage[] };
+  const groups: Group[] = [];
+  for (const m of messages) {
+    const d = m.sentAt?.toDate?.();
+    const key = d
+      ? d.toLocaleDateString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        })
+      : 'Pending';
+    let g = groups.find((x) => x.d === key);
+    if (!g) {
+      g = { d: key, items: [] };
+      groups.push(g);
+    }
+    g.items.push(m);
+  }
+
+  return (
+    <div
+      className="grid"
+      style={{
+        gridTemplateColumns: 'minmax(0, 1fr) 320px',
+        gap: 14,
+        alignItems: 'start',
+      }}
+    >
+      {/* LEFT — chat panel */}
+      <div
+        className="flex flex-col"
+        style={{
+          background: '#121214',
+          border: '1px solid rgba(255,255,255,0.06)',
+          borderRadius: 12,
+          overflow: 'hidden',
+          height: 600,
+        }}
+      >
+        <div
+          className="flex items-center justify-between shrink-0"
+          style={{
+            padding: '14px 18px',
+            borderBottom: '1px solid rgba(255,255,255,0.06)',
+          }}
+        >
+          <div>
+            <div
+              className="font-semibold"
+              style={{ fontSize: 13, color: '#F5F2EA' }}
+            >
+              Activity & messages
+            </div>
+            <div
+              className="text-[11px] mt-[2px]"
+              style={{ color: '#8A8A95' }}
+            >
+              {messages.length} {messages.length === 1 ? 'message' : 'messages'}
+            </div>
+          </div>
+          <span
+            className="text-[10px] uppercase tracking-[0.5px] font-semibold"
+            style={{
+              padding: '3px 8px',
+              borderRadius: 999,
+              background: 'rgba(62,157,124,0.10)',
+              color: '#3E9D7C',
+            }}
+          >
+            <span
+              style={{
+                display: 'inline-block',
+                width: 5,
+                height: 5,
+                borderRadius: 999,
+                background: '#3E9D7C',
+                marginRight: 6,
+              }}
+            />
+            Live
+          </span>
+        </div>
+
+        <div
+          className="flex-1 overflow-y-auto"
+          style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: 18 }}
+        >
+          {messages.length === 0 ? (
+            <div className="text-center" style={{ marginTop: 80 }}>
+              <div
+                className="inline-flex items-center justify-center"
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 999,
+                  background: 'rgba(201,168,76,0.10)',
+                  marginBottom: 14,
+                }}
+              >
+                <MessageSquare className="w-[20px] h-[20px]" style={{ color: '#C9A84C' }} />
+              </div>
+              <div
+                className="text-[13px] font-medium"
+                style={{ color: '#F5F2EA' }}
+              >
+                No messages yet
+              </div>
+              <p
+                className="text-[11.5px] mt-[6px]"
+                style={{ color: '#8A8A95' }}
+              >
+                Reach out to {wedding.brideName} &{' '}
+                {wedding.groomName} here.
+              </p>
+            </div>
+          ) : (
+            groups.map((g, gi) => (
+              <div key={gi}>
+                <div
+                  className="text-[10px] font-semibold uppercase tracking-[0.5px] text-center"
+                  style={{ color: '#55555F', marginBottom: 12 }}
+                >
+                  {g.d}
+                </div>
+                <div className="flex flex-col gap-[8px]">
+                  {g.items.map((m) => {
+                    const isAdmin = m.senderRole === 'admin';
+                    const time = m.sentAt?.toDate?.();
+                    return (
+                      <div
+                        key={m.id}
+                        className={cn(
+                          'flex',
+                          isAdmin ? 'justify-end' : 'justify-start',
+                        )}
+                      >
+                        <div
+                          style={{
+                            maxWidth: '78%',
+                            padding: '10px 14px',
+                            borderRadius: 14,
+                            background: isAdmin
+                              ? 'rgba(201,168,76,0.12)'
+                              : 'rgba(255,255,255,0.04)',
+                            border: `1px solid ${
+                              isAdmin
+                                ? 'rgba(201,168,76,0.20)'
+                                : 'rgba(255,255,255,0.06)'
+                            }`,
+                            borderBottomRightRadius: isAdmin ? 4 : 14,
+                            borderBottomLeftRadius: isAdmin ? 14 : 4,
+                          }}
+                        >
+                          <div
+                            className="text-[10px] font-semibold uppercase tracking-[0.4px]"
+                            style={{
+                              color: isAdmin ? '#C9A84C' : '#8A8A95',
+                              marginBottom: 4,
+                            }}
+                          >
+                            {m.senderName}
+                          </div>
+                          <p
+                            className="text-[12.5px] whitespace-pre-wrap leading-[1.5]"
+                            style={{ color: '#F5F2EA' }}
+                          >
+                            {m.text}
+                          </p>
+                          {time && (
+                            <div
+                              className="font-mono tabular-nums"
+                              style={{
+                                fontSize: 9.5,
+                                color: '#55555F',
+                                marginTop: 6,
+                                textAlign: 'right',
+                              }}
+                            >
+                              {time.toLocaleTimeString('en-IN', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                hour12: false,
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          )}
+          <div ref={bottomRef} />
+        </div>
+
+        {error && (
+          <div
+            className="text-[11px] shrink-0"
+            style={{
+              padding: '8px 18px',
+              color: '#C95A4F',
+              background: 'rgba(201,90,79,0.10)',
+              borderTop: '1px solid rgba(201,90,79,0.20)',
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        <form
+          onSubmit={send}
+          className="flex gap-[8px] shrink-0"
+          style={{
+            padding: 14,
+            borderTop: '1px solid rgba(255,255,255,0.06)',
+            background: '#0d0d0f',
+          }}
+        >
+          <input
+            type="text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={`Message ${wedding.brideName} & ${wedding.groomName}…`}
+            className="flex-1 outline-none"
+            style={{
+              background: 'rgba(255,255,255,0.03)',
+              border: '1px solid rgba(255,255,255,0.06)',
+              borderRadius: 10,
+              padding: '10px 14px',
+              fontSize: 13,
+              color: '#F5F2EA',
+            }}
+          />
+          <button
+            type="submit"
+            disabled={sending || !text.trim()}
+            className="shrink-0 disabled:opacity-40 transition-colors"
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 10,
+              background: text.trim() ? '#C9A84C' : 'rgba(201,168,76,0.20)',
+              color: text.trim() ? '#1a1408' : '#C9A84C',
+              border: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            aria-label="Send"
+          >
+            {sending ? (
+              <Loader2 className="w-[14px] h-[14px] animate-spin" />
+            ) : (
+              <SendHorizonal className="w-[14px] h-[14px]" />
+            )}
+          </button>
+        </form>
+      </div>
+
+      {/* RIGHT — context info + canned replies */}
+      <div className="space-y-[14px]" style={{ position: 'sticky', top: 0 }}>
+        <WPanel title="Conversation" sub="Live · admin ⇄ couple">
+          <KvSide label="Customer" value={wedding.customerName ?? '—'} />
+          <KvSide
+            label="Phone"
+            value={wedding.customerPhone}
+            mono
+          />
+          <KvSide
+            label="Total messages"
+            value={String(messages.length)}
+            mono
+          />
+        </WPanel>
+
+        <WPanel title="Quick replies" sub="Click to insert">
+          <div className="flex flex-col gap-[6px]">
+            {[
+              "Hi! Just checking in — let us know if you have any questions.",
+              "We'll have an update for you by end of day.",
+              "Thanks! We'll review and get back to you shortly.",
+              "Could you confirm the timeline for us?",
+            ].map((label) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setText((prev) => (prev ? prev + ' ' + label : label))}
+                className="text-left"
+                style={{
+                  padding: '10px 12px',
+                  background: 'rgba(255,255,255,0.02)',
+                  border: '1px solid rgba(255,255,255,0.06)',
+                  borderRadius: 8,
+                  fontSize: 11.5,
+                  color: '#8A8A95',
+                  lineHeight: 1.5,
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </WPanel>
+      </div>
+    </div>
+  );
+}

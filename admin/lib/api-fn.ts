@@ -1,0 +1,161 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { headers, cookies } from 'next/headers';
+import { z } from 'zod';
+import { adminAuth, adminDb } from './firebase-admin';
+
+export interface FnContext {
+  uid: string;
+  email: string | null;
+  role: string | null;
+}
+
+export class FnError extends Error {
+  status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/**
+ * Verify the caller from either an `Authorization: Bearer <idToken>` header
+ * (mobile clients) or the `firebase-token` cookie (admin web). Returns null
+ * if neither is valid.
+ */
+export async function verifyCaller(): Promise<FnContext | null> {
+  const auth = headers().get('authorization');
+  if (auth?.toLowerCase().startsWith('bearer ')) {
+    const idToken = auth.slice(7).trim();
+    if (idToken) {
+      try {
+        const decoded = await adminAuth.verifyIdToken(idToken, true);
+        return {
+          uid: decoded.uid,
+          email: decoded.email ?? null,
+          role: (decoded as Record<string, unknown>).role as string | null,
+        };
+      } catch {
+        // fall through
+      }
+    }
+  }
+
+  const cookie = cookies().get('firebase-token')?.value;
+  if (cookie) {
+    try {
+      const decoded = await adminAuth.verifySessionCookie(cookie, true);
+      return {
+        uid: decoded.uid,
+        email: decoded.email ?? null,
+        role: (decoded as Record<string, unknown>).role as string | null,
+      };
+    } catch {
+      try {
+        const decoded = await adminAuth.verifyIdToken(cookie, true);
+        return {
+          uid: decoded.uid,
+          email: decoded.email ?? null,
+          role: (decoded as Record<string, unknown>).role as string | null,
+        };
+      } catch {
+        // fall through
+      }
+    }
+  }
+  return null;
+}
+
+async function resolveRole(ctx: FnContext): Promise<string | null> {
+  if (ctx.role) return ctx.role;
+  const snap = await adminDb.collection('users').doc(ctx.uid).get();
+  const role = (snap.data()?.role ?? null) as string | null;
+  ctx.role = role;
+  return role;
+}
+
+interface DefineFnOptions<TInput> {
+  schema?: z.ZodType<TInput>;
+  requireRole?: 'admin' | 'customer' | string[];
+  /** Skip auth entirely (use for public webhooks). */
+  public?: boolean;
+}
+
+/**
+ * Wrap a handler in a Next.js POST route handler. Handles:
+ *   - auth (Bearer header OR session cookie) unless `public`
+ *   - role enforcement (claim → Firestore doc fallback)
+ *   - zod input validation
+ *   - JSON error formatting (consistent { error: string } shape)
+ */
+export function defineFn<TInput, TOutput>(
+  handler: (ctx: FnContext, input: TInput) => Promise<TOutput>,
+  options: DefineFnOptions<TInput> = {},
+) {
+  return async function POST(req: NextRequest) {
+    let ctx: FnContext;
+    try {
+      if (options.public) {
+        ctx = { uid: '', email: null, role: null };
+      } else {
+        const verified = await verifyCaller();
+        if (!verified) {
+          return NextResponse.json(
+            { error: 'Unauthenticated' },
+            { status: 401 },
+          );
+        }
+        ctx = verified;
+
+        if (options.requireRole) {
+          const required = Array.isArray(options.requireRole)
+            ? options.requireRole
+            : [options.requireRole];
+          const role = await resolveRole(ctx);
+          if (!role || !required.includes(role)) {
+            return NextResponse.json(
+              { error: `Forbidden — requires role ${required.join(' or ')}` },
+              { status: 403 },
+            );
+          }
+        }
+      }
+
+      let body: unknown = {};
+      try {
+        body = await req.json();
+      } catch {
+        // empty body is OK
+      }
+
+      let input: TInput;
+      if (options.schema) {
+        const parsed = options.schema.safeParse(body);
+        if (!parsed.success) {
+          return NextResponse.json(
+            {
+              error: 'Invalid input',
+              issues: parsed.error.issues,
+            },
+            { status: 400 },
+          );
+        }
+        input = parsed.data;
+      } else {
+        input = body as TInput;
+      }
+
+      const result = await handler(ctx, input);
+      return NextResponse.json(result ?? { success: true });
+    } catch (err) {
+      console.error('api-fn error:', err);
+      if (err instanceof FnError) {
+        return NextResponse.json(
+          { error: err.message },
+          { status: err.status },
+        );
+      }
+      const msg = err instanceof Error ? err.message : 'Server error';
+      return NextResponse.json({ error: msg }, { status: 500 });
+    }
+  };
+}
