@@ -31,6 +31,17 @@ export const onBookingStatusChange = onDocumentUpdated(
     if (before.status === after.status) return;
 
     switch (after.status) {
+      case 'declined':
+        await sendPushNotification(
+          customerId,
+          'Booking request update',
+          after.declineReason
+            ? `We can't take this booking: ${after.declineReason}`
+            : 'We\'re sorry — the studio can\'t take this booking. Browse other dates in the app.',
+          { type: 'booking_declined', bookingId },
+        );
+        break;
+
       case 'confirmed':
         await sendPushNotification(
           customerId,

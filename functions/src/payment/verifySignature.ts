@@ -69,6 +69,33 @@ export const verifyPaymentSignature = onCall(
       return { success: true, alreadyPaid: true };
     }
 
+    // Bind the signature to THIS booking's outstanding balance order.
+    // The HMAC only proves the orderId/paymentId pair is genuine Razorpay
+    // data — not that it belongs to this booking — so without this check a
+    // customer could replay a cheap advance/balance order from another
+    // booking and mark this one fully paid.
+    if (
+      booking.paymentStatus !== 'requested' &&
+      booking.paymentStatus !== 'failed'
+    ) {
+      throw new HttpsError(
+        'failed-precondition',
+        'No balance payment is currently requested for this booking',
+      );
+    }
+    if (booking.paymentOrderId !== input.razorpayOrderId) {
+      throw new HttpsError(
+        'permission-denied',
+        'This payment does not correspond to the pending request for this booking',
+      );
+    }
+
+    // Ledger records what was actually charged for this order (the balance),
+    // never the full booking price.
+    const advancePaid =
+      booking.advance?.status === 'paid' ? (booking.advance.paidAmount ?? 0) : 0;
+    const expectedAmount = Math.max(0, (booking.price ?? 0) - advancePaid);
+
     const existing = await db
       .collection('payments')
       .where('razorpayOrderId', '==', input.razorpayOrderId)
@@ -94,7 +121,7 @@ export const verifyPaymentSignature = onCall(
       batch.set(paymentRef, {
         bookingId: input.bookingId,
         customerId: booking.customerId,
-        amount: booking.price,
+        amount: expectedAmount,
         currency: 'INR',
         razorpayOrderId: input.razorpayOrderId,
         razorpayPaymentId: input.razorpayPaymentId,
@@ -116,7 +143,7 @@ export const verifyPaymentSignature = onCall(
     );
     await notifyAllAdmins(
       'Payment received',
-      `₹${(booking.price ?? 0) / 100} received for booking`,
+      `₹${(expectedAmount / 100).toLocaleString('en-IN')} received for booking`,
       { type: 'payment_received', bookingId: input.bookingId },
     );
 

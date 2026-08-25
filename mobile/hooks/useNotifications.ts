@@ -17,9 +17,14 @@ export function useNotifications() {
     refetchInterval: 2000, 
   });
 
+  // All writes re-read from storage inside the mutation and transform the
+  // fresh copy — writing back the render-time snapshot would silently drop
+  // notifications that arrived between the last poll and this tap.
   const markAllRead = useMutation({
     mutationFn: async () => {
-      const updated = notifications.map(n => ({ ...n, read: true }));
+      const raw = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.notifications);
+      const current: StoredNotification[] = raw ? JSON.parse(raw) : [];
+      const updated = current.map(n => ({ ...n, read: true }));
       await AsyncStorage.setItem(ASYNC_STORAGE_KEYS.notifications, JSON.stringify(updated));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
@@ -27,7 +32,9 @@ export function useNotifications() {
 
   const deleteNotification = useMutation({
     mutationFn: async (id: string) => {
-      const updated = notifications.filter(n => n.id !== id);
+      const raw = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.notifications);
+      const current: StoredNotification[] = raw ? JSON.parse(raw) : [];
+      const updated = current.filter(n => n.id !== id);
       await AsyncStorage.setItem(ASYNC_STORAGE_KEYS.notifications, JSON.stringify(updated));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
@@ -35,7 +42,9 @@ export function useNotifications() {
 
   const markRead = useMutation({
     mutationFn: async (id: string) => {
-      const updated = notifications.map(n => n.id === id ? { ...n, read: true } : n);
+      const raw = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.notifications);
+      const current: StoredNotification[] = raw ? JSON.parse(raw) : [];
+      const updated = current.map(n => n.id === id ? { ...n, read: true } : n);
       await AsyncStorage.setItem(ASYNC_STORAGE_KEYS.notifications, JSON.stringify(updated));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),

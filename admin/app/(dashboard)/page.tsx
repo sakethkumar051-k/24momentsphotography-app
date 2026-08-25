@@ -347,11 +347,13 @@ export default function DashboardPage() {
     .slice(0, 2)
     .forEach((b) => {
       alerts.push({
-        id: `assign-${b.id}`,
+        id: `request-${b.id}`,
         tone: 'red',
-        title: 'Crew unassigned',
-        detail: `${b.customerName} · ${b.serviceType}`,
-        ago: timeAgo(b.updatedAt?.toDate() ?? new Date()),
+        title: 'New booking request — needs review',
+        detail: `${b.customerName} · ${b.serviceType}${
+          b.price ? ` · ${formatINR(b.price)}` : ''
+        }`,
+        ago: timeAgo(b.createdAt?.toDate() ?? new Date()),
         href: `/bookings?open=${b.id}`,
       });
     });
@@ -452,14 +454,11 @@ export default function DashboardPage() {
               <StatTile
                 label={`Revenue · ${now.toLocaleString('en-US', { month: 'short' })}`}
                 value={formatINRShort(totalRevThisMonth)}
-                delta={totalRevThisMonth > 0 ? '8%' : undefined}
                 sub={`${formatINRShort(outstandingAmount)} outstanding`}
               />
               <StatTile
                 label="Crew utilization"
                 value={`${crewUtil}%`}
-                delta="3%"
-                deltaPositive={false}
                 sub={`${crewActive} crew assigned`}
               />
             </div>

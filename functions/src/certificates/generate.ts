@@ -1,6 +1,7 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 import { db } from '../lib/admin';
+import { FieldValue } from 'firebase-admin/firestore';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import { getStorage } from 'firebase-admin/storage';
 import { sendPushNotification } from '../notifications/send';
@@ -154,6 +155,17 @@ export const generateCertificate = onCall({ region: 'asia-south1' }, async (requ
     await file.makePublic();
 
     const certificateUrl = `https://storage.googleapis.com/${bucket.name}/${storagePath}`;
+
+    // Record the certificate in Firestore so crew-facing screens can list and
+    // count certificates without scraping Storage (rules: server writes only).
+    await db.collection('certificates').add({
+      photographerId: input.photographerId,
+      photographerName: photographer.name,
+      templateType: input.templateType,
+      url: certificateUrl,
+      storagePath,
+      createdAt: FieldValue.serverTimestamp(),
+    });
 
     await sendPushNotification(
       input.photographerId,

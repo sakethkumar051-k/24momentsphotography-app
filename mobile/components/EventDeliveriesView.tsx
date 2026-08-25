@@ -68,14 +68,19 @@ export default function EventDeliveriesView({ parentId }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parentId]);
 
+  // Hooks must run unconditionally: this component mounts with `delivery`
+  // still null and the snapshot listener fills it in later, so a memo placed
+  // after the null-check below would change hook count between renders and
+  // crash React.
+  const submittedSelection = useMemo(
+    () => new Set(delivery?.selectedPhotoUrls ?? []),
+    [delivery?.selectedPhotoUrls],
+  );
+
   if (!delivery) return null;
 
   const photos = delivery.photoUrls ?? [];
   const videos = delivery.videoUrls ?? [];
-  const submittedSelection = useMemo(
-    () => new Set(delivery.selectedPhotoUrls ?? []),
-    [delivery.selectedPhotoUrls],
-  );
 
   function toggle(url: string) {
     setDraftSelection((prev) => {

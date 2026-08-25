@@ -73,6 +73,7 @@ import {
   Wallet,
   Lock,
   Unlock,
+  Copy,
   Users as UsersIcon,
 } from 'lucide-react';
 
@@ -131,6 +132,7 @@ interface BookingRow {
   };
   deliveryStatus: string;
   adminNotes: string;
+  declineReason?: string | null;
   createdAt: { toDate: () => Date };
   updatedAt: { toDate: () => Date };
 }
@@ -192,9 +194,25 @@ function bookingTone(status: BookingStatus): { bg: string; fg: string } {
       return { bg: 'rgba(122,168,232,0.12)', fg: '#7AA8E8' };
     case 'delivered':
       return { bg: 'rgba(156,123,196,0.12)', fg: '#9C7BC4' };
+    case 'declined':
+      return { bg: 'rgba(201,90,79,0.10)', fg: '#C95A4F' };
     case 'pending':
     default:
       return { bg: 'rgba(255,255,255,0.04)', fg: '#8A8A95' };
+  }
+}
+
+/** Human-friendly status names — raw enums read like machine output. */
+function statusLabel(status: BookingStatus): string {
+  switch (status) {
+    case 'pending':
+      return 'New request';
+    case 'in_progress':
+      return 'In progress';
+    case 'declined':
+      return 'Declined';
+    default:
+      return status.replace('_', ' ');
   }
 }
 
@@ -275,11 +293,12 @@ function usePhotographers(enabled = true) {
 // ─── Status & Payment Options ───────────────────────────────
 const STATUS_OPTIONS: { label: string; value: string }[] = [
   { label: 'All Statuses', value: '' },
-  { label: 'Pending', value: 'pending' },
+  { label: 'New Requests', value: 'pending' },
   { label: 'Confirmed', value: 'confirmed' },
   { label: 'In Progress', value: 'in_progress' },
   { label: 'Completed', value: 'completed' },
   { label: 'Delivered', value: 'delivered' },
+  { label: 'Declined', value: 'declined' },
 ];
 
 const PAYMENT_OPTIONS: { label: string; value: string }[] = [
@@ -352,18 +371,28 @@ export default function BookingsPage() {
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // Auto-open a booking when arriving with ?open=<id> (from dashboard quick links).
+  // Consume-once: the 60s refetch re-runs this effect and would otherwise pop
+  // the workspace back open every minute after the admin closes it.
+  const openedFromLink = useRef<string | null>(null);
   useEffect(() => {
     const openId = searchParams?.get('open');
-    if (!openId || !bookings) return;
+    if (!openId || !bookings || openedFromLink.current === openId) return;
     const match = bookings.find((b) => b.id === openId);
-    if (match) setSelectedBooking(match);
+    if (match) {
+      openedFromLink.current = openId;
+      setSelectedBooking(match);
+    }
   }, [bookings, searchParams]);
+
+  // Deep-link a status filter, e.g. /bookings?status=pending ("new requests").
+  useEffect(() => {
+    const s = searchParams?.get('status');
+    if (s && STATUS_OPTIONS.some((o) => o.value === s)) setStatusFilter(s);
+  }, [searchParams]);
 
   const filtered = useMemo(() => {
     if (!bookings) return [];
     return bookings.filter((b) => {
-      // Wedding-type bookings live under /weddings — hide them here.
-      if (b.serviceType === 'wedding') return false;
       if (statusFilter && b.status !== statusFilter) return false;
       if (paymentFilter && b.paymentStatus !== paymentFilter) return false;
       if (searchQuery) {
@@ -379,11 +408,11 @@ export default function BookingsPage() {
     });
   }, [bookings, statusFilter, paymentFilter, searchQuery]);
 
-  // Stats counts also exclude wedding-type bookings (they're tracked under /weddings)
-  const nonWeddingBookings = useMemo(
-    () => (bookings ?? []).filter((b) => b.serviceType !== 'wedding'),
-    [bookings],
-  );
+  // Every booking is visible here — including wedding-type requests created
+  // through the app's quick-book form. Hiding any service type made those
+  // requests invisible and unactionable; full multi-event weddings continue
+  // to live under /weddings.
+  const visibleBookings = useMemo(() => bookings ?? [], [bookings]);
 
   // When a booking is selected, render the workspace INSTEAD of the list
   if (selectedBooking) {
@@ -418,8 +447,10 @@ export default function BookingsPage() {
 
       <AdminTopbar
         title="Bookings"
-        sub={`${nonWeddingBookings.length} total · ${
-          nonWeddingBookings.filter((b) => b.status === 'in_progress').length
+        sub={`${visibleBookings.length}${
+          visibleBookings.length >= 500 ? '+' : ''
+        } total · ${visibleBookings.filter((b) => b.status === 'pending').length} awaiting review · ${
+          visibleBookings.filter((b) => b.status === 'in_progress').length
         } live now`}
       />
 
@@ -442,12 +473,12 @@ export default function BookingsPage() {
       <div className="flex flex-wrap items-center gap-[8px]">
         {(() => {
           const statusCounts: Record<string, number> = {};
-          nonWeddingBookings.forEach((b) => {
+          visibleBookings.forEach((b) => {
             statusCounts[b.status] = (statusCounts[b.status] ?? 0) + 1;
           });
           return STATUS_OPTIONS.map((o) => {
             const active = statusFilter === o.value;
-            const n = o.value ? statusCounts[o.value] ?? 0 : nonWeddingBookings.length;
+            const n = o.value ? statusCounts[o.value] ?? 0 : visibleBookings.length;
             return (
               <button
                 key={o.value || 'all'}
@@ -579,6 +610,14 @@ export default function BookingsPage() {
                       i < filtered.length - 1
                         ? '1px solid rgba(255,255,255,0.06)'
                         : 'none',
+                    // Gold spine marks requests awaiting review; declined rows fade back.
+                    borderLeft:
+                      b.status === 'pending'
+                        ? '2px solid #C9A84C'
+                        : b.status === 'declined'
+                          ? '2px solid rgba(201,90,79,0.45)'
+                          : '2px solid transparent',
+                    opacity: b.status === 'declined' ? 0.55 : 1,
                   }}
                   onClick={() => setSelectedBooking(b)}
                 >
@@ -657,7 +696,7 @@ export default function BookingsPage() {
                           background: tone.fg,
                         }}
                       />
-                      {b.status?.replace('_', ' ')}
+                      {b.status ? statusLabel(b.status) : '—'}
                     </span>
                   </div>
 
@@ -868,6 +907,49 @@ function BookingDetail({
     [updateBooking, onToast],
   );
 
+  // ── Request triage (pending bookings) ──────────────────────
+  const handleAcceptRequest = useCallback(() => {
+    updateBooking.mutate(
+      { status: 'confirmed' },
+      {
+        onSuccess: () =>
+          onToast(
+            `Request accepted — ${liveBooking.customerName ?? 'customer'} has been notified`,
+            'success',
+          ),
+        onError: () => onToast('Failed to accept request', 'error'),
+      },
+    );
+  }, [updateBooking, onToast, liveBooking.customerName]);
+
+  const handleDeclineRequest = useCallback(() => {
+    const reason = window.prompt(
+      'Why is this request being declined?\nThis note is shared with the customer. Leave blank for a generic message.',
+    );
+    if (reason === null) return; // cancelled
+    updateBooking.mutate(
+      { status: 'declined', declineReason: reason.trim() || null },
+      {
+        onSuccess: () =>
+          onToast('Request declined — the customer has been notified', 'success'),
+        onError: () => onToast('Failed to decline request', 'error'),
+      },
+    );
+  }, [updateBooking, onToast]);
+
+  // Replaces the old dead "client preview" button with the one link admins
+  // actually need while a payment is outstanding.
+  const handleCopyPayLink = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/pay/${liveBooking.id}`,
+      );
+      onToast('Payment link copied — share it with the customer', 'success');
+    } catch {
+      onToast('Could not copy the payment link', 'error');
+    }
+  }, [liveBooking.id, onToast]);
+
   const handleReleasePhotos = useCallback(async () => {
     if (
       !window.confirm(
@@ -1006,18 +1088,23 @@ function BookingDetail({
               <Phone className="w-[12px] h-[12px]" /> Call
             </span>
           </a>
-          <button
-            className="text-[11.5px] font-medium"
-            style={{
-              padding: '7px 12px',
-              background: 'rgba(201,168,76,0.10)',
-              border: '1px solid rgba(201,168,76,0.25)',
-              borderRadius: 8,
-              color: '#C9A84C',
-            }}
-          >
-            Open client preview
-          </button>
+          {liveBooking.paymentStatus === 'requested' && (
+            <button
+              onClick={handleCopyPayLink}
+              className="text-[11.5px] font-medium"
+              style={{
+                padding: '7px 12px',
+                background: 'rgba(201,168,76,0.10)',
+                border: '1px solid rgba(201,168,76,0.25)',
+                borderRadius: 8,
+                color: '#C9A84C',
+              }}
+            >
+              <span className="inline-flex items-center gap-[6px]">
+                <Copy className="w-[12px] h-[12px]" /> Copy pay link
+              </span>
+            </button>
+          )}
           <button
             onClick={onClose}
             className="p-2 rounded-lg hover:bg-white/[0.06]"
@@ -1159,6 +1246,17 @@ function BookingDetail({
           >
             {/* Right-column side panel mounted via order:1 column-2; rendered first to keep JSX simple */}
             <div className="space-y-6">
+              {/* ── OVERVIEW: Guided next step / request triage ── */}
+              {activeTab === 'overview' && (
+                <NextStepCard
+                  booking={liveBooking}
+                  busy={updateBooking.isPending}
+                  onAccept={handleAcceptRequest}
+                  onDecline={handleDeclineRequest}
+                  onNavigate={setActiveTab}
+                />
+              )}
+
               {/* ── OVERVIEW: Live event hero card ── */}
               {activeTab === 'overview' && (
                 <OverviewLiveCard booking={liveBooking} />
@@ -1613,6 +1711,220 @@ function BookingDetail({
             />
           </div>
         </div>
+    </div>
+  );
+}
+
+// ─── Guided next-step card: request triage + lifecycle prompts ──
+// The admin should never have to hunt for "what do I do with this booking" —
+// this card always shows the single most useful action (or a clear waiting state).
+function NextStepCard({
+  booking,
+  busy,
+  onAccept,
+  onDecline,
+  onNavigate,
+}: {
+  booking: BookingRow;
+  busy: boolean;
+  onAccept: () => void;
+  onDecline: () => void;
+  onNavigate: (tab: 'events' | 'crew' | 'deliverables' | 'payments') => void;
+}) {
+  const qStatus = booking.quotation?.status ?? 'draft';
+  const advStatus = booking.advance?.status ?? 'not_requested';
+  const name = booking.customerName ?? 'the customer';
+
+  // ── Fresh request: explicit triage decision ──
+  if (booking.status === 'pending') {
+    return (
+      <div
+        style={{
+          background:
+            'linear-gradient(135deg, rgba(201,168,76,0.12), rgba(201,168,76,0.03))',
+          border: '1px solid rgba(201,168,76,0.35)',
+          borderRadius: 12,
+          padding: '16px 18px',
+        }}
+      >
+        <div className="flex items-center gap-[8px]">
+          <AlertCircle className="w-[14px] h-[14px]" style={{ color: '#C9A84C' }} />
+          <span className="font-semibold" style={{ fontSize: 13, color: '#F5F2EA' }}>
+            New booking request — needs review
+          </span>
+        </div>
+        <p
+          className="text-[11.5px] mt-[6px]"
+          style={{ color: '#8A8A95', lineHeight: 1.55 }}
+        >
+          Accept to put it on the calendar and notify{' '}
+          {booking.customerName ?? 'the customer'} (then send a quotation from the
+          Payments tab), or decline if you can&apos;t take this date.
+        </p>
+        <div className="flex gap-[10px] mt-[12px]">
+          <button
+            onClick={onAccept}
+            disabled={busy}
+            className="flex items-center gap-[6px] disabled:opacity-50"
+            style={{
+              padding: '8px 16px',
+              background: '#C9A84C',
+              color: '#1a1408',
+              borderRadius: 8,
+              fontSize: 12,
+              fontWeight: 600,
+            }}
+          >
+            <CheckCircle2 className="w-[13px] h-[13px]" /> Accept request
+          </button>
+          <button
+            onClick={onDecline}
+            disabled={busy}
+            className="disabled:opacity-50"
+            style={{
+              padding: '8px 16px',
+              background: 'transparent',
+              border: '1px solid rgba(201,90,79,0.4)',
+              borderRadius: 8,
+              fontSize: 12,
+              fontWeight: 500,
+              color: '#C95A4F',
+            }}
+          >
+            Decline
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (booking.status === 'declined') {
+    return (
+      <div
+        style={{
+          background: 'rgba(201,90,79,0.06)',
+          border: '1px solid rgba(201,90,79,0.25)',
+          borderRadius: 12,
+          padding: '14px 18px',
+        }}
+      >
+        <div className="flex items-center gap-[8px]">
+          <X className="w-[14px] h-[14px]" style={{ color: '#C95A4F' }} />
+          <span className="font-semibold" style={{ fontSize: 13, color: '#C95A4F' }}>
+            This request was declined
+          </span>
+        </div>
+        {booking.declineReason && (
+          <p className="text-[11.5px] mt-[6px]" style={{ color: '#8A8A95' }}>
+            Reason shared with the customer: &ldquo;{booking.declineReason}&rdquo;
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  // ── Lifecycle prompt for every stage past triage ──
+  let text = '';
+  let waiting = false;
+  let actionLabel: string | null = null;
+  let actionTab: 'events' | 'crew' | 'deliverables' | 'payments' = 'payments';
+
+  if (booking.status === 'confirmed') {
+    if (qStatus === 'draft') {
+      text = `${name} is confirmed. Next: prepare and send a quotation.`;
+      actionLabel = 'Prepare quotation';
+      actionTab = 'payments';
+    } else if (qStatus === 'sent' || qStatus === 'revised') {
+      text = `Quotation sent — waiting for ${name} to review it.`;
+      waiting = true;
+    } else if (qStatus === 'rejected') {
+      text = `${name} declined the quotation. Revise it and resend.`;
+      actionLabel = 'Revise quotation';
+      actionTab = 'payments';
+    } else if (advStatus === 'not_requested') {
+      text = 'Quotation accepted. Request the advance payment to lock the date in.';
+      actionLabel = 'Request advance';
+      actionTab = 'payments';
+    } else if (advStatus === 'requested') {
+      text = `Advance requested — waiting for ${name} to pay.`;
+      waiting = true;
+    } else if (!booking.assignedPhotographerId) {
+      text = 'Advance received. Assign a photographer to own this event.';
+      actionLabel = 'Assign crew';
+      actionTab = 'crew';
+    } else {
+      text = 'All set — live tracking starts automatically on event day.';
+      actionLabel = 'Open tracking';
+      actionTab = 'events';
+    }
+  } else if (booking.status === 'in_progress') {
+    text = 'Event is live right now — follow the stages as the crew updates them.';
+    actionLabel = 'Open live tracking';
+    actionTab = 'events';
+  } else if (booking.status === 'completed') {
+    text =
+      'Session complete. Move photos through album & disk delivery, then release.';
+    actionLabel = 'Go to deliverables';
+    actionTab = 'deliverables';
+  } else if (booking.status === 'delivered') {
+    if (booking.paymentStatus === 'paid') {
+      text = 'Fully delivered and paid — nothing left to do.';
+      waiting = false;
+    } else {
+      text = 'Delivered. Collect the remaining balance when possible.';
+      waiting = true;
+    }
+  }
+
+  return (
+    <div
+      className="flex items-center justify-between gap-3 flex-wrap"
+      style={{
+        background: '#121214',
+        border: '1px solid rgba(255,255,255,0.06)',
+        borderRadius: 12,
+        padding: '13px 18px',
+      }}
+    >
+      <div className="flex items-center gap-[10px] min-w-0">
+        <span
+          className="shrink-0"
+          style={{
+            width: 7,
+            height: 7,
+            borderRadius: 999,
+            background: waiting ? '#D89D5C' : '#C9A84C',
+            boxShadow: waiting ? 'none' : '0 0 6px rgba(201,168,76,0.6)',
+          }}
+        />
+        <span className="text-[12.5px] truncate" style={{ color: '#F5F2EA' }}>
+          {text}
+        </span>
+      </div>
+      {actionLabel && (
+        <button
+          onClick={() => onNavigate(actionTab)}
+          className="flex items-center gap-[6px] whitespace-nowrap"
+          style={{
+            padding: '7px 14px',
+            background: 'rgba(201,168,76,0.10)',
+            border: '1px solid rgba(201,168,76,0.25)',
+            borderRadius: 8,
+            fontSize: 11.5,
+            fontWeight: 600,
+            color: '#C9A84C',
+          }}
+        >
+          {actionLabel}
+          <ChevronDown
+            style={{
+              transform: 'rotate(-90deg)',
+              width: 12,
+              height: 12,
+            }}
+          />
+        </button>
+      )}
     </div>
   );
 }
@@ -2326,8 +2638,10 @@ function BalancePaymentSection({
           </span>
         </div>
 
-        {/* unpaid → request balance */}
-        {booking.paymentStatus === 'unpaid' && balance > 0 && (
+        {/* unpaid / failed → request balance */}
+        {(booking.paymentStatus === 'unpaid' ||
+          booking.paymentStatus === 'failed') &&
+          balance > 0 && (
           <button
             onClick={handleRequest}
             disabled={busy !== null}

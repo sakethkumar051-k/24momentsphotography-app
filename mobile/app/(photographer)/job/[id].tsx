@@ -178,6 +178,17 @@ export default function JobDetailScreen() {
         setActionLoading(false);
         return;
       }
+      // The active-log keys are singletons — starting a second job would
+      // overwrite this one's pointer and orphan its work log forever.
+      const existingLogId = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.activeWorkLogId);
+      if (existingLogId) {
+        Alert.alert(
+          'Active Job In Progress',
+          'You have another job running. Complete it before starting this one.',
+        );
+        setActionLoading(false);
+        return;
+      }
       const logRef = await addDoc(collection(db, 'workLogs'), {
         bookingId: booking.id,
         photographerId: userDoc.uid,
@@ -209,7 +220,15 @@ export default function JobDetailScreen() {
       Alert.alert('Invalid Hours', 'Please enter hours between 0.5 and 24.');
       return;
     }
-    if (!booking || !workLogId) return;
+    if (!booking) return;
+    if (!workLogId) {
+      // Never fail silently — an orphaned session must be visible.
+      Alert.alert(
+        'No Active Session',
+        'No work session was found for this booking on this device. Please contact the studio to reconcile your hours.',
+      );
+      return;
+    }
 
     setActionLoading(true);
     try {

@@ -3,6 +3,7 @@ import * as crypto from 'crypto';
 import { z } from 'zod';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase-admin';
+import { fetchRazorpayOrderAmount } from '@/lib/razorpay-order';
 
 const inputSchema = z.object({
   bookingId: z.string().min(1).max(128),
@@ -65,6 +66,34 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, alreadyPaid: true });
   }
 
+  // Bind the signature to THIS booking's outstanding balance order. The HMAC
+  // only proves the orderId/paymentId pair is genuine Razorpay data — not
+  // that it belongs to this booking. This endpoint is reachable without a
+  // session (public pay pages), so the order binding is the real guard.
+  // 'failed' is admitted too: a customer retrying the same checkout succeeds
+  // after the failure webhook already flipped the status.
+  if (
+    booking.paymentStatus !== 'requested' &&
+    booking.paymentStatus !== 'failed'
+  ) {
+    return NextResponse.json(
+      { error: 'No balance payment is currently requested for this booking' },
+      { status: 409 },
+    );
+  }
+  if (booking.paymentOrderId !== input.razorpayOrderId) {
+    return NextResponse.json(
+      { error: 'This payment does not correspond to the pending request for this booking' },
+      { status: 409 },
+    );
+  }
+
+  // Ledger records what was actually charged for this order (the balance),
+  // never the full booking price.
+  const advancePaid =
+    booking.advance?.status === 'paid' ? (booking.advance.paidAmount ?? 0) : 0;
+  const expectedAmount = Math.max(0, (booking.price ?? 0) - advancePaid);
+
   try {
     const existing = await adminDb
       .collection('payments')
@@ -87,11 +116,18 @@ export async function POST(request: NextRequest) {
         paidAt: FieldValue.serverTimestamp(),
       });
     } else {
+      // Fabricating a ledger row (none was written at request time): record
+      // the order's authoritative amount when the gateway confirms it —
+      // that's what was actually charged. The computed balance is the
+      // test-mode fallback.
+      const orderAmount = await fetchRazorpayOrderAmount(
+        input.razorpayOrderId,
+      );
       const paymentRef = adminDb.collection('payments').doc();
       batch.set(paymentRef, {
         bookingId: input.bookingId,
         customerId: booking.customerId,
-        amount: booking.price,
+        amount: orderAmount ?? expectedAmount,
         currency: 'INR',
         razorpayOrderId: input.razorpayOrderId,
         razorpayPaymentId: input.razorpayPaymentId,

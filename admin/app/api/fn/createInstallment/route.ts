@@ -25,6 +25,37 @@ export const POST = defineFn(
       );
     }
 
+    // Cap the request at the remaining balance (mirrors the booking-side
+    // sibling) so an admin typo can't invoice the customer for more than the
+    // contract owes.
+    const total = wedding.quotation?.totalAmount ?? null;
+    if (total == null) {
+      throw new FnError('Wedding has no quotation total set', 409);
+    }
+    const advancePaid =
+      wedding.advance?.status === 'paid' ? (wedding.advance.paidAmount ?? 0) : 0;
+
+    const instSnap = await adminDb
+      .collection('installments')
+      .where('weddingId', '==', input.weddingId)
+      .get();
+    let committed = 0;
+    let pending = 0;
+    instSnap.forEach((d) => {
+      const s = d.data().status;
+      if (s === 'paid') committed += d.data().amount ?? 0;
+      else if (s === 'requested' || s === 'pending') pending += d.data().amount ?? 0;
+    });
+    const balanceLeft = Math.max(0, total - advancePaid - committed - pending);
+    if (input.amount > balanceLeft) {
+      throw new FnError(
+        `Amount exceeds remaining balance (₹${(
+          balanceLeft / 100
+        ).toLocaleString('en-IN')} left after advance, paid and pending installments)`,
+        409,
+      );
+    }
+
     const installmentRef = adminDb.collection('installments').doc();
     const order = await createPaymentOrderUniversal({
       amount: input.amount,

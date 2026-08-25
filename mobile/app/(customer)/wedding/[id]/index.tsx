@@ -909,6 +909,32 @@ function EventCard({
   const [side, setSide] = useState<WeddingSide>('bride');
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
   const sideData = side === 'bride' ? event.brideSide : event.groomSide;
+
+  // Duplicate-rating guard: local state alone resets on remount, letting a
+  // customer stack unlimited ratings for the same event.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        // Constrain to this customer — rules allow per-doc reads only when
+        // customerId matches, so an unconstrained query can be denied whole.
+        const snap = await getDocs(
+          query(
+            collection(db, 'ratings'),
+            where('weddingEventId', '==', event.id),
+            where('customerId', '==', customerId),
+          ),
+        );
+        if (!cancelled && !snap.empty) setFeedbackSubmitted(true);
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [event.id, customerId]);
+
   const date = event.eventDate?.toDate?.();
   const iconName =
     (WEDDING_EVENT_ICONS[event.eventType] as keyof typeof Ionicons.glyphMap) ||

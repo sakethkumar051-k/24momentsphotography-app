@@ -207,6 +207,12 @@ export default function WeddingInquiryScreen() {
           location: e.location.trim() || primaryLocation.trim(),
           locationCoords: null,
           status: 'scheduled',
+          // Denormalized so rostered crew (who cannot read the wedding doc)
+          // can see the couple and contact the customer.
+          brideName: brideName.trim(),
+          groomName: groomName.trim(),
+          customerName: userDoc.name,
+          customerPhone: userDoc.phone,
           brideSide: {
             teamLeadId: null,
             teamLeadName: null,

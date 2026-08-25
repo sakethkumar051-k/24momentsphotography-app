@@ -110,46 +110,59 @@ export const advanceWebhook = onRequest(
           return;
         }
 
-        // Installment flow
+        // Installment flow. Only wedding installments belong here — booking
+        // installments are handled by payment/webhook.ts. Razorpay delivers
+        // every captured event to both endpoints, so filter post-fetch.
         const instSnap = await db
           .collection('installments')
           .where('razorpayOrderId', '==', orderId)
-          .limit(1)
+          .limit(2)
           .get();
+        const instDoc = instSnap.docs.find(
+          (d) => typeof d.data().weddingId === 'string',
+        );
 
-        if (!instSnap.empty) {
-          const instDoc = instSnap.docs[0];
+        if (instDoc) {
           const inst = instDoc.data();
-          if (inst.status === 'paid') {
-            res.status(200).send('OK');
-            return;
-          }
-          const batch = db.batch();
-          batch.update(instDoc.ref, {
-            status: 'paid',
-            razorpayPaymentId: paymentId,
-            paidAt: FieldValue.serverTimestamp(),
+          // Transactional flip: duplicate deliveries are at-least-once, and a
+          // plain read-then-batch race would double-increment the wedding's
+          // paidInstallmentsCount. Re-read inside the transaction and no-op
+          // if another delivery already marked it paid.
+          let applied = false;
+          await db.runTransaction(async (tx) => {
+            const fresh = await tx.get(instDoc.ref);
+            if (!fresh.exists) return;
+            if (fresh.data()!.status === 'paid') return;
+            tx.update(instDoc.ref, {
+              status: 'paid',
+              razorpayPaymentId: paymentId,
+              paidAt: FieldValue.serverTimestamp(),
+            });
+            tx.update(db.collection('weddings').doc(inst.weddingId), {
+              paidInstallmentsCount: FieldValue.increment(1),
+              updatedAt: FieldValue.serverTimestamp(),
+            });
+            applied = true;
           });
-          const weddingRef = db.collection('weddings').doc(inst.weddingId);
-          batch.update(weddingRef, {
-            paidInstallmentsCount: FieldValue.increment(1),
-            updatedAt: FieldValue.serverTimestamp(),
-          });
-          await batch.commit();
 
-          const weddingSnap2 = await weddingRef.get();
-          const wedding = weddingSnap2.data();
-          if (wedding) {
-            await sendPushNotification(
-              wedding.customerId,
-              `Installment ${inst.installmentNumber} received`,
-              'Thank you for your payment',
-              {
-                type: 'installment_paid',
-                weddingId: inst.weddingId,
-                installmentId: instDoc.id,
-              },
-            );
+          if (applied) {
+            const weddingSnap2 = await db
+              .collection('weddings')
+              .doc(inst.weddingId)
+              .get();
+            const wedding = weddingSnap2.data();
+            if (wedding) {
+              await sendPushNotification(
+                wedding.customerId,
+                `Installment ${inst.installmentNumber} received`,
+                'Thank you for your payment',
+                {
+                  type: 'installment_paid',
+                  weddingId: inst.weddingId,
+                  installmentId: instDoc.id,
+                },
+              );
+            }
           }
         }
       } else if (eventType === 'payment.failed') {

@@ -154,8 +154,12 @@ export function defineFn<TInput, TOutput>(
           { status: err.status },
         );
       }
-      const msg = err instanceof Error ? err.message : 'Server error';
-      return NextResponse.json({ error: msg }, { status: 500 });
+      // Deliberately opaque: raw exception messages can leak infrastructure
+      // details (Firestore errors, gateway SDK internals) to clients.
+      return NextResponse.json(
+        { error: 'Something went wrong. Please try again.' },
+        { status: 500 },
+      );
     }
   };
 }

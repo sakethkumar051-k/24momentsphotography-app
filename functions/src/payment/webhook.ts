@@ -68,6 +68,64 @@ export const handlePaymentWebhook = onRequest(
             return;
           }
 
+          // Only settle a live request: a row the app created ('created') or
+          // one that failed and was retried ('failed'). Anything else
+          // (cancelled / superseded) must never mark a booking paid just
+          // because its order captured late.
+          if (
+            paymentData.status !== 'created' &&
+            paymentData.status !== 'failed'
+          ) {
+            await paymentDoc.ref.update({ status: 'stale' });
+            console.warn(
+              `Capture for ${razorpayOrderId}: row status '${paymentData.status}' is not settleable, marked stale`,
+            );
+            res.status(200).send('OK');
+            return;
+          }
+
+          // The capture must belong to this booking's outstanding request —
+          // otherwise a replayed/foreign order could flip an unrelated booking.
+          const bookingSnap = await db
+            .collection('bookings')
+            .doc(paymentData.bookingId)
+            .get();
+          const bookingData = bookingSnap.data();
+          // 'failed' is admitted too: a customer retrying the same checkout
+          // can succeed after the failure webhook already landed.
+          if (
+            !bookingData ||
+            (bookingData.paymentStatus !== 'requested' &&
+              bookingData.paymentStatus !== 'failed') ||
+            bookingData.paymentOrderId !== razorpayOrderId
+          ) {
+            await paymentDoc.ref.update({ status: 'stale' });
+            console.warn(
+              `Capture for ${razorpayOrderId}: no matching open request on booking ${paymentData.bookingId}, marked stale`,
+            );
+            res.status(200).send('OK');
+            return;
+          }
+
+          // Captured amount must match what was requested, or admins
+          // reconcile manually — never auto-settle on a mismatch.
+          if (
+            typeof paymentData.amount === 'number' &&
+            paidAmount !== paymentData.amount
+          ) {
+            await paymentDoc.ref.update({
+              status: 'stale',
+              failureReason: `Captured ₹${paidAmount / 100} but ₹${paymentData.amount / 100} was requested`,
+            });
+            await notifyAllAdmins(
+              'Payment amount mismatch',
+              `Order ${razorpayOrderId} captured ₹${paidAmount / 100} against a request of ₹${paymentData.amount / 100} — needs review`,
+              { type: 'payment_received', bookingId: paymentData.bookingId },
+            );
+            res.status(200).send('OK');
+            return;
+          }
+
           const batch = db.batch();
 
           batch.update(paymentDoc.ref, {
@@ -117,6 +175,15 @@ export const handlePaymentWebhook = onRequest(
             res.status(200).send('OK');
             return;
           }
+          // Only settle a live advance request — a superseded order capturing
+          // late must not unlock the dashboard.
+          if (booking.advance?.status !== 'requested') {
+            console.warn(
+              `Capture for ${razorpayOrderId}: advance status '${booking.advance?.status}' is not settleable, ignoring`,
+            );
+            res.status(200).send('OK');
+            return;
+          }
           await bookingDoc.ref.update({
             'advance.status': 'paid',
             'advance.paidAmount': paidAmount,
@@ -156,37 +223,42 @@ export const handlePaymentWebhook = onRequest(
         if (bookingInst) {
           const instDoc = bookingInst;
           const inst = instDoc.data();
-          if (inst.status === 'paid') {
-            res.status(200).send('OK');
-            return;
-          }
           const bookingId = inst.bookingId as string;
-          const batch = db.batch();
-          batch.update(instDoc.ref, {
-            status: 'paid',
-            razorpayPaymentId,
-            paidAt: FieldValue.serverTimestamp(),
+          // Transactional flip: duplicate webhook deliveries are at-least-once
+          // and a read-then-batch race would double-increment
+          // paidInstallmentsCount. Re-read inside the transaction.
+          let applied = false;
+          await db.runTransaction(async (tx) => {
+            const fresh = await tx.get(instDoc.ref);
+            if (!fresh.exists) return;
+            if (fresh.data()!.status === 'paid') return;
+            tx.update(instDoc.ref, {
+              status: 'paid',
+              razorpayPaymentId,
+              paidAt: FieldValue.serverTimestamp(),
+            });
+            tx.update(db.collection('bookings').doc(bookingId), {
+              paidInstallmentsCount: FieldValue.increment(1),
+              updatedAt: FieldValue.serverTimestamp(),
+            });
+            applied = true;
           });
-          const bookingRef = db.collection('bookings').doc(bookingId);
-          batch.update(bookingRef, {
-            paidInstallmentsCount: FieldValue.increment(1),
-            updatedAt: FieldValue.serverTimestamp(),
-          });
-          await batch.commit();
 
-          const bookingSnap = await bookingRef.get();
-          const booking = bookingSnap.data();
-          if (booking) {
-            await sendPushNotification(
-              booking.customerId,
-              `Installment ${inst.installmentNumber} received`,
-              'Thank you for your payment',
-              {
-                type: 'installment_paid',
-                bookingId,
-                installmentId: instDoc.id,
-              },
-            );
+          if (applied) {
+            const bookingSnap = await db.collection('bookings').doc(bookingId).get();
+            const booking = bookingSnap.data();
+            if (booking) {
+              await sendPushNotification(
+                booking.customerId,
+                `Installment ${inst.installmentNumber} received`,
+                'Thank you for your payment',
+                {
+                  type: 'installment_paid',
+                  bookingId,
+                  installmentId: instDoc.id,
+                },
+              );
+            }
           }
           res.status(200).send('OK');
           return;
@@ -207,6 +279,13 @@ export const handlePaymentWebhook = onRequest(
         if (!paymentsSnap.empty) {
           const paymentDoc = paymentsSnap.docs[0];
           const paymentData = paymentDoc.data();
+
+          // Delivery order isn't guaranteed: a delayed/retried failure event
+          // for an earlier attempt must never downgrade a captured payment.
+          if (paymentData.status === 'paid') {
+            res.status(200).send('OK');
+            return;
+          }
 
           await paymentDoc.ref.update({
             status: 'failed',

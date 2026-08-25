@@ -16,7 +16,6 @@ import {
   collection,
   query,
   where,
-  orderBy,
   getDocs,
   limit,
 } from 'firebase/firestore';
@@ -49,11 +48,12 @@ const SERVICE_ICON: Record<ServiceType, keyof typeof Ionicons.glyphMap> = {
 
 interface StatusInfo {
   label: string;
-  tone: 'green' | 'gold' | 'warn' | 'dim';
+  tone: 'green' | 'gold' | 'warn' | 'dim' | 'red';
 }
 
 function statusFor(b: BookingDocument): StatusInfo {
   if (b.status === 'in_progress') return { label: 'Live', tone: 'green' };
+  if (b.status === 'declined') return { label: 'Declined', tone: 'red' };
   if (b.status === 'delivered') return { label: 'Delivered', tone: 'green' };
   if (b.status === 'completed') return { label: 'Completed', tone: 'green' };
   const ps: PaymentStatus = b.paymentStatus;
@@ -83,7 +83,8 @@ function groupByMonth(items: BookingDocument[]): MonthGroup[] {
   const m = new Map<string, MonthGroup>();
   for (const b of items) {
     const d = bookingDate(b);
-    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    // Zero-pad the month so lexicographic key order matches calendar order.
+    const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
     const label = d.toLocaleDateString('en-IN', {
       month: 'long',
       year: 'numeric',
@@ -102,26 +103,32 @@ export default function CustomerBookingsScreen() {
   const [bookings, setBookings] = useState<BookingDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all');
 
   const fetchBookings = async () => {
     if (!user) return;
     try {
+      // Equality on customerId + orderBy(eventDate) would need a composite
+      // index that isn't in firestore.indexes.json — the query fails with
+      // failed-precondition and previously rendered as "Nothing booked yet".
+      // Fetch by equality only and sort client-side instead.
       const snap = await getDocs(
         query(
           collection(db, 'bookings'),
           where('customerId', '==', user.uid),
-          orderBy('eventDate', 'desc'),
           limit(100),
         ),
       );
-      setBookings(
-        snap.docs.map(
-          (d) => ({ id: d.id, ...d.data() } as BookingDocument),
-        ),
+      const items = snap.docs.map(
+        (d) => ({ id: d.id, ...d.data() }) as BookingDocument,
       );
+      items.sort((a, b) => bookingDate(b).getTime() - bookingDate(a).getTime());
+      setBookings(items);
+      setError(null);
     } catch (err) {
       log.warn('bookings fetch failed', err);
+      setError('Could not load your bookings. Pull down to retry.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -137,7 +144,11 @@ export default function CustomerBookingsScreen() {
     if (filter === 'all') return bookings;
     if (filter === 'active') {
       return bookings.filter(
-        (b) => b.status !== 'completed' && b.status !== 'delivered',
+        (b) =>
+          b.status !== 'completed' &&
+          b.status !== 'delivered' &&
+          // Declined requests are closed, not active.
+          b.status !== 'declined',
       );
     }
     return bookings.filter(
@@ -216,7 +227,13 @@ export default function CustomerBookingsScreen() {
           </View>
         )}
 
-        {bookings.length === 0 ? (
+        {error ? (
+          <View style={styles.filterEmpty}>
+            <Text style={[styles.filterEmptyText, { color: '#F87171' }]}>
+              {error}
+            </Text>
+          </View>
+        ) : bookings.length === 0 ? (
           <EmptyBookings onBook={() => router.push('/(customer)/book')} />
         ) : filtered.length === 0 ? (
           <View style={styles.filterEmpty}>
@@ -354,6 +371,11 @@ function StatusPill({
       bg: COLORS.warningBg,
       fg: COLORS.warning,
       br: 'rgba(217,162,74,0.25)',
+    },
+    red: {
+      bg: 'rgba(201,90,79,0.12)',
+      fg: '#E07B72',
+      br: 'rgba(201,90,79,0.28)',
     },
     dim: {
       bg: COLORS.bgElevated,

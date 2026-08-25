@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   limit,
   onSnapshot,
@@ -154,6 +156,8 @@ function useWeddings() {
 
 export default function WeddingsAdminPage() {
   const { data: weddings, isLoading, isError, error } = useWeddings();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [statusFilter, setStatusFilter] = useState('');
   const [searchQ, setSearchQ] = useState('');
   const [selected, setSelected] = useState<WeddingDocument | null>(null);
@@ -161,6 +165,19 @@ export default function WeddingsAdminPage() {
     message: string;
     type: 'success' | 'error';
   } | null>(null);
+
+  // Deep link from dashboard alerts (/weddings?open=<id>) — open that
+  // wedding's workspace as soon as the list has loaded, then strip ?open so
+  // later refetches can't pop the workspace back open after it's closed.
+  const openParam = searchParams.get('open');
+  useEffect(() => {
+    if (!openParam || !weddings || selected) return;
+    const target = weddings.find((w) => w.id === openParam);
+    if (target) {
+      setSelected(target);
+      router.replace('/weddings');
+    }
+  }, [openParam, weddings, selected, router]);
 
   const filtered = useMemo(() => {
     if (!weddings) return [];
@@ -251,7 +268,7 @@ export default function WeddingsAdminPage() {
         title="Weddings"
         sub={`${weddings?.length ?? 0} total · ${
           (weddings ?? []).filter((w) => w.status === 'inquiry').length
-        } new this week`}
+        } awaiting quotation`}
       />
 
       {/* Filter strip (matches design) */}
@@ -1701,6 +1718,23 @@ function EventEditorModal({
       // Use noon local time so the date doesn't shift across timezones.
       const eventDate = new Date(y, m - 1, d, 12, 0, 0);
 
+      // Denormalize couple/customer details onto the event so rostered crew
+      // (who cannot read the parent wedding doc) still see them.
+      let denorm: Pick<
+        WeddingEventDocument,
+        'brideName' | 'groomName' | 'customerName' | 'customerPhone'
+      > = {};
+      const wedSnap = await getDoc(doc(clientDb, 'weddings', weddingId));
+      if (wedSnap.exists()) {
+        const w = wedSnap.data();
+        denorm = {
+          brideName: w.brideName ?? null,
+          groomName: w.groomName ?? null,
+          customerName: w.customerName ?? null,
+          customerPhone: w.customerPhone ?? null,
+        };
+      }
+
       if (isEdit) {
         await updateDoc(
           doc(clientDb, 'weddings', weddingId, 'events', event.id),
@@ -1712,6 +1746,7 @@ function EventEditorModal({
             endTime,
             location: location.trim(),
             notes: notes.trim(),
+            ...denorm,
             updatedAt: serverTimestamp(),
           },
         );
@@ -1729,6 +1764,7 @@ function EventEditorModal({
           location: location.trim(),
           locationCoords: null,
           status: 'scheduled',
+          ...denorm,
           brideSide: {
             teamLeadId: null,
             teamLeadName: null,
@@ -2516,9 +2552,12 @@ function PaymentsTab({
               <div
                 style={{
                   height: '100%',
-                  width: `${Math.min(
-                    100 - (advancePaid / total) * 100,
-                    (installmentsPaid / total) * 100,
+                  width: `${Math.max(
+                    0,
+                    Math.min(
+                      100 - Math.min(100, (advancePaid / total) * 100),
+                      (installmentsPaid / total) * 100,
+                    ),
                   )}%`,
                   background: '#3E9D7C',
                   opacity: 0.7,

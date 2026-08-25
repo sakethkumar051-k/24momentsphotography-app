@@ -42,7 +42,7 @@ export function useAuth(): AuthState {
   }, []);
 
   const setupFcm = useCallback(
-    async (uid: string) => {
+    async (uid: string, isCancelled: () => boolean) => {
       if (isExpoGo()) return;
       try {
         const messaging = await import('@react-native-firebase/messaging');
@@ -54,10 +54,15 @@ export function useAuth(): AuthState {
           /* ignore */
         }
         const token = await m.getToken();
+        // Setup spans several awaits; bail out if the listener was torn down
+        // (unmount / auth change) in between, or the just-registered
+        // onTokenRefresh handler would leak and keep writing stale tokens.
+        if (isCancelled()) return;
         if (token) {
           await updateFcmToken(uid, token);
         }
         if (fcmUnsubRef.current) fcmUnsubRef.current();
+        if (isCancelled()) return;
         fcmUnsubRef.current = m.onTokenRefresh((newToken: string) => {
           if (newToken) updateFcmToken(uid, newToken);
         });
@@ -136,7 +141,7 @@ export function useAuth(): AuthState {
           error: null,
         });
 
-        setupFcm(firebaseUser.uid);
+        setupFcm(firebaseUser.uid, () => generation !== generationRef.current);
       } catch (err) {
         if (generation !== generationRef.current) return;
         log.warn('useAuth load error', err);

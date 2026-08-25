@@ -86,9 +86,12 @@ export function buildPayURequest(args: {
   const udf4 = args.udf4 ?? '';
   const udf5 = args.udf5 ?? '';
 
-  // Sanitise pipe characters out of fields that go into the hash, since pipe
-  // is the separator. PayU otherwise rejects with an opaque error.
-  const safe = (s: string) => s.replace(/\|/g, '/').trim();
+  // Sanitise characters out of hash-bound fields: pipe is the hash
+  // separator, and '&' / quotes / angle brackets are known to make PayU
+  // normalise (or reject) values so the echoed response no longer matches
+  // the hashed request — surfacing as an opaque "Hash mismatch" on return.
+  const safe = (s: string) =>
+    s.replace(/[|&<>"']/g, ' ').replace(/\s+/g, ' ').trim();
 
   const hashString = [
     key,
@@ -192,9 +195,13 @@ export function verifyPayUCallback(
       ? buildResponseHash(true)
       : null;
   const expectedB = buildResponseHash(false);
+  // Timing-safe comparison, consistent with the Razorpay verification paths.
+  const hashMatches = (expected: string) =>
+    body.hash.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(body.hash), Buffer.from(expected));
   if (
-    body.hash !== expectedB &&
-    (expectedA == null || body.hash !== expectedA)
+    !hashMatches(expectedB) &&
+    (expectedA == null || !hashMatches(expectedA))
   ) {
     return { ok: false, reason: 'Hash mismatch' };
   }

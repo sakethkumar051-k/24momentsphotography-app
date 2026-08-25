@@ -49,6 +49,40 @@ export const createInstallment = onCall(
       );
     }
 
+    // Cap the request at the remaining balance (mirrors the admin route) so
+    // an admin typo can't invoice the customer for more than the contract owes.
+    const total = wedding.quotation?.totalAmount ?? null;
+    if (total == null) {
+      throw new HttpsError(
+        'failed-precondition',
+        'Wedding has no quotation total set',
+      );
+    }
+    const advancePaid =
+      wedding.advance?.status === 'paid' ? (wedding.advance.paidAmount ?? 0) : 0;
+
+    const instSnap = await db
+      .collection('installments')
+      .where('weddingId', '==', input.weddingId)
+      .get();
+    let committed = 0;
+    let pending = 0;
+    instSnap.forEach((d) => {
+      const s = d.data().status;
+      if (s === 'paid') committed += d.data().amount ?? 0;
+      else if (s === 'requested' || s === 'pending')
+        pending += d.data().amount ?? 0;
+    });
+    const balanceLeft = Math.max(0, total - advancePaid - committed - pending);
+    if (input.amount > balanceLeft) {
+      throw new HttpsError(
+        'failed-precondition',
+        `Amount exceeds remaining balance (₹${(
+          balanceLeft / 100
+        ).toLocaleString('en-IN')} left after advance, paid and pending installments)`,
+      );
+    }
+
     const keyId = process.env.RAZORPAY_KEY_ID;
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
     if (!keyId || !keySecret) {

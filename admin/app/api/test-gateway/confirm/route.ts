@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase-admin';
 import { sendPushNotification, notifyAllAdmins } from '@/lib/notifications';
-import { isTestOrderId } from '@/lib/payment-gateway';
+import { isTestOrderId, isTestGatewayMode } from '@/lib/payment-gateway';
 
 /**
  * Simulates a successful Razorpay webhook for an `order_test_…` order. Mirrors
@@ -31,6 +31,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid input' }, { status: 400 });
   }
   const orderId = parsed.data.orderId;
+  // Hard production gate: this endpoint only exists for credential-less
+  // staging deployments (the same condition that mints order_test_ ids). Any
+  // deployment with live PayU/Razorpay credentials refuses unconditionally,
+  // so the anonymous route can never flip real money state.
+  if (!isTestGatewayMode()) {
+    return NextResponse.json(
+      { error: 'Test gateway is not available on this deployment.' },
+      { status: 403 },
+    );
+  }
   if (!isTestOrderId(orderId)) {
     return NextResponse.json(
       {

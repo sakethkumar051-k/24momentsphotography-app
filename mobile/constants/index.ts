@@ -177,6 +177,7 @@ export const STATUS_COLORS: Record<BookingStatus, string> = {
   in_progress: '#10B981',
   completed: '#6366F1',
   delivered: '#8B5CF6',
+  declined: '#EF4444',
 };
 
 export const STATUS_LABELS: Record<BookingStatus, string> = {
@@ -185,6 +186,7 @@ export const STATUS_LABELS: Record<BookingStatus, string> = {
   in_progress: 'In Progress',
   completed: 'Completed',
   delivered: 'Delivered',
+  declined: 'Declined',
 };
 
 export const PAYMENT_STATUS_COLORS: Record<PaymentStatus, string> = {
@@ -213,6 +215,7 @@ export const STATUS_STEP_MAP: Record<BookingStatus, number> = {
   in_progress: 3,
   completed: 4,
   delivered: 5,
+  declined: 0,
 };
 
 export const TIMELINE_STEPS = [

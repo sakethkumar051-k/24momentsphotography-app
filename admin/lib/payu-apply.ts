@@ -108,17 +108,28 @@ export async function applyPayUSuccess(
     if (!inst || inst.status === 'paid') {
       return { alreadyApplied: true };
     }
-    const batch = adminDb.batch();
-    batch.update(order.ref, {
-      status: 'paid',
-      razorpayPaymentId: paymentId,
-      paidAt: FieldValue.serverTimestamp(),
+    // Transactional flip — the browser callback and the verify-and-sync path
+    // can run concurrently, and a read-then-batch race would double-increment
+    // paidInstallmentsCount.
+    let applied = false;
+    await adminDb.runTransaction(async (tx) => {
+      const fresh = await tx.get(order.ref);
+      if (!fresh.exists) return;
+      if (fresh.data()!.status === 'paid') return;
+      tx.update(order.ref, {
+        status: 'paid',
+        razorpayPaymentId: paymentId,
+        paidAt: FieldValue.serverTimestamp(),
+      });
+      tx.update(order.parentRef, {
+        paidInstallmentsCount: FieldValue.increment(1),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      applied = true;
     });
-    batch.update(order.parentRef, {
-      paidInstallmentsCount: FieldValue.increment(1),
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-    await batch.commit();
+    if (!applied) {
+      return { alreadyApplied: true };
+    }
     const isBooking = order.kind === 'booking_installment';
     await sendPushNotification(
       order.customerId,

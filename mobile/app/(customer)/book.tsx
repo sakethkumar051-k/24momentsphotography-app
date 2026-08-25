@@ -225,7 +225,16 @@ export default function BookScreen() {
             >
               <TouchableOpacity
                 style={[styles.serviceCardInner, isSelected && styles.serviceCardSelectedInner]}
-                onPress={() => setServiceType(type)}
+                onPress={() => {
+                  // Weddings follow the dedicated multi-event planning flow
+                  // (bride/groom sides, several functions, wedding dashboard) —
+                  // a quick single-event booking would bypass all of it.
+                  if (type === 'wedding') {
+                    router.push('/(customer)/wedding-inquiry');
+                    return;
+                  }
+                  setServiceType(type);
+                }}
                 activeOpacity={0.7}
               >
                 {isSelected && (
@@ -411,7 +420,7 @@ export default function BookScreen() {
 
   const renderStep3 = () => (
     <StaggerFadeIn duration={420} offsetY={16} style={styles.stepContent}>
-      <Text style={styles.stepHeader}>Review & Confirm</Text>
+      <Text style={styles.stepHeader}>Review &amp; Submit</Text>
 
       <AnimatedGlassCard delay={0} intensity={60} style={styles.summaryCardWrapper}>
         <View style={styles.summaryCardInner}>
@@ -472,7 +481,7 @@ export default function BookScreen() {
       </View>
 
       <GoldButton
-        title="Confirm Booking"
+        title="Submit Request"
         onPress={handleSubmit}
         loading={loading}
         style={styles.confirmButton}

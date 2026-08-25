@@ -56,13 +56,16 @@ service cloud.firestore {
         && request.resource.data.uid == userId;
 
       // Self-updates can't escalate role or reactivate a deactivated account.
-      // Admins can update anything.
+      // Deactivation is one-way (account deletion); admins can update anything.
       allow update: if isSignedIn() && (
         isAdmin()
         || (
           request.auth.uid == userId
           && request.resource.data.role == resource.data.role
-          && request.resource.data.isActive == resource.data.isActive
+          && (
+            request.resource.data.isActive == resource.data.isActive
+            || (resource.data.isActive == true && request.resource.data.isActive == false)
+          )
         )
       );
       allow delete: if isAdmin();
@@ -97,13 +100,23 @@ service cloud.firestore {
         || (
           resource.data.assignedPhotographerId == request.auth.uid
           // Photographers can only change status and add a rating-visibility flag,
-          // never edit price/payment/assignment/customer fields.
+          // never edit price/payment/assignment/customer/quotation/advance fields.
+          // `price` may be absent on newly-created bookings; comparing missing
+          // map keys raises in rules and denies, so guard absence explicitly.
           && request.resource.data.customerId == resource.data.customerId
           && request.resource.data.assignedPhotographerId == resource.data.assignedPhotographerId
-          && request.resource.data.price == resource.data.price
+          && (
+            (!('price' in request.resource.data) && !('price' in resource.data))
+            || request.resource.data.price == resource.data.price
+          )
           && request.resource.data.paymentStatus == resource.data.paymentStatus
           && request.resource.data.paymentId == resource.data.paymentId
           && request.resource.data.paymentOrderId == resource.data.paymentOrderId
+          // Quotation/advance must stay untouched INCLUDING when absent — the
+          // one-sided guard above would let a writer ADD a map that the doc
+          // doesn't have yet.
+          && ((!('quotation' in request.resource.data) && !('quotation' in resource.data)) || request.resource.data.quotation == resource.data.quotation)
+          && ((!('advance' in request.resource.data) && !('advance' in resource.data)) || request.resource.data.advance == resource.data.advance)
         )
         || (
           // Customers can submit a rating and nothing else.
@@ -112,17 +125,16 @@ service cloud.firestore {
           resource.data.customerId == request.auth.uid
           && request.resource.data.customerId == resource.data.customerId
           && request.resource.data.status == resource.data.status
-          && request.resource.data.price == resource.data.price
+          && (
+            (!('price' in request.resource.data) && !('price' in resource.data))
+            || request.resource.data.price == resource.data.price
+          )
           && request.resource.data.paymentStatus == resource.data.paymentStatus
           && request.resource.data.assignedPhotographerId == resource.data.assignedPhotographerId
-          && (
-            !('quotation' in resource.data)
-            || request.resource.data.quotation == resource.data.quotation
-          )
-          && (
-            !('advance' in resource.data)
-            || request.resource.data.advance == resource.data.advance
-          )
+          // Same absence rule as the photographer branch: quotation/advance
+          // must be unchanged, including "absent on both sides".
+          && ((!('quotation' in request.resource.data) && !('quotation' in resource.data)) || request.resource.data.quotation == resource.data.quotation)
+          && ((!('advance' in request.resource.data) && !('advance' in resource.data)) || request.resource.data.advance == resource.data.advance)
         )
       );
       allow delete: if false;
@@ -193,7 +205,16 @@ service cloud.firestore {
             'submittedByUid' in resource.data
             && resource.data.submittedByUid == request.auth.uid
           )
-        );
+        )
+        // Ownership/attribution fields are immutable after creation — the
+        // owner may append GPS points or set hours/notes, but can never move
+        // the log onto another person, booking, or event.
+        && (!('photographerId' in request.resource.data) || request.resource.data.photographerId == resource.data.photographerId)
+        && (!('submittedByUid' in request.resource.data) || request.resource.data.submittedByUid == resource.data.submittedByUid)
+        && (!('bookingId' in request.resource.data) || request.resource.data.bookingId == resource.data.bookingId)
+        && (!('weddingId' in request.resource.data) || request.resource.data.weddingId == resource.data.weddingId)
+        && (!('weddingEventId' in request.resource.data) || request.resource.data.weddingEventId == resource.data.weddingEventId)
+        && (!('assignmentId' in request.resource.data) || request.resource.data.assignmentId == resource.data.assignmentId);
       allow delete: if false;
     }
 
@@ -301,6 +322,17 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ── certificates (server writes only; crew read their own) ────────────
+    match /certificates/{certId} {
+      allow read: if isAdmin()
+        || (
+          isSignedIn()
+          && 'photographerId' in resource.data
+          && resource.data.photographerId == request.auth.uid
+        );
+      allow write: if false;
+    }
+
     // ── weddings ──────────────────────────────────────────────────────────
     match /weddings/{weddingId} {
       allow read: if isSignedIn() && (
@@ -354,7 +386,9 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/weddings/$(weddingId)).data.customerId == request.auth.uid
           );
 
-        // Team members can bump status (start/complete) on their own events.
+        // Team members can bump status (start/complete) and advance the
+        // tracking lifecycles on their own events — nothing else. Schedule,
+        // roster, pricing, and delivery flags stay admin-only.
         allow update: if isAdmin()
           || (
             isActiveUser()
@@ -367,9 +401,25 @@ service cloud.firestore {
               || request.auth.uid in resource.data.groomSide.videographerIds
             )
             && request.resource.data.weddingId == resource.data.weddingId
+            && request.resource.data.eventType == resource.data.eventType
+            && ((!('customLabel' in request.resource.data) && !('customLabel' in resource.data)) || request.resource.data.customLabel == resource.data.customLabel)
+            && request.resource.data.eventDate == resource.data.eventDate
+            && request.resource.data.startTime == resource.data.startTime
+            && request.resource.data.endTime == resource.data.endTime
+            && request.resource.data.location == resource.data.location
+            && ((!('locationCoords' in request.resource.data) && !('locationCoords' in resource.data)) || request.resource.data.locationCoords == resource.data.locationCoords)
+            && request.resource.data.photosDelivered == resource.data.photosDelivered
+            && request.resource.data.videosDelivered == resource.data.videosDelivered
+            && request.resource.data.notes == resource.data.notes
             && request.resource.data.brideSide == resource.data.brideSide
             && request.resource.data.groomSide == resource.data.groomSide
             && request.resource.data.quotedPrice == resource.data.quotedPrice
+            // Denormalized customer identity is admin-owned; crew writes must
+            // not rename or re-number the client on an event.
+            && ((!('brideName' in request.resource.data) && !('brideName' in resource.data)) || request.resource.data.brideName == resource.data.brideName)
+            && ((!('groomName' in request.resource.data) && !('groomName' in resource.data)) || request.resource.data.groomName == resource.data.groomName)
+            && ((!('customerName' in request.resource.data) && !('customerName' in resource.data)) || request.resource.data.customerName == resource.data.customerName)
+            && ((!('customerPhone' in request.resource.data) && !('customerPhone' in resource.data)) || request.resource.data.customerPhone == resource.data.customerPhone)
           );
 
         allow delete: if isAdmin();

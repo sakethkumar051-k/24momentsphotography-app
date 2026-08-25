@@ -453,6 +453,44 @@ export default function BookingDetailsScreen() {
   const usesV2Flow = !!quotation;
   const dashboardUnlocked = !usesV2Flow || advanceStatus === 'paid';
 
+  // A declined request is closed: explain why, offer rebooking, hide everything else.
+  if (booking.status === 'declined') {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ScreenHeader
+          title={`${SERVICE_TYPE_LABELS[booking.serviceType]} Session`}
+          onBack={() => router.back()}
+        />
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          <View style={[styles.sectionCard, { borderColor: 'rgba(201,90,79,0.35)' }]}>
+            <View style={styles.lockedRow}>
+              <Ionicons name="close-circle" size={20} color="#C95A4F" />
+              <Text style={[styles.lockedTitle, { color: '#C95A4F' }]}>
+                Request declined
+              </Text>
+            </View>
+            <Text style={styles.lockedSubtitle}>
+              {booking.declineReason
+                ? `The studio can't take this booking: ${booking.declineReason}`
+                : "Unfortunately the studio can't take this booking on this date. Try another date or service."}
+            </Text>
+          </View>
+
+          <View style={styles.rebookSection}>
+            <Text style={styles.rebookTitle}>BOOK SOMETHING ELSE</Text>
+            <Text style={styles.rebookSubtitle}>
+              Pick another date or service — we&apos;d love to capture your moments
+            </Text>
+            <OutlineButton
+              title="Explore Services"
+              onPress={() => router.push('/(customer)/book')}
+            />
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       <ScreenHeader
@@ -527,6 +565,8 @@ export default function BookingDetailsScreen() {
                 ? 'Your quotation is being prepared by our studio.'
                 : quotationStatus === 'sent'
                 ? 'Review and accept your quotation above to continue.'
+                : quotationStatus === 'rejected'
+                ? "You declined the quotation — we'll send a revised price shortly."
                 : advanceStatus === 'requested'
                 ? 'Pay the advance to unlock your full booking dashboard.'
                 : 'Awaiting next step from our studio.'}
@@ -798,6 +838,7 @@ function QuotationCard({ booking }: { booking: BookingDocument }) {
   const quotation = booking.quotation;
   const status = quotation?.status ?? 'draft';
   const [accepting, setAccepting] = useState(false);
+  const [declining, setDeclining] = useState(false);
 
   const handleAccept = async () => {
     if (status !== 'sent' || accepting) return;
@@ -816,6 +857,34 @@ function QuotationCard({ booking }: { booking: BookingDocument }) {
     }
   };
 
+  const doDecline = async () => {
+    setDeclining(true);
+    try {
+      await callFn('declineBookingQuotation', { bookingId: booking.id });
+      Alert.alert(
+        'Quotation declined',
+        "The studio has been notified and can send you a revised price.",
+      );
+    } catch (err) {
+      const e = err as { message?: string };
+      Alert.alert('Error', e?.message || 'Could not decline the quotation. Please try again.');
+    } finally {
+      setDeclining(false);
+    }
+  };
+
+  const confirmDecline = () => {
+    if (status !== 'sent' || declining) return;
+    Alert.alert(
+      'Decline this quotation?',
+      'If the price or items don’t work for you, decline it and our studio will send a revised quote.',
+      [
+        { text: 'Keep reviewing', style: 'cancel' },
+        { text: 'Decline', style: 'destructive', onPress: () => void doDecline() },
+      ],
+    );
+  };
+
   return (
     <Card style={styles.sectionCard}>
       <Text style={styles.sectionLabel}>QUOTATION</Text>
@@ -823,6 +892,13 @@ function QuotationCard({ booking }: { booking: BookingDocument }) {
       {status === 'draft' && (
         <Text style={styles.payStatusTitle}>
           Your studio is preparing your quotation. We&apos;ll notify you when it&apos;s ready.
+        </Text>
+      )}
+
+      {status === 'rejected' && (
+        <Text style={styles.lockedSubtitle}>
+          You declined this quotation. Our studio has been notified and will send a
+          revised price for your review.
         </Text>
       )}
 
@@ -852,12 +928,24 @@ function QuotationCard({ booking }: { booking: BookingDocument }) {
           )}
 
           {status === 'sent' && (
-            <GoldButton
-              title="Accept Quotation"
-              onPress={handleAccept}
-              loading={accepting}
-              style={{ marginTop: 16 }}
-            />
+            <>
+              <GoldButton
+                title="Accept Quotation"
+                onPress={handleAccept}
+                loading={accepting}
+                style={{ marginTop: 16 }}
+              />
+              <TouchableOpacity
+                onPress={confirmDecline}
+                disabled={declining}
+                style={styles.declineQuoteBtn}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.declineQuoteText}>
+                  {declining ? 'Declining…' : 'Not happy with this quote?'}
+                </Text>
+              </TouchableOpacity>
+            </>
           )}
 
           {status === 'accepted' && (
@@ -1169,6 +1257,16 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.headingMedium,
     color: '#10B981',
     marginTop: 12,
+  },
+  declineQuoteBtn: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    marginTop: 4,
+  },
+  declineQuoteText: {
+    fontSize: 13,
+    fontFamily: FONTS.body,
+    color: '#C95A4F',
   },
   unlockHint: {
     marginTop: 6,

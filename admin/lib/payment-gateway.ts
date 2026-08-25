@@ -62,4 +62,21 @@ export function isTestOrderId(orderId: string | null | undefined): boolean {
   return typeof orderId === 'string' && orderId.startsWith('order_test_');
 }
 
+/**
+ * True only when NO live gateway is configured (no PayU, no Razorpay creds) —
+ * exactly the condition under which `order_test_…` ids are minted above.
+ * Used to keep /api/test-gateway/confirm inert on any deployment that has
+ * real credentials, so the simulated-payment path can never mutate money
+ * state in production.
+ */
+// Mirrors how orders are actually minted below: a Razorpay order is only
+// real when BOTH credentials exist — partial creds fall through to the
+// test-order path, so the flag must agree or callers gate on the wrong mode.
+export function isTestGatewayMode(): boolean {
+  return (
+    !isPayUEnabled() &&
+    !(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET)
+  );
+}
+
 export { isPayUTxnId };

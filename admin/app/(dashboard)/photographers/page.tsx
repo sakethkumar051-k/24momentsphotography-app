@@ -131,7 +131,7 @@ export default function PhotographersPage() {
       });
     },
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ['photographers'] }),
+      queryClient.invalidateQueries({ queryKey: ['team-members'] }),
   });
 
   function handleToggleActive(p: PhotographerRow) {

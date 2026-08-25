@@ -13,7 +13,8 @@ export type BookingStatus =
   | 'confirmed'
   | 'in_progress'
   | 'completed'
-  | 'delivered';
+  | 'delivered'
+  | 'declined';
 
 export type PaymentStatus = 'unpaid' | 'requested' | 'paid' | 'failed';
 
@@ -231,6 +232,8 @@ export interface BookingDocument {
   album?: AlbumLifecycle;
   diskDelivery?: DiskDeliveryLifecycle;
   adminNotes: string;
+  /** Set when the studio declines a pending request — shown to the customer. */
+  declineReason?: string | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -506,6 +509,14 @@ export interface WeddingEventDocument {
 
   brideSide: WeddingEventSideTeam;
   groomSide: WeddingEventSideTeam;
+
+  // Denormalized from the parent wedding so rostered crew (who cannot read
+  // the wedding doc) can still see who they're shooting and contact the
+  // customer. Stamped by the admin editor / inquiry flow.
+  brideName?: string | null;
+  groomName?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
 
   quotedPrice: number | null;
 

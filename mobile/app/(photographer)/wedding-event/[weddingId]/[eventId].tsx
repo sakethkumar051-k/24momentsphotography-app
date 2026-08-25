@@ -184,9 +184,26 @@ export default function WeddingEventJobScreen() {
         setActionLoading(false);
         return;
       }
+      // The active-log keys are singletons — starting a second job would
+      // overwrite this one's pointer and orphan its work log.
+      const existingLogId = await AsyncStorage.getItem(
+        ASYNC_STORAGE_KEYS.activeWorkLogId,
+      );
+      if (existingLogId) {
+        Alert.alert(
+          'Active Job In Progress',
+          'You have another job running. Complete it before starting this one.',
+        );
+        setActionLoading(false);
+        return;
+      }
       const logRef = await addDoc(collection(db, 'workLogs'), {
-        bookingId: eventId,
+        // Canonical wedding-event attribution (mirrors upsertWorkAssignment);
+        // never stuff the event id into bookingId.
+        parentType: 'weddingEvent',
+        parentId: `${weddingId}__${eventId}`,
         weddingId,
+        weddingEventId: eventId,
         photographerId: userDoc.uid,
         hoursWorked: 0,
         gpsLog: [],
@@ -216,7 +233,14 @@ export default function WeddingEventJobScreen() {
   }
 
   async function completeJob() {
-    if (!event || !workLogId) return;
+    if (!event) return;
+    if (!workLogId) {
+      Alert.alert(
+        'No Active Session',
+        'No work session was found for this event on this device. Please contact the studio to reconcile your hours.',
+      );
+      return;
+    }
     setActionLoading(true);
     try {
       stopGps();
@@ -248,6 +272,14 @@ export default function WeddingEventJobScreen() {
   }
 
   const eventDate = event.eventDate?.toDate?.() ?? new Date();
+
+  // Couple/customer details are denormalized onto the event doc by the
+  // admin editor and the inquiry flow. Crew cannot read the parent wedding
+  // doc (firestore.rules), so the event copy is the reliable source.
+  const brideName = event.brideName ?? wedding?.brideName ?? null;
+  const groomName = event.groomName ?? wedding?.groomName ?? null;
+  const customerName = event.customerName ?? wedding?.customerName ?? null;
+  const customerPhone = event.customerPhone ?? wedding?.customerPhone ?? null;
 
   // Figure out this user's side/role on the event.
   const uid = userDoc?.uid;
@@ -324,7 +356,7 @@ export default function WeddingEventJobScreen() {
             </View>
           </View>
           <Text style={styles.couple}>
-            {wedding?.brideName ?? '—'} & {wedding?.groomName ?? '—'}
+            {brideName ?? '—'} & {groomName ?? '—'}
           </Text>
 
           <View style={styles.row}>
@@ -439,19 +471,17 @@ export default function WeddingEventJobScreen() {
 
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>CUSTOMER</Text>
-          {wedding?.customerName && (
-            <Text style={styles.eventName}>{wedding.customerName}</Text>
+          {customerName && (
+            <Text style={styles.eventName}>{customerName}</Text>
           )}
-          {wedding?.customerPhone && (
+          {customerPhone && (
             <TouchableOpacity
-              onPress={() =>
-                wedding && Linking.openURL(`tel:${wedding.customerPhone}`)
-              }
+              onPress={() => Linking.openURL(`tel:${customerPhone}`)}
               style={[styles.row, { marginTop: 6 }]}
             >
               <Ionicons name="call" size={14} color={COLORS.accent} />
               <Text style={[styles.meta, { color: COLORS.accent }]}>
-                {wedding.customerPhone}
+                {customerPhone}
               </Text>
             </TouchableOpacity>
           )}
