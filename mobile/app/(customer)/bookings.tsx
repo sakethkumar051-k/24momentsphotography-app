@@ -56,11 +56,25 @@ function statusFor(b: BookingDocument): StatusInfo {
   if (b.status === 'declined') return { label: 'Declined', tone: 'red' };
   if (b.status === 'delivered') return { label: 'Delivered', tone: 'green' };
   if (b.status === 'completed') return { label: 'Completed', tone: 'green' };
-  const ps: PaymentStatus = b.paymentStatus;
-  if (ps === 'requested')
-    return { label: `Pay ${formatPrice(b.price ?? null)}`, tone: 'gold' };
-  if (ps === 'unpaid' || ps === 'failed')
-    return { label: 'Awaiting quote', tone: 'warn' };
+
+  // V2 flow — quotation and advance drive what the customer must do next.
+  const q = b.quotation?.status;
+  if (q) {
+    if (q === 'sent')
+      return { label: b.advance?.status === 'paid' ? 'Confirmed' : 'Quote ready', tone: 'gold' };
+    if (q === 'draft') return { label: 'Preparing quote', tone: 'dim' };
+    if (q === 'rejected') return { label: 'Revising price', tone: 'warn' };
+    // accepted
+    if (b.advance?.status === 'requested')
+      return { label: `Pay advance ${formatPrice(b.advance.amount ?? null)}`, tone: 'gold' };
+    if (b.advance?.status === 'paid') return { label: 'Confirmed', tone: 'gold' };
+  } else {
+    const ps: PaymentStatus = b.paymentStatus;
+    if (ps === 'requested')
+      return { label: `Pay ${formatPrice(b.price ?? null)}`, tone: 'gold' };
+    if (ps === 'failed') return { label: 'Payment failed', tone: 'red' };
+  }
+
   if (b.status === 'confirmed') return { label: 'Confirmed', tone: 'gold' };
   return { label: 'Pending', tone: 'dim' };
 }

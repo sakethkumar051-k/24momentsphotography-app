@@ -13,11 +13,10 @@ import {
   Dimensions,
   ActivityIndicator,
   Alert,
-  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { doc, onSnapshot, collection, getDocs, query, where, addDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, onSnapshot, collection, getDocs, query, where } from 'firebase/firestore';
 import { callFn } from '../../../lib/callFn';
 import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -32,25 +31,25 @@ import {
   payuCheckoutUrl,
   openExternalUrl,
 } from '../../../lib/testGateway';
-import { Card, ScreenHeader, StatusBadge, GoldButton, OutlineButton } from '../../../components/ui';
+import { Card, ScreenHeader, NextStepHero, OutlineButton } from '../../../components/ui';
 import BookingTimeline from '../../../components/BookingTimeline';
 import LiveProgressTimeline from '../../../components/LiveProgressTimeline';
 import CrewContactReveal from '../../../components/CrewContactReveal';
 import LifecycleIndicator from '../../../components/LifecycleIndicator';
 import FeedbackForm from '../../../components/FeedbackForm';
+import { bookingNextStep } from '../../../lib/nextStep';
 import {
   COLORS,
   FONTS,
   SERVICE_TYPE_LABELS,
   formatDate,
   formatTime,
-  PAYMENT_STATUS_LABELS,
   formatPrice,
 } from '../../../constants';
 import type { BookingDocument, InstallmentDocument } from '../../../types';
 import { log } from '@/lib/log';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function BookingDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -71,11 +70,14 @@ export default function BookingDetailsScreen() {
   const [downloadProgress, setDownloadProgress] = useState('');
 
   // Rating State
-  const [ratingScore, setRatingScore] = useState(0);
-  const [reviewText, setReviewText] = useState('');
-  const [submittingRating, setSubmittingRating] = useState(false);
   const [existingRating, setExistingRating] = useState<number | null>(null);
   const [hasSubmittedRating, setHasSubmittedRating] = useState(false);
+  const [payingAdvance, setPayingAdvance] = useState(false);
+
+  // Scroll anchors so the hero CTA can jump to the relevant section
+  const scrollRef = useRef<ScrollView>(null);
+  const quotationYRef = useRef(0);
+  const ratingYRef = useRef(0);
 
   useEffect(() => {
     if (!id) return;
@@ -407,24 +409,86 @@ export default function BookingDetailsScreen() {
     }
   };
 
-  const submitRating = async () => {
-    if (!booking || ratingScore === 0 || !booking.assignedPhotographerId) return;
-    setSubmittingRating(true);
+  const handlePayAdvance = async () => {
+    if (!booking) return;
+    const advance = booking.advance;
+    if (booking.advance?.status !== 'requested' || !advance?.amount || !advance.razorpayOrderId) {
+      Alert.alert('Not ready', 'Your advance request is not ready yet. Please try again shortly.');
+      return;
+    }
+    if (isTestOrderId(advance.razorpayOrderId)) {
+      setPayingAdvance(true);
+      try {
+        await confirmTestOrder(advance.razorpayOrderId);
+        Alert.alert(
+          'Test payment recorded',
+          'No real Razorpay creds are configured. Dashboard unlocking.',
+        );
+      } catch (err) {
+        const e = err as { message?: string };
+        Alert.alert('Test pay failed', e?.message || 'Could not confirm');
+      } finally {
+        setPayingAdvance(false);
+      }
+      return;
+    }
+    if (isPayUOrderId(advance.razorpayOrderId)) {
+      try {
+        await openExternalUrl(payuCheckoutUrl(advance.razorpayOrderId));
+      } catch (err) {
+        const e = err as { message?: string };
+        Alert.alert('Could not open PayU', e?.message || 'Try again.');
+      }
+      return;
+    }
+    const razorpayKey = process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID;
+    const webUrlBase = process.env.EXPO_PUBLIC_PAYMENT_WEB_URL;
+    setPayingAdvance(true);
     try {
-      await addDoc(collection(db, 'ratings'), {
-        bookingId: booking.id,
-        customerId: booking.customerId,
-        photographerId: booking.assignedPhotographerId,
-        stars: ratingScore,
-        feedback: reviewText.trim(),
-        submittedAt: serverTimestamp(),
-      });
-      setHasSubmittedRating(true);
-      Alert.alert('Thank You', 'Your feedback has been submitted.');
-    } catch {
-      Alert.alert('Error', 'Failed to submit rating.');
+      const useWeb = Platform.OS === 'ios' || isExpoGo() || !razorpayKey;
+      if (useWeb) {
+        if (!webUrlBase) {
+          Alert.alert(
+            'Payment link unavailable',
+            'Please contact the studio — the hosted checkout URL is not configured.',
+          );
+          return;
+        }
+        await Linking.openURL(`${webUrlBase}/${booking.id}/advance`);
+        return;
+      }
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const RazorpayCheckout = require('react-native-razorpay').default;
+      const options = {
+        description: `Advance for booking #${booking.id.substring(0, 8)}`,
+        currency: 'INR',
+        key: razorpayKey,
+        amount: advance.amount,
+        name: '24 Moments Photography',
+        order_id: advance.razorpayOrderId,
+        prefill: {
+          contact: booking.customerPhone,
+          name: booking.customerName,
+        },
+        theme: { color: COLORS.accent },
+      };
+      try {
+        await RazorpayCheckout.open(options);
+        Alert.alert(
+          'Payment submitted',
+          'Your advance is being confirmed and your dashboard will unlock shortly.',
+        );
+      } catch (err) {
+        const error = err as { description?: string; code?: number | string };
+        if (error?.code !== 2 /* user cancelled */) {
+          Alert.alert(
+            'Payment not completed',
+            error?.description || 'The payment was not completed.',
+          );
+        }
+      }
     } finally {
-      setSubmittingRating(false);
+      setPayingAdvance(false);
     }
   };
 
@@ -452,6 +516,59 @@ export default function BookingDetailsScreen() {
   // the old payment-only flow.
   const usesV2Flow = !!quotation;
   const dashboardUnlocked = !usesV2Flow || advanceStatus === 'paid';
+
+  const nextStep = bookingNextStep(booking, {
+    installments,
+    hasRated,
+    photosCount: photos.length,
+  });
+
+  const scrollToY = (y: number) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 90), animated: true });
+
+  const runHeroAction = () => {
+    switch (nextStep.action) {
+      case 'accept_quote':
+        scrollToY(quotationYRef.current);
+        break;
+      case 'pay_advance':
+        void handlePayAdvance();
+        break;
+      case 'pay_balance':
+        void handlePayment();
+        break;
+      case 'pay_installment': {
+        const inst = installments.find((i) => i.id === nextStep.installmentId);
+        if (inst) void handlePayInstallment(inst);
+        break;
+      }
+      case 'rate':
+        scrollToY(ratingYRef.current);
+        break;
+      default:
+        break;
+    }
+  };
+
+  const heroCtaLabel = (() => {
+    switch (nextStep.action) {
+      case 'accept_quote':
+        return 'Review & Accept Quotation';
+      case 'pay_advance':
+        return `Pay Advance ${formatPrice(nextStep.amountPaise ?? 0)}`;
+      case 'pay_balance':
+        return `Pay Now ${formatPrice(nextStep.amountPaise ?? 0)}`;
+      case 'pay_installment':
+        return `Pay Installment ${formatPrice(nextStep.amountPaise ?? 0)}`;
+      case 'rate':
+        return 'Share Your Feedback';
+      default:
+        return undefined;
+    }
+  })();
+
+  const heroBusy =
+    (nextStep.action === 'pay_advance' && payingAdvance) ||
+    (nextStep.action === 'pay_balance' && processingPayment);
 
   // A declined request is closed: explain why, offer rebooking, hide everything else.
   if (booking.status === 'declined') {
@@ -497,12 +614,26 @@ export default function BookingDetailsScreen() {
         title={`${SERVICE_TYPE_LABELS[booking.serviceType]} Session`}
         onBack={() => router.back()}
       />
-      <Text style={styles.headerSubtitle}>#{booking.id.substring(0, 8).toUpperCase()}</Text>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.timelineWrapper}>
           <BookingTimeline status={booking.status} />
         </View>
+
+        <NextStepHero
+          eyebrow={nextStep.eyebrow}
+          title={nextStep.title}
+          body={nextStep.body}
+          tone={nextStep.tone}
+          ctaLabel={heroCtaLabel}
+          onCtaPress={runHeroAction}
+          ctaLoading={heroBusy}
+          style={styles.heroCard}
+        />
 
         <Card style={styles.sectionCard}>
           <Text style={styles.sectionLabel}>EVENT DETAILS</Text>
@@ -542,36 +673,14 @@ export default function BookingDetailsScreen() {
           )}
         </Card>
 
-        {usesV2Flow && (
-          <QuotationCard
-            booking={booking}
-          />
-        )}
-
-        {usesV2Flow && quotationStatus === 'accepted' && (
-          <AdvanceCard
-            booking={booking}
-          />
-        )}
-
-        {!dashboardUnlocked && (
-          <Card style={styles.sectionCard}>
-            <View style={styles.lockedRow}>
-              <Ionicons name="lock-closed" size={18} color={COLORS.accent} />
-              <Text style={styles.lockedTitle}>Dashboard locked</Text>
-            </View>
-            <Text style={styles.lockedSubtitle}>
-              {quotationStatus === 'draft' || !quotationStatus
-                ? 'Your quotation is being prepared by our studio.'
-                : quotationStatus === 'sent'
-                ? 'Review and accept your quotation above to continue.'
-                : quotationStatus === 'rejected'
-                ? "You declined the quotation — we'll send a revised price shortly."
-                : advanceStatus === 'requested'
-                ? 'Pay the advance to unlock your full booking dashboard.'
-                : 'Awaiting next step from our studio.'}
-            </Text>
-          </Card>
+        {(quotationStatus === 'sent' || quotationStatus === 'accepted') && quotation && (
+          <View
+            onLayout={(e) => {
+              quotationYRef.current = e.nativeEvent.layout.y;
+            }}
+          >
+            <QuotationBreakdown booking={booking} />
+          </View>
         )}
 
         {dashboardUnlocked && booking.progress && (
@@ -587,47 +696,6 @@ export default function BookingDetailsScreen() {
             <CrewContactReveal
               target={{ kind: 'booking', bookingId: booking.id }}
             />
-          </Card>
-        )}
-
-        {dashboardUnlocked && installments.length > 0 && (
-          <Card style={styles.sectionCard}>
-            <Text style={styles.sectionLabel}>INSTALLMENTS</Text>
-            {installments.map((inst) => (
-              <View key={inst.id} style={styles.installmentRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.installmentTitle}>
-                    Installment {inst.installmentNumber}
-                  </Text>
-                  <Text style={styles.installmentSub}>
-                    {formatPrice(inst.amount)}
-                    {inst.dueDate?.toDate
-                      ? ` • due ${formatDate(inst.dueDate.toDate())}`
-                      : ''}
-                  </Text>
-                </View>
-                {inst.status === 'paid' ? (
-                  <Text
-                    style={[
-                      styles.installmentStatus,
-                      { color: '#10B981' },
-                    ]}
-                  >
-                    Paid
-                  </Text>
-                ) : inst.status === 'requested' ? (
-                  <TouchableOpacity
-                    onPress={() => handlePayInstallment(inst)}
-                    style={styles.installmentPayBtn}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.installmentPayText}>Pay now</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <Text style={styles.installmentStatus}>Pending</Text>
-                )}
-              </View>
-            ))}
           </Card>
         )}
 
@@ -650,60 +718,11 @@ export default function BookingDetailsScreen() {
         )}
 
         {dashboardUnlocked && (
-        <Card style={styles.sectionCard}>
-          <Text style={styles.sectionLabel}>BALANCE PAYMENT</Text>
-
-          {booking.paymentStatus === 'unpaid' && (
-            <>
-              <View style={styles.payStatusRow}>
-                <Text style={styles.payStatusTitle}>Status</Text>
-                <StatusBadge status="unpaid" size="md" />
-              </View>
-              <Text style={styles.paymentInfoText}>
-                Payment will be requested once your booking is confirmed.
-              </Text>
-            </>
-          )}
-
-          {booking.paymentStatus === 'requested' && (
-            <>
-              <View style={styles.payStatusRow}>
-                <Text style={styles.payStatusTitle}>Amount Due</Text>
-                <Text style={styles.amountText}>{formatPrice(booking.price || 0)}</Text>
-              </View>
-              <View style={styles.payStatusRow}>
-                <Text style={styles.payStatusTitle}>Status</Text>
-                <StatusBadge status="requested" size="md" />
-              </View>
-              <GoldButton
-                title={`Pay Now ${formatPrice(booking.price || 0)}`}
-                onPress={handlePayment}
-                loading={processingPayment}
-                style={{ marginTop: 16 }}
-              />
-              <View style={styles.razorpayInfo}>
-                <Ionicons name="lock-closed" size={12} color="#8A8A9A" />
-                <Text style={styles.razorpayText}>Secure payment powered by Razorpay</Text>
-              </View>
-            </>
-          )}
-
-          {booking.paymentStatus === 'paid' && (
-            <>
-              <View style={styles.payStatusRow}>
-                <Text style={styles.payStatusTitle}>Amount Paid</Text>
-                <Text style={styles.amountPaidText}>{formatPrice(booking.price || 0)}</Text>
-              </View>
-              <View style={styles.payStatusRow}>
-                <Text style={styles.payStatusTitle}>Status</Text>
-                <StatusBadge status="paid" size="md" />
-              </View>
-              <Text style={styles.paymentSuccessText}>
-                ✓ Payment verified
-              </Text>
-            </>
-          )}
-        </Card>
+          <PaymentsSummary
+            booking={booking}
+            installments={installments}
+            onPayInstallment={(inst) => void handlePayInstallment(inst)}
+          />
         )}
 
         {dashboardUnlocked && booking.deliveryStatus === 'released' && (
@@ -741,26 +760,32 @@ export default function BookingDetailsScreen() {
         )}
 
         {dashboardUnlocked && booking.deliveryStatus === 'released' && !hasRated && (
-          <Card style={styles.sectionCard}>
-            <Text style={styles.sectionLabel}>RATE YOUR EXPERIENCE</Text>
-            <Text style={styles.ratingTitle}>
-              How was your session with{' '}
-              {booking.assignedPhotographerName || 'our team'}?
-            </Text>
-            <FeedbackForm
-              target={{
-                kind: 'booking',
-                bookingId: booking.id,
-                photographerId: booking.assignedPhotographerId,
-              }}
-              customerId={booking.customerId}
-              showAlbum={booking.album?.stage === 'delivered'}
-              showDelivery={
-                booking.diskDelivery?.stage === 'delivered_to_customer'
-              }
-              onSubmitted={() => setHasSubmittedRating(true)}
-            />
-          </Card>
+          <View
+            onLayout={(e) => {
+              ratingYRef.current = e.nativeEvent.layout.y;
+            }}
+          >
+            <Card style={styles.sectionCard}>
+              <Text style={styles.sectionLabel}>RATE YOUR EXPERIENCE</Text>
+              <Text style={styles.ratingTitle}>
+                How was your session with{' '}
+                {booking.assignedPhotographerName || 'our team'}?
+              </Text>
+              <FeedbackForm
+                target={{
+                  kind: 'booking',
+                  bookingId: booking.id,
+                  photographerId: booking.assignedPhotographerId,
+                }}
+                customerId={booking.customerId}
+                showAlbum={booking.album?.stage === 'delivered'}
+                showDelivery={
+                  booking.diskDelivery?.stage === 'delivered_to_customer'
+                }
+                onSubmitted={() => setHasSubmittedRating(true)}
+              />
+            </Card>
+          </View>
         )}
 
         {dashboardUnlocked && hasRated && (
@@ -783,6 +808,13 @@ export default function BookingDetailsScreen() {
             />
           </View>
         )}
+
+        <Text style={styles.footerMeta}>
+          #{booking.id.substring(0, 8).toUpperCase()}
+          {booking.createdAt?.toDate
+            ? ` · Booked ${formatDate(booking.createdAt.toDate())}`
+            : ''}
+        </Text>
       </ScrollView>
 
       {/* Full Screen Photo Viewer */}
@@ -834,28 +866,10 @@ export default function BookingDetailsScreen() {
   );
 }
 
-function QuotationCard({ booking }: { booking: BookingDocument }) {
+function QuotationBreakdown({ booking }: { booking: BookingDocument }) {
   const quotation = booking.quotation;
   const status = quotation?.status ?? 'draft';
-  const [accepting, setAccepting] = useState(false);
   const [declining, setDeclining] = useState(false);
-
-  const handleAccept = async () => {
-    if (status !== 'sent' || accepting) return;
-    setAccepting(true);
-    try {
-      await callFn('acceptBookingQuotation', { bookingId: booking.id });
-      Alert.alert(
-        'Quotation accepted',
-        'You can now pay the advance to unlock your dashboard.',
-      );
-    } catch (err) {
-      const e = err as { message?: string };
-      Alert.alert('Error', e?.message || 'Could not accept quotation. Please try again.');
-    } finally {
-      setAccepting(false);
-    }
-  };
 
   const doDecline = async () => {
     setDeclining(true);
@@ -889,205 +903,193 @@ function QuotationCard({ booking }: { booking: BookingDocument }) {
     <Card style={styles.sectionCard}>
       <Text style={styles.sectionLabel}>QUOTATION</Text>
 
-      {status === 'draft' && (
-        <Text style={styles.payStatusTitle}>
-          Your studio is preparing your quotation. We&apos;ll notify you when it&apos;s ready.
+      {(quotation.lineItems ?? []).map((li, i) => (
+        <View key={i} style={styles.lineItemRow}>
+          <Text style={styles.lineItemLabel}>{li.label}</Text>
+          <Text style={styles.lineItemAmount}>
+            {formatPrice(li.amount)}
+          </Text>
+        </View>
+      ))}
+
+      <View style={styles.lineItemDivider} />
+      <View style={styles.lineItemRow}>
+        <Text style={[styles.lineItemLabel, { fontFamily: FONTS.headingMedium }]}>
+          Total
         </Text>
+        <Text style={[styles.lineItemAmount, styles.lineItemTotal]}>
+          {formatPrice(quotation.totalAmount ?? 0)}
+        </Text>
+      </View>
+
+      {!!quotation.notes && (
+        <Text style={styles.quotationNotes}>{quotation.notes}</Text>
       )}
 
-      {status === 'rejected' && (
-        <Text style={styles.lockedSubtitle}>
-          You declined this quotation. Our studio has been notified and will send a
-          revised price for your review.
-        </Text>
+      {status === 'accepted' && (
+        <Text style={styles.acceptedText}>✓ Quotation accepted</Text>
       )}
 
-      {(status === 'sent' || status === 'accepted') && quotation && (
-        <>
-          {(quotation.lineItems ?? []).map((li, i) => (
-            <View key={i} style={styles.lineItemRow}>
-              <Text style={styles.lineItemLabel}>{li.label}</Text>
-              <Text style={styles.lineItemAmount}>
-                {formatPrice(li.amount)}
-              </Text>
-            </View>
-          ))}
-
-          <View style={styles.lineItemDivider} />
-          <View style={styles.lineItemRow}>
-            <Text style={[styles.lineItemLabel, { fontFamily: FONTS.headingMedium }]}>
-              Total
-            </Text>
-            <Text style={[styles.lineItemAmount, styles.lineItemTotal]}>
-              {formatPrice(quotation.totalAmount ?? 0)}
-            </Text>
-          </View>
-
-          {!!quotation.notes && (
-            <Text style={styles.quotationNotes}>{quotation.notes}</Text>
-          )}
-
-          {status === 'sent' && (
-            <>
-              <GoldButton
-                title="Accept Quotation"
-                onPress={handleAccept}
-                loading={accepting}
-                style={{ marginTop: 16 }}
-              />
-              <TouchableOpacity
-                onPress={confirmDecline}
-                disabled={declining}
-                style={styles.declineQuoteBtn}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.declineQuoteText}>
-                  {declining ? 'Declining…' : 'Not happy with this quote?'}
-                </Text>
-              </TouchableOpacity>
-            </>
-          )}
-
-          {status === 'accepted' && (
-            <Text style={styles.acceptedText}>✓ Quotation accepted</Text>
-          )}
-        </>
+      {status === 'sent' && (
+        <TouchableOpacity
+          onPress={confirmDecline}
+          disabled={declining}
+          style={styles.declineQuoteBtn}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.declineQuoteText}>
+            {declining ? 'Declining…' : 'Not happy with this quote?'}
+          </Text>
+        </TouchableOpacity>
       )}
     </Card>
   );
 }
 
-function AdvanceCard({ booking }: { booking: BookingDocument }) {
+function PaymentsSummary({
+  booking,
+  installments,
+  onPayInstallment,
+}: {
+  booking: BookingDocument;
+  installments: InstallmentDocument[];
+  onPayInstallment: (inst: InstallmentDocument) => void;
+}) {
+  const usesV2 = !!booking.quotation;
+  const total = booking.quotation?.totalAmount ?? booking.price ?? null;
   const advance = booking.advance;
-  const status = advance?.status ?? 'not_requested';
-  const [paying, setPaying] = useState(false);
-
-  const handlePayAdvance = async () => {
-    if (status !== 'requested' || !advance?.amount || !advance.razorpayOrderId) {
-      Alert.alert('Not ready', 'Advance amount has not been set yet.');
-      return;
-    }
-    if (isTestOrderId(advance.razorpayOrderId)) {
-      setPaying(true);
-      try {
-        await confirmTestOrder(advance.razorpayOrderId);
-        Alert.alert(
-          'Test payment recorded',
-          'No real Razorpay creds are configured. Dashboard unlocking.',
-        );
-      } catch (err) {
-        const e = err as { message?: string };
-        Alert.alert('Test pay failed', e?.message || 'Could not confirm');
-      } finally {
-        setPaying(false);
-      }
-      return;
-    }
-    if (isPayUOrderId(advance.razorpayOrderId)) {
-      try {
-        await openExternalUrl(payuCheckoutUrl(advance.razorpayOrderId));
-      } catch (err) {
-        const e = err as { message?: string };
-        Alert.alert('Could not open PayU', e?.message || 'Try again.');
-      }
-      return;
-    }
-    const razorpayKey = process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID;
-    const webUrlBase = process.env.EXPO_PUBLIC_PAYMENT_WEB_URL;
-    setPaying(true);
-    try {
-      const useWeb = Platform.OS === 'ios' || isExpoGo() || !razorpayKey;
-      if (useWeb) {
-        if (!webUrlBase) {
-          Alert.alert(
-            'Payment link unavailable',
-            'Please contact the studio — the hosted checkout URL is not configured.',
-          );
-          return;
-        }
-        await Linking.openURL(`${webUrlBase}/${booking.id}/advance`);
-        return;
-      }
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const RazorpayCheckout = require('react-native-razorpay').default;
-      const options = {
-        description: `Advance for booking #${booking.id.substring(0, 8)}`,
-        currency: 'INR',
-        key: razorpayKey,
-        amount: advance.amount,
-        name: '24 Moments Photography',
-        order_id: advance.razorpayOrderId,
-        prefill: {
-          contact: booking.customerPhone,
-          name: booking.customerName,
-        },
-        theme: { color: COLORS.accent },
-      };
-      try {
-        await RazorpayCheckout.open(options);
-        Alert.alert(
-          'Payment submitted',
-          'Your advance is being confirmed and your dashboard will unlock shortly.',
-        );
-      } catch (err) {
-        const error = err as { description?: string; code?: string | number };
-        if (error?.code !== 2 /* user cancelled */) {
-          Alert.alert(
-            'Payment not completed',
-            error?.description || 'The payment was not completed.',
-          );
-        }
-      }
-    } finally {
-      setPaying(false);
-    }
-  };
+  const advancePaid = usesV2 && advance?.status === 'paid';
+  const paidInstallmentsSum = installments.reduce(
+    (sum, i) => sum + (i.status === 'paid' ? i.amount ?? 0 : 0),
+    0,
+  );
+  const remaining =
+    total != null
+      ? Math.max(
+          0,
+          total -
+            (advancePaid ? advance?.paidAmount ?? advance?.amount ?? 0 : 0) -
+            paidInstallmentsSum,
+        )
+      : null;
 
   return (
     <Card style={styles.sectionCard}>
-      <Text style={styles.sectionLabel}>ADVANCE PAYMENT</Text>
+      <Text style={styles.sectionLabel}>PAYMENTS</Text>
 
-      {status === 'not_requested' && (
-        <Text style={styles.payStatusTitle}>
-          Your studio will request an advance amount shortly.
-        </Text>
-      )}
-
-      {status === 'requested' && advance && (
+      {total != null && (
         <>
           <View style={styles.payStatusRow}>
-            <Text style={styles.payStatusTitle}>
-              Advance ({advance.percentage ?? '—'}%)
-            </Text>
-            <Text style={styles.amountText}>
-              {formatPrice(advance.amount ?? 0)}
-            </Text>
+            <Text style={styles.payStatusTitle}>Total</Text>
+            <Text style={styles.amountText}>{formatPrice(total)}</Text>
           </View>
-          <Text style={styles.unlockHint}>
-            Pay the advance to unlock your booking dashboard.
-          </Text>
-          <GoldButton
-            title={`Pay Advance ${formatPrice(advance.amount ?? 0)}`}
-            onPress={handlePayAdvance}
-            loading={paying}
-            style={{ marginTop: 16 }}
-          />
+          <View style={styles.lineItemDivider} />
         </>
       )}
 
-      {status === 'paid' && advance && (
+      {advancePaid && advance && (
         <>
           <View style={styles.payStatusRow}>
-            <Text style={styles.payStatusTitle}>Advance Paid</Text>
+            <Text style={styles.payStatusTitle}>
+              Advance{advance.percentage != null ? ` (${advance.percentage}%)` : ''} — paid
+            </Text>
             <Text style={styles.amountPaidText}>
               {formatPrice(advance.paidAmount ?? advance.amount ?? 0)}
             </Text>
           </View>
-          <Text style={styles.paymentSuccessText}>
-            ✓ Dashboard unlocked
+        </>
+      )}
+
+      {!advancePaid && usesV2 && advance && (
+        <View style={styles.payStatusRow}>
+          <Text style={styles.payStatusTitle}>
+            Advance{advance.percentage != null ? ` (${advance.percentage}%)` : ''}
+          </Text>
+          <Text style={styles.payStatusTitle}>
+            {advance.status === 'requested'
+              ? `${formatPrice(advance.amount ?? 0)} — due now`
+              : 'Not requested yet'}
+          </Text>
+        </View>
+      )}
+
+      {!usesV2 && booking.paymentStatus === 'unpaid' && (
+        <Text style={styles.paymentInfoText}>
+          The studio will request your payment shortly. Nothing to do right now.
+        </Text>
+      )}
+
+      {!usesV2 && booking.paymentStatus === 'requested' && (
+        <>
+          <View style={styles.payStatusRow}>
+            <Text style={styles.payStatusTitle}>Amount due</Text>
+            <Text style={styles.amountText}>{formatPrice(booking.price || 0)}</Text>
+          </View>
+          <Text style={styles.paymentInfoText}>
+            Tap the Pay button at the top of this screen to complete it.
           </Text>
         </>
       )}
+
+      {!usesV2 && booking.paymentStatus === 'paid' && (
+        <>
+          <View style={styles.payStatusRow}>
+            <Text style={styles.payStatusTitle}>Amount paid</Text>
+            <Text style={styles.amountPaidText}>{formatPrice(booking.price || 0)}</Text>
+          </View>
+          <Text style={styles.paymentSuccessText}>✓ Payment verified</Text>
+        </>
+      )}
+
+      {installments.length > 0 && (
+        <View style={{ marginTop: 6 }}>
+          {installments.map((inst) => (
+            <View key={inst.id} style={styles.installmentRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.installmentTitle}>
+                  Installment {inst.installmentNumber}
+                </Text>
+                <Text style={styles.installmentSub}>
+                  {formatPrice(inst.amount)}
+                  {inst.dueDate?.toDate
+                    ? ` • due ${formatDate(inst.dueDate.toDate())}`
+                    : ''}
+                </Text>
+              </View>
+              {inst.status === 'paid' ? (
+                <Text style={[styles.installmentStatus, { color: '#10B981' }]}>
+                  Paid
+                </Text>
+              ) : inst.status === 'requested' ? (
+                <TouchableOpacity
+                  onPress={() => onPayInstallment(inst)}
+                  style={styles.installmentPayBtn}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.installmentPayText}>Pay now</Text>
+                </TouchableOpacity>
+              ) : (
+                <Text style={styles.installmentStatus}>Pending</Text>
+              )}
+            </View>
+          ))}
+        </View>
+      )}
+
+      {remaining != null && remaining > 0 && (
+        <>
+          <View style={styles.lineItemDivider} />
+          <View style={styles.payStatusRow}>
+            <Text style={styles.payStatusTitle}>Remaining</Text>
+            <Text style={styles.amountText}>{formatPrice(remaining)}</Text>
+          </View>
+        </>
+      )}
+
+      <View style={styles.razorpayInfo}>
+        <Ionicons name="lock-closed" size={12} color="#8A8A9A" />
+        <Text style={styles.razorpayText}>Secure payments · UPI, cards, netbanking</Text>
+      </View>
     </Card>
   );
 }
@@ -1115,14 +1117,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: COLORS.bg,
   },
-  headerSubtitle: {
-    fontSize: 13,
-    fontFamily: FONTS.headingMedium,
-    color: COLORS.accent,
+  heroCard: {
+    marginBottom: 20,
+  },
+  footerMeta: {
+    marginTop: 28,
     textAlign: 'center',
-    marginTop: -16,
-    marginBottom: 16,
-    letterSpacing: 1,
+    fontSize: 11,
+    fontFamily: FONTS.body,
+    color: COLORS.textTertiary,
+    letterSpacing: 0.6,
   },
   scrollContent: {
     padding: 20,
@@ -1268,13 +1272,6 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.body,
     color: '#C95A4F',
   },
-  unlockHint: {
-    marginTop: 6,
-    fontSize: 12,
-    fontFamily: FONTS.body,
-    color: COLORS.textSecondary,
-    fontStyle: 'italic',
-  },
   lifecycleSpacer: {
     height: 1,
     backgroundColor: '#2A2A3A',
@@ -1348,24 +1345,6 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.headingMedium,
     color: COLORS.textPrimary,
     marginBottom: 16,
-  },
-  starsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 8,
-    marginBottom: 20,
-  },
-  ratingInput: {
-    backgroundColor: '#1A1A26',
-    borderWidth: 1,
-    borderColor: '#2A2A3A',
-    borderRadius: 12,
-    padding: 12,
-    color: COLORS.textPrimary,
-    fontFamily: FONTS.body,
-    marginBottom: 16,
-    minHeight: 80,
-    textAlignVertical: 'top',
   },
   ratedText: {
     fontSize: 18,

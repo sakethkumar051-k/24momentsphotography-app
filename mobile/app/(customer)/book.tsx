@@ -95,11 +95,14 @@ export default function BookScreen() {
   );
 
   const canProceedStep1 = serviceType !== null;
-  const canProceedStep2 = eventDate !== null && eventTime !== null && location.length >= 5;
+  const canProceedWhen = eventDate !== null && eventTime !== null;
+  const canProceedWhere = location.length >= 5;
 
   const handleNext = () => {
     if (step === 1 && canProceedStep1) setStep(2);
-    else if (step === 2 && canProceedStep2) setStep(3);
+    else if (step === 2 && canProceedWhen) setStep(3);
+    else if (step === 3 && canProceedWhere) setStep(4);
+    else if (step === 4) setStep(5);
   };
 
   const handleSubmit = async () => {
@@ -187,7 +190,7 @@ export default function BookScreen() {
       <View style={styles.progressWrapper}>
         <GlassView intensity={40} style={styles.progressGlass}>
           <View style={styles.progressContainer}>
-            {[1, 2, 3].map((i) => {
+            {[1, 2, 3, 4, 5].map((i) => {
               const active = step >= i;
               const completed = step > i;
               return (
@@ -195,7 +198,7 @@ export default function BookScreen() {
                   <View style={[styles.progressDot, active ? styles.dotActive : styles.dotInactive]}>
                     {completed && <Ionicons name="checkmark" size={10} color="#0A0A0F" style={{ marginTop: 1 }} />}
                   </View>
-                  {i < 3 && (
+                  {i < 5 && (
                     <View style={[styles.progressLine, active ? styles.lineActive : styles.lineInactive]} />
                   )}
                 </React.Fragment>
@@ -265,8 +268,8 @@ export default function BookScreen() {
 
   const renderStep2 = () => (
     <StaggerFadeIn duration={420} offsetY={16} style={styles.stepContent}>
-      <Text style={styles.stepHeader}>Tell us about your event</Text>
-      
+      <Text style={styles.stepHeader}>When is your event?</Text>
+
       <GlassView intensity={30} style={styles.glassFieldGroup}>
         <View style={styles.fieldItem}>
           <Text style={styles.label}>DATE</Text>
@@ -285,6 +288,7 @@ export default function BookScreen() {
             <Text style={[styles.pickerText, !eventDate && { color: '#8A8A9A' }]}>
               {eventDate ? eventDate.toLocaleDateString('en-IN', { dateStyle: 'long' }) : 'Select Date'}
             </Text>
+            {!eventDate && <Ionicons name="chevron-forward" size={16} color="#55555F" />}
           </TouchableOpacity>
         </View>
 
@@ -307,6 +311,7 @@ export default function BookScreen() {
             <Text style={[styles.pickerText, !eventTime && { color: '#8A8A9A' }]}>
               {eventTime ? eventTime.toLocaleTimeString('en-IN', { timeStyle: 'short' }) : 'Select Time'}
             </Text>
+            {!eventTime && <Ionicons name="chevron-forward" size={16} color="#55555F" />}
           </TouchableOpacity>
         </View>
       </GlassView>
@@ -338,7 +343,52 @@ export default function BookScreen() {
         />
       )}
 
-      <Text style={styles.labelOutside}>CAMERAS</Text>
+      <GoldButton
+        title="Next"
+        onPress={handleNext}
+        disabled={!canProceedWhen}
+        style={styles.actionButton}
+      />
+    </StaggerFadeIn>
+  );
+
+  const renderStep3 = () => (
+    <StaggerFadeIn duration={420} offsetY={16} style={styles.stepContent}>
+      <Text style={styles.stepHeader}>Where is it happening?</Text>
+      <Text style={styles.stepSubtext}>
+        Venue name or full address — our crew will come here.
+      </Text>
+
+      <GlassView intensity={25} style={styles.glassInputWrapper}>
+        <TextInput
+          style={styles.textInput}
+          placeholder="Venue or address"
+          placeholderTextColor="#8A8A9A"
+          value={location}
+          onChangeText={setLocation}
+          autoCapitalize="words"
+          autoCorrect={false}
+          returnKeyType="next"
+          maxLength={200}
+        />
+      </GlassView>
+
+      <GoldButton
+        title="Next"
+        onPress={handleNext}
+        disabled={!canProceedWhere}
+        style={styles.actionButton}
+      />
+    </StaggerFadeIn>
+  );
+
+  const renderStep4 = () => (
+    <StaggerFadeIn duration={420} offsetY={16} style={styles.stepContent}>
+      <Text style={styles.stepHeader}>How many cameras?</Text>
+      <Text style={styles.stepSubtext}>
+        More cameras mean more angles on your big moments.
+      </Text>
+
       <GlassView intensity={25} style={styles.cameraGroup}>
         <View style={styles.cameraRow}>
           {[1, 2, 3, 4, 5, 6].map((n) => {
@@ -377,21 +427,6 @@ export default function BookScreen() {
         </Text>
       </GlassView>
 
-      <Text style={styles.labelOutside}>LOCATION</Text>
-      <GlassView intensity={25} style={styles.glassInputWrapper}>
-        <TextInput
-          style={styles.textInput}
-          placeholder="Venue or address"
-          placeholderTextColor="#8A8A9A"
-          value={location}
-          onChangeText={setLocation}
-          autoCapitalize="words"
-          autoCorrect={false}
-          returnKeyType="next"
-          maxLength={200}
-        />
-      </GlassView>
-
       <Text style={styles.labelOutside}>SPECIAL REQUESTS (OPTIONAL)</Text>
       <GlassView intensity={25} style={styles.glassInputWrapper}>
         <TextInput
@@ -412,13 +447,11 @@ export default function BookScreen() {
       <GoldButton
         title="Next Step"
         onPress={handleNext}
-        disabled={!canProceedStep2}
         style={styles.actionButton}
       />
     </StaggerFadeIn>
   );
-
-  const renderStep3 = () => (
+  const renderReview = () => (
     <StaggerFadeIn duration={420} offsetY={16} style={styles.stepContent}>
       <Text style={styles.stepHeader}>Review &amp; Submit</Text>
 
@@ -522,6 +555,8 @@ export default function BookScreen() {
             {step === 1 && renderStep1()}
             {step === 2 && renderStep2()}
             {step === 3 && renderStep3()}
+            {step === 4 && renderStep4()}
+            {step === 5 && renderReview()}
             
           </ScrollView>
         </KeyboardAvoidingView>
@@ -650,6 +685,15 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     textAlign: 'center',
     letterSpacing: 0.5,
+  },
+  stepSubtext: {
+    fontSize: 13,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    marginTop: -12,
+    marginBottom: 20,
+    lineHeight: 19,
   },
   grid: {
     flexDirection: 'row',

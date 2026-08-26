@@ -3,6 +3,7 @@ export { default as ServiceTypeIcon } from './ServiceTypeIcon';
 export { default as Card } from './Card';
 export { default as StatusBadge } from './StatusBadge';
 export { default as GoldButton } from './GoldButton';
+export { default as NextStepHero } from './NextStepHero';
 export { default as OutlineButton } from './OutlineButton';
 export { default as Input } from './Input';
 export { default as ScreenHeader } from './ScreenHeader';
