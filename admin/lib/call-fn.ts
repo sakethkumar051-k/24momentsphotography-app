@@ -5,7 +5,7 @@
  *
  * Drop-in replacement for `httpsCallable(functions, name)({...})`. Use as:
  *
- *   const result = await callFn<{ orderId: string }>('createPaymentOrder', {
+ *   const result = await callFn('setBookingAdvance', {
  *     bookingId,
  *   });
  */

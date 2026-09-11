@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS, SPACING } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, SPACING } from '../../constants';
 
 interface ScreenHeaderProps {
   title: string;
@@ -33,9 +33,21 @@ export default function ScreenHeader({
           </TouchableOpacity>
         )}
         <View style={styles.titleContainer}>
-          <Text style={styles.title}>{title}</Text>
+          <Text
+            style={styles.title}
+            numberOfLines={2}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+          >
+            {title}
+          </Text>
           {subtitle ? (
-            <Text style={styles.subtitle}>{subtitle}</Text>
+            <Text
+              style={styles.subtitle}
+              numberOfLines={2}
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
+            >
+              {subtitle}
+            </Text>
           ) : null}
         </View>
       </View>

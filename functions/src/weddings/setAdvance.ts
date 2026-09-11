@@ -1,7 +1,6 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 import { FieldValue } from 'firebase-admin/firestore';
-import Razorpay from 'razorpay';
 import { db } from '../lib/admin';
 import { sendPushNotification } from '../notifications/send';
 
@@ -52,27 +51,11 @@ export const setAdvance = onCall(
       );
     }
 
-    const keyId = process.env.RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    if (!keyId || !keySecret) {
-      throw new HttpsError(
-        'failed-precondition',
-        'Payment gateway not configured',
-      );
-    }
-
-    const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
-    const order = await razorpay.orders.create({
-      amount: input.advanceAmount,
-      currency: 'INR',
-      receipt: `wedding_${input.weddingId}_advance`,
-    });
-
     await weddingRef.update({
       status: 'advance_pending',
       'advance.status': 'requested',
       'advance.amount': input.advanceAmount,
-      'advance.razorpayOrderId': order.id,
+      'advance.razorpayOrderId': null,
       'advance.requestedAt': FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -80,13 +63,12 @@ export const setAdvance = onCall(
     const rupees = (input.advanceAmount / 100).toLocaleString('en-IN');
     await sendPushNotification(
       wedding.customerId,
-      'Advance payment requested',
-      `Please pay ₹${rupees} to confirm your wedding`,
+      'Cash advance due',
+      `Please pay ₹${rupees} in cash at the studio to confirm your wedding.`,
       { type: 'advance_requested', weddingId: input.weddingId },
     );
 
     return {
-      orderId: order.id,
       amount: input.advanceAmount,
       currency: 'INR',
     };

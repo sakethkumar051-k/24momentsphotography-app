@@ -4,6 +4,19 @@
 // from inside a Cloud Function.
 import { adminDb, adminMessaging } from './firebase-admin';
 
+const CHANNEL_ID = 'studio_alerts';
+
+function stringifyData(
+  data: Record<string, string> | undefined,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(data ?? {})) {
+    if (v == null) continue;
+    out[k] = String(v);
+  }
+  return out;
+}
+
 export async function sendPushNotification(
   userId: string,
   title: string,
@@ -17,6 +30,7 @@ export async function sendPushNotification(
       return;
     }
     const fcmToken = userDoc.data()?.fcmToken as string | null | undefined;
+    const payload = stringifyData(data);
 
     // Persist the notification first so the user always has a record, even
     // when the push delivery fails or no FCM token is registered.
@@ -26,7 +40,7 @@ export async function sendPushNotification(
         userId,
         title,
         body,
-        data,
+        data: payload,
         read: false,
         createdAt: new Date(),
       })
@@ -40,7 +54,27 @@ export async function sendPushNotification(
       await adminMessaging.send({
         token: fcmToken,
         notification: { title, body },
-        data,
+        data: payload,
+        android: {
+          priority: 'high',
+          notification: {
+            channelId: CHANNEL_ID,
+            sound: 'default',
+            priority: 'high',
+            defaultVibrateTimings: true,
+            visibility: 'public',
+          },
+        },
+        apns: {
+          headers: { 'apns-priority': '10' },
+          payload: {
+            aps: {
+              sound: 'default',
+              badge: 1,
+              contentAvailable: true,
+            },
+          },
+        },
       });
     } catch (err: unknown) {
       const code =

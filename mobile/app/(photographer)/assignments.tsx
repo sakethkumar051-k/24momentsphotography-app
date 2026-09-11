@@ -13,7 +13,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import {
   collection,
   onSnapshot,
@@ -25,6 +25,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { callFn } from '../../lib/callFn';
+import { Ionicons } from '@expo/vector-icons';
 
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../hooks/useAuth';
@@ -53,6 +54,7 @@ const STATUS_COLOR: Record<WorkAssignmentStatus, string> = {
 
 export default function AssignmentsScreen() {
   const { user, userDoc } = useAuth();
+  const router = useRouter();
   const [assignments, setAssignments] = useState<WorkAssignmentDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [logTarget, setLogTarget] = useState<WorkAssignmentDocument | null>(
@@ -217,6 +219,19 @@ export default function AssignmentsScreen() {
                       label="Log work"
                       onPress={() => setLogTarget(a)}
                     />
+                    {a.parentType === 'weddingEvent' &&
+                    a.weddingId &&
+                    a.weddingEventId ? (
+                      <ActionBtn
+                        icon="chatbubbles-outline"
+                        label="Crew chat"
+                        onPress={() =>
+                          router.push(
+                            `/(photographer)/wedding-event/${a.weddingId}/${a.weddingEventId}/chat` as never,
+                          )
+                        }
+                      />
+                    ) : null}
                   </View>
                 </Card>
               ))}
@@ -262,8 +277,8 @@ function WorkLogModal({
   async function submit() {
     if (!userUid || !assignment) return;
     const h = parseFloat(hours);
-    if (isNaN(h) || h <= 0) {
-      Alert.alert('Hours required', 'Enter a positive number of hours.');
+    if (isNaN(h) || h < 0.5 || h > 24) {
+      Alert.alert('Hours required', 'Enter hours between 0.5 and 24.');
       return;
     }
     setSubmitting(true);

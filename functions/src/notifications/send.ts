@@ -1,5 +1,18 @@
 import { db, messaging } from '../lib/admin';
 
+const CHANNEL_ID = 'studio_alerts';
+
+function stringifyData(
+  data: Record<string, string> | undefined,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(data ?? {})) {
+    if (v == null) continue;
+    out[k] = String(v);
+  }
+  return out;
+}
+
 /**
  * Send a notification to a single user. Records a notification document
  * regardless of FCM delivery so the user can see it inside the app.
@@ -17,6 +30,7 @@ export async function sendPushNotification(
       return;
     }
     const fcmToken = userDoc.data()?.fcmToken;
+    const payload = stringifyData(data);
 
     // Persist notification first so the user always has a record, even when
     // the push fails (no FCM token yet, expired token, etc.).
@@ -26,7 +40,7 @@ export async function sendPushNotification(
         userId,
         title,
         body,
-        data,
+        data: payload,
         read: false,
         createdAt: new Date(),
       })
@@ -39,7 +53,31 @@ export async function sendPushNotification(
     }
 
     try {
-      await messaging.send({ token: fcmToken, notification: { title, body }, data });
+      await messaging.send({
+        token: fcmToken,
+        notification: { title, body },
+        data: payload,
+        android: {
+          priority: 'high',
+          notification: {
+            channelId: CHANNEL_ID,
+            sound: 'default',
+            priority: 'high',
+            defaultVibrateTimings: true,
+            visibility: 'public',
+          },
+        },
+        apns: {
+          headers: { 'apns-priority': '10' },
+          payload: {
+            aps: {
+              sound: 'default',
+              badge: 1,
+              contentAvailable: true,
+            },
+          },
+        },
+      });
     } catch (err: unknown) {
       const code =
         err && typeof err === 'object' && 'code' in err

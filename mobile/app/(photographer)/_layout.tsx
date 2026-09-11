@@ -3,7 +3,12 @@ import { Tabs } from 'expo-router';
 
 import FloatingCircleTabBar, { type GetTabIcon } from '../../components/ui/FloatingCircleTabBar';
 
-const HIDDEN = new Set(['job/[id]', 'wedding-event/[weddingId]/[eventId]']);
+const HIDDEN = new Set([
+  'job/[id]',
+  'wedding-event/[weddingId]/[eventId]',
+  'wedding-event/[weddingId]/[eventId]/index',
+  'wedding-event/[weddingId]/[eventId]/chat',
+]);
 
 const getPhotographerIcon: GetTabIcon = (routeName, focused) => {
   switch (routeName) {
@@ -52,6 +57,10 @@ export default function PhotographerLayout() {
       <Tabs.Screen name="notifications" options={{ title: 'Alerts' }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
       <Tabs.Screen name="job/[id]" options={{ href: null }} />
+      <Tabs.Screen
+        name="wedding-event/[weddingId]/[eventId]"
+        options={{ href: null }}
+      />
     </Tabs>
   );
 }

@@ -27,6 +27,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../hooks/useAuth';
+import { callFn } from '../../lib/callFn';
 import { ScreenHeader, GoldButton, GlassView } from '../../components/ui';
 import {
   COLORS,
@@ -37,6 +38,13 @@ import {
 } from '../../constants';
 import type { WeddingEventType } from '../../types';
 import { log } from '@/lib/log';
+import {
+  isValidHHmm,
+  locationError,
+  nameError,
+  normalizeIndianMobile,
+  phoneError,
+} from '../../lib/validators';
 
 type Step = 1 | 2 | 3;
 
@@ -102,16 +110,23 @@ export default function WeddingInquiryScreen() {
   const [pickerDraft, setPickerDraft] = useState<Date>(new Date());
 
   const canProceed1 =
-    brideName.trim().length >= 2 &&
-    groomName.trim().length >= 2 &&
+    !nameError(brideName) &&
+    !nameError(groomName) &&
     weddingDate !== null &&
-    primaryLocation.trim().length >= 3;
+    !locationError(primaryLocation, 3) &&
+    !phoneError(brideSideContact, { optional: true }) &&
+    !phoneError(groomSideContact, { optional: true });
 
   const enabledEvents = EVENT_ORDER.filter((k) => events[k].enabled);
   const canProceed2 =
     events.wedding.enabled &&
     events.wedding.date !== null &&
-    enabledEvents.every((k) => events[k].date !== null);
+    enabledEvents.every(
+      (k) =>
+        events[k].date !== null &&
+        isValidHHmm(events[k].startTime) &&
+        isValidHHmm(events[k].endTime),
+    );
 
   function toggleEvent(key: WeddingEventType) {
     if (key === 'wedding') return; // wedding is required
@@ -148,6 +163,14 @@ export default function WeddingInquiryScreen() {
   async function handleSubmit() {
     if (!user?.uid || !userDoc) return;
     if (!weddingDate) return;
+    const pErr = phoneError(userDoc.phone || '');
+    if (pErr) {
+      Alert.alert(
+        'Update your phone number',
+        'Add a valid 10-digit mobile on your profile so the studio can reach you.',
+      );
+      return;
+    }
     setSubmitting(true);
     try {
       const weddingRef = fsDoc(collection(db, 'weddings'));
@@ -159,8 +182,12 @@ export default function WeddingInquiryScreen() {
         customerPhone: userDoc.phone,
         brideName: brideName.trim(),
         groomName: groomName.trim(),
-        brideSideContact: brideSideContact.trim() || null,
-        groomSideContact: groomSideContact.trim() || null,
+        brideSideContact: brideSideContact.trim()
+          ? normalizeIndianMobile(brideSideContact)
+          : null,
+        groomSideContact: groomSideContact.trim()
+          ? normalizeIndianMobile(groomSideContact)
+          : null,
         weddingDate: Timestamp.fromDate(weddingDate),
         primaryLocation: primaryLocation.trim(),
         status: 'inquiry',
@@ -239,6 +266,11 @@ export default function WeddingInquiryScreen() {
       }
 
       await batch.commit();
+      try {
+        await callFn('notifyWeddingInquiry', { weddingId: weddingRef.id });
+      } catch {
+        /* inquiry is saved; studio ping is best-effort */
+      }
       router.replace({
         pathname: '/(customer)/wedding-submitted',
         params: { weddingId: weddingRef.id },
@@ -423,7 +455,7 @@ function Step1({
     <View>
       <Text style={styles.stepTitle}>Tell us about the couple</Text>
       <Text style={styles.stepSubtitle}>
-        We&apos;ll use these names throughout your personalised dashboard.
+        We&apos;ll use these names on your wedding coverage page.
       </Text>
 
       <SectionLabel text="BRIDE" />
@@ -613,6 +645,9 @@ function Step2({
                     />
                   </View>
                 </View>
+                <Text style={styles.fieldHintSmall}>
+                  24-hour time, like 14:00
+                </Text>
 
                 <Text style={styles.fieldLabelSmall}>Location</Text>
                 <TextInput
@@ -920,6 +955,12 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginBottom: 4,
     marginTop: 8,
+  },
+  fieldHintSmall: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    color: COLORS.textTertiary,
+    marginTop: 6,
   },
   input: {
     backgroundColor: COLORS.bgCard,

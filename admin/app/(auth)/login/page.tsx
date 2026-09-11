@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { clientAuth, clientDb } from '@/lib/firebase-client';
+import { emailError } from '@/lib/validators';
 import { Lock, Mail } from 'lucide-react';
 
 export default function LoginPage() {
@@ -17,10 +18,19 @@ export default function LoginPage() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    const mailErr = emailError(email);
+    if (mailErr) {
+      setError(mailErr);
+      return;
+    }
+    if (!password) {
+      setError('Enter your password');
+      return;
+    }
     setLoading(true);
 
     try {
-      const cred = await signInWithEmailAndPassword(clientAuth, email, password);
+      const cred = await signInWithEmailAndPassword(clientAuth, email.trim(), password);
       const idToken = await cred.user.getIdToken();
 
       const userDoc = await getDoc(doc(clientDb, 'users', cred.user.uid));

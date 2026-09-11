@@ -1,7 +1,6 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 import { FieldValue } from 'firebase-admin/firestore';
-import Razorpay from 'razorpay';
 import { db } from '../lib/admin';
 import { sendPushNotification } from '../notifications/send';
 
@@ -52,7 +51,6 @@ export const setBookingAdvance = onCall(
       );
     }
 
-    // Round to whole paise — Razorpay rejects non-integer amounts.
     const advanceAmount = Math.round((total * input.percentage) / 100);
     if (advanceAmount <= 0) {
       throw new HttpsError(
@@ -61,29 +59,12 @@ export const setBookingAdvance = onCall(
       );
     }
 
-    const keyId = process.env.RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    if (!keyId || !keySecret) {
-      throw new HttpsError(
-        'failed-precondition',
-        'Payment gateway not configured',
-      );
-    }
-
-    const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
-    // Razorpay receipts must be ≤40 chars; bookingId is 20 chars so this fits.
-    const order = await razorpay.orders.create({
-      amount: advanceAmount,
-      currency: 'INR',
-      receipt: `bk_${input.bookingId}_adv`.slice(0, 40),
-    });
-
     await bookingRef.update({
       status: booking.status === 'pending' ? 'confirmed' : booking.status,
       'advance.status': 'requested',
       'advance.percentage': input.percentage,
       'advance.amount': advanceAmount,
-      'advance.razorpayOrderId': order.id,
+      'advance.razorpayOrderId': null,
       'advance.requestedAt': FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -91,13 +72,12 @@ export const setBookingAdvance = onCall(
     const rupees = (advanceAmount / 100).toLocaleString('en-IN');
     await sendPushNotification(
       booking.customerId,
-      'Advance payment requested',
-      `Pay ₹${rupees} (${input.percentage}%) to unlock your booking dashboard`,
+      'Cash advance due',
+      `Please pay ₹${rupees} in cash at the studio (${input.percentage}%) to confirm your photography session.`,
       { type: 'advance_requested', bookingId: input.bookingId },
     );
 
     return {
-      orderId: order.id,
       amount: advanceAmount,
       percentage: input.percentage,
       currency: 'INR',

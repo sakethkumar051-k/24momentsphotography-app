@@ -1,0 +1,422 @@
+import React, { useMemo } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  RefreshControl,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { collection, getDocs, limit, query } from 'firebase/firestore';
+import { useQuery } from '@tanstack/react-query';
+import { Ionicons } from '@expo/vector-icons';
+
+import { db } from '../../lib/firebase';
+import {
+  AGING_KEYS,
+  AGING_LABELS,
+  agingTotals,
+  buildArLedger,
+  groupInstallments,
+  inRange,
+  methodMix,
+  toDate,
+  upcomingDues,
+  type LooseInstallment,
+  type LooseJob,
+  type LoosePayment,
+} from '../../lib/finance-analytics';
+import { ScreenHeader } from '../../components/ui';
+import { COLORS, FONTS, formatPrice } from '../../constants';
+import { log } from '@/lib/log';
+
+function asJob(
+  id: string,
+  kind: 'booking' | 'wedding',
+  data: Record<string, unknown>,
+): LooseJob {
+  return { id, kind, ...(data as Omit<LooseJob, 'id' | 'kind'>) };
+}
+
+export default function AdminFinanceScreen() {
+  const router = useRouter();
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const startMs = monthStart.getTime();
+  const endMs = now.getTime() + 86_400_000;
+
+  const { data, isLoading, isRefetching, refetch } = useQuery({
+    queryKey: ['admin-mobile-finance'],
+    queryFn: async () => {
+      try {
+        const [bookingSnap, weddingSnap, instSnap, paySnap] =
+          await Promise.all([
+            getDocs(query(collection(db, 'bookings'), limit(800))),
+            getDocs(query(collection(db, 'weddings'), limit(800))),
+            getDocs(query(collection(db, 'installments'), limit(2000))),
+            getDocs(query(collection(db, 'payments'), limit(2000))),
+          ]);
+        return {
+          bookings: bookingSnap.docs.map((d) =>
+            asJob(d.id, 'booking', d.data() as Record<string, unknown>),
+          ),
+          weddings: weddingSnap.docs.map((d) =>
+            asJob(d.id, 'wedding', d.data() as Record<string, unknown>),
+          ),
+          installments: instSnap.docs.map(
+            (d) => ({ id: d.id, ...d.data() }) as LooseInstallment,
+          ),
+          payments: paySnap.docs.map(
+            (d) => ({ id: d.id, ...d.data() }) as LoosePayment,
+          ),
+        };
+      } catch (err) {
+        log.warn('admin finance snapshot', err);
+        throw err;
+      }
+    },
+  });
+
+  const arRows = useMemo(() => {
+    if (!data) return [];
+    return buildArLedger(
+      [...data.bookings, ...data.weddings],
+      groupInstallments(data.installments),
+    );
+  }, [data]);
+
+  const aging = useMemo(() => agingTotals(arRows), [arRows]);
+  const outstanding = arRows.reduce((s, r) => s + r.outstandingPaise, 0);
+  const overdue = arRows
+    .filter((r) => r.daysOverdue > 0)
+    .reduce((s, r) => s + r.outstandingPaise, 0);
+
+  const collectedThisMonth = useMemo(() => {
+    if (!data) return 0;
+    let total = 0;
+    for (const job of [...data.bookings, ...data.weddings]) {
+      if (job.advance?.status === 'paid') {
+        const when = toDate(job.advance.paidAt);
+        if (inRange(when, startMs, endMs)) {
+          total += job.advance.paidAmount ?? job.advance.amount ?? 0;
+        }
+      }
+    }
+    for (const inst of data.installments) {
+      if (inst.status !== 'paid') continue;
+      if (inRange(toDate(inst.paidAt), startMs, endMs)) {
+        total += inst.amount ?? 0;
+      }
+    }
+    for (const p of data.payments) {
+      if (p.status !== 'paid' || p.source === 'offline') continue;
+      const target = p.target ?? '';
+      if (
+        target === 'advance' ||
+        target === 'installment' ||
+        target.includes('advance') ||
+        target.includes('installment')
+      ) {
+        continue;
+      }
+      if (inRange(toDate(p.paidAt) ?? toDate(p.createdAt), startMs, endMs)) {
+        total += p.amount ?? 0;
+      }
+    }
+    return total;
+  }, [data, startMs, endMs]);
+
+  const methods = useMemo(() => {
+    const pays = (data?.payments ?? []).filter(
+      (p) =>
+        p.status === 'paid' &&
+        inRange(toDate(p.paidAt) ?? toDate(p.createdAt), startMs, endMs),
+    );
+    return methodMix(pays);
+  }, [data?.payments, startMs, endMs]);
+
+  const dues = useMemo(
+    () => upcomingDues(data?.installments ?? [], now, 30),
+    [data?.installments],
+  );
+
+  const agingMax = Math.max(1, ...AGING_KEYS.map((k) => aging[k]));
+
+  return (
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <ScreenHeader title="Finance" onBack={() => router.back()} />
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching && !isLoading}
+            onRefresh={() => void refetch()}
+            tintColor={COLORS.accent}
+          />
+        }
+      >
+        <Text style={styles.lead}>
+          This month’s collections, open balances and dues. Full charts live on
+          the studio web dashboard.
+        </Text>
+
+        <View style={styles.kpiGrid}>
+          <Kpi
+            label="Collected MTD"
+            value={formatPrice(collectedThisMonth)}
+            icon="cash-outline"
+          />
+          <Kpi
+            label="Outstanding"
+            value={formatPrice(outstanding)}
+            icon="wallet-outline"
+          />
+          <Kpi
+            label="Overdue"
+            value={formatPrice(overdue)}
+            icon="alert-circle-outline"
+          />
+          <Kpi
+            label="Due in 30 days"
+            value={formatPrice(
+              dues.reduce((s, d) => s + (d.amountPaise ?? 0), 0),
+            )}
+            icon="calendar-outline"
+          />
+        </View>
+
+        <Text style={styles.section}>RECEIVABLES AGING</Text>
+        {AGING_KEYS.map((k) => (
+          <View key={k} style={styles.agingRow}>
+            <View style={styles.agingHead}>
+              <Text style={styles.agingLabel}>{AGING_LABELS[k]}</Text>
+              <Text style={styles.agingAmt}>{formatPrice(aging[k])}</Text>
+            </View>
+            <View style={styles.barTrack}>
+              <View
+                style={[
+                  styles.barFill,
+                  { width: `${Math.round((aging[k] / agingMax) * 100)}%` },
+                ]}
+              />
+            </View>
+          </View>
+        ))}
+
+        {methods.length > 0 ? (
+          <>
+            <Text style={styles.section}>HOW MONEY ARRIVED</Text>
+            <View style={styles.card}>
+              {methods.map((m, i) => (
+                <Row
+                  key={m.name}
+                  label={m.name}
+                  value={formatPrice(m.paise)}
+                  last={i === methods.length - 1}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
+
+        <Text style={styles.section}>LARGEST OPEN BALANCES</Text>
+        {arRows.slice(0, 8).length === 0 ? (
+          <Text style={styles.empty}>Nothing outstanding.</Text>
+        ) : (
+          arRows.slice(0, 8).map((r) => (
+            <View key={`${r.kind}-${r.id}`} style={styles.card}>
+              <Text style={styles.jobName}>{r.name}</Text>
+              <Text style={styles.jobMeta}>
+                {r.kind} · {r.daysOverdue > 0 ? `${r.daysOverdue}d overdue` : 'current'}
+              </Text>
+              <Text style={styles.jobAmt}>{formatPrice(r.outstandingPaise)}</Text>
+            </View>
+          ))
+        )}
+
+        <Text style={styles.section}>DUES IN 30 DAYS</Text>
+        {dues.length === 0 ? (
+          <Text style={styles.empty}>No upcoming installments.</Text>
+        ) : (
+          dues.slice(0, 8).map((d) => (
+            <View key={d.id} style={styles.card}>
+              <Text style={styles.jobName}>
+                {d.parentKind} · {d.parentId.slice(0, 8)}
+              </Text>
+              <Text style={styles.jobMeta}>
+                {d.dueDate.toLocaleDateString('en-IN', {
+                  day: 'numeric',
+                  month: 'short',
+                })}
+                {d.overdue ? ' · overdue' : ''}
+              </Text>
+              <Text style={styles.jobAmt}>{formatPrice(d.amountPaise)}</Text>
+            </View>
+          ))
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function Kpi({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}) {
+  return (
+    <View style={styles.kpi}>
+      <Ionicons name={icon} size={16} color={COLORS.accent} />
+      <Text style={styles.kpiValue}>{value}</Text>
+      <Text style={styles.kpiLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function Row({
+  label,
+  value,
+  last,
+}: {
+  label: string;
+  value: string;
+  last?: boolean;
+}) {
+  return (
+    <View style={[styles.row, !last && styles.rowBorder]}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      <Text style={styles.rowValue}>{value}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  scroll: { paddingHorizontal: 20, paddingBottom: 120 },
+  lead: {
+    fontFamily: FONTS.body,
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    lineHeight: 20,
+    marginBottom: 18,
+  },
+  kpiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 8,
+  },
+  kpi: {
+    width: '47%',
+    flexGrow: 1,
+    backgroundColor: COLORS.bgCard,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 14,
+    padding: 14,
+    gap: 6,
+  },
+  kpiValue: {
+    fontFamily: FONTS.headingMedium,
+    fontSize: 18,
+    color: COLORS.textPrimary,
+  },
+  kpiLabel: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    color: COLORS.textTertiary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  section: {
+    marginTop: 22,
+    marginBottom: 10,
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    letterSpacing: 1,
+    color: COLORS.textTertiary,
+  },
+  agingRow: { marginBottom: 10 },
+  agingHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  agingLabel: {
+    fontFamily: FONTS.body,
+    fontSize: 13,
+    color: COLORS.textSecondary,
+  },
+  agingAmt: {
+    fontFamily: FONTS.headingMedium,
+    fontSize: 13,
+    color: COLORS.accent,
+  },
+  barTrack: {
+    height: 6,
+    borderRadius: 99,
+    backgroundColor: COLORS.border,
+    overflow: 'hidden',
+  },
+  barFill: {
+    height: 6,
+    backgroundColor: COLORS.accent,
+    borderRadius: 99,
+  },
+  card: {
+    backgroundColor: COLORS.bgCard,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+  },
+  rowBorder: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.border,
+  },
+  rowLabel: {
+    fontFamily: FONTS.body,
+    fontSize: 14,
+    color: COLORS.textSecondary,
+  },
+  rowValue: {
+    fontFamily: FONTS.headingMedium,
+    fontSize: 14,
+    color: COLORS.textPrimary,
+  },
+  jobName: {
+    fontFamily: FONTS.headingMedium,
+    fontSize: 15,
+    color: COLORS.textPrimary,
+  },
+  jobMeta: {
+    fontFamily: FONTS.body,
+    fontSize: 12,
+    color: COLORS.textTertiary,
+    marginTop: 4,
+  },
+  jobAmt: {
+    fontFamily: FONTS.headingMedium,
+    fontSize: 16,
+    color: COLORS.accent,
+    marginTop: 6,
+  },
+  empty: {
+    fontFamily: FONTS.body,
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    marginBottom: 8,
+  },
+});

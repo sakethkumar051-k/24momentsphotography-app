@@ -1,7 +1,7 @@
 import React from 'react';
 import { Text, StyleSheet, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS, RADIUS } from '../../constants';
+import { COLORS, FONTS, RADIUS, TYPE } from '../../constants';
 import GoldButton from './GoldButton';
 
 export type HeroTone = 'gold' | 'calm' | 'success' | 'danger';
@@ -125,32 +125,34 @@ const styles = StyleSheet.create({
   content: {},
   eyebrow: {
     fontFamily: FONTS.bodySemiBold,
-    fontSize: 9.5,
+    fontSize: TYPE.label,
     letterSpacing: 1.2,
-    marginBottom: 6,
+    marginBottom: 7,
   },
   title: {
     fontFamily: FONTS.headingMedium,
-    fontSize: 19,
-    lineHeight: 25,
+    fontSize: TYPE.title,
+    lineHeight: 29,
     color: COLORS.textPrimary,
   },
   body: {
     fontFamily: FONTS.body,
-    fontSize: 13,
-    lineHeight: 20,
-    color: COLORS.textSecondary,
-    marginTop: 7,
+    fontSize: TYPE.body,
+    lineHeight: 23,
+    color: COLORS.textPrimary,
+    opacity: 0.78,
+    marginTop: 9,
   },
   cta: {
-    marginTop: 16,
+    marginTop: 18,
   },
   secondary: {
-    marginTop: 14,
+    marginTop: 16,
     textAlign: 'center',
     fontFamily: FONTS.bodyMedium,
-    fontSize: 12.5,
+    fontSize: TYPE.bodySm,
     color: COLORS.textSecondary,
     textDecorationLine: 'underline',
+    paddingVertical: 8,
   },
 });

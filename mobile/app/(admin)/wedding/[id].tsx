@@ -1,0 +1,396 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+  RefreshControl,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  orderBy,
+  query,
+} from 'firebase/firestore';
+import { useQuery } from '@tanstack/react-query';
+import { Ionicons } from '@expo/vector-icons';
+
+import { db } from '../../../lib/firebase';
+import ProgressStageControl from '../../../components/ProgressStageControl';
+import {
+  ScreenHeader,
+  GoldButton,
+  EmptyState,
+} from '../../../components/ui';
+import {
+  COLORS,
+  FONTS,
+  formatDate,
+  formatPrice,
+  WEDDING_STATUS_LABELS,
+  WEDDING_EVENT_STATUS_LABELS,
+} from '../../../constants';
+import type { WeddingDocument, WeddingEventDocument } from '../../../types';
+import { WEDDING_EVENT_LABELS } from '../../../types';
+import { log } from '@/lib/log';
+
+export default function AdminWeddingDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+
+  const {
+    data: wedding,
+    isLoading: loadingW,
+    refetch: refetchW,
+    isRefetching,
+    error: weddingError,
+  } = useQuery({
+    queryKey: ['admin-wedding', id],
+    queryFn: async () => {
+      if (!id) return null;
+      const snap = await getDoc(doc(db, 'weddings', id));
+      if (!snap.exists()) return null;
+      return { id: snap.id, ...snap.data() } as WeddingDocument;
+    },
+    enabled: !!id,
+  });
+
+  const {
+    data: events = [],
+    isLoading: loadingE,
+    refetch: refetchE,
+    error: eventsError,
+  } = useQuery({
+    queryKey: ['admin-wedding-events', id],
+    queryFn: async () => {
+      if (!id) return [];
+      try {
+        const snap = await getDocs(
+          query(
+            collection(db, 'weddings', id, 'events'),
+            orderBy('eventDate', 'asc'),
+          ),
+        );
+        return snap.docs.map(
+          (d) =>
+            ({
+              id: d.id,
+              ...d.data(),
+              weddingId: id,
+            }) as WeddingEventDocument,
+        );
+      } catch (err) {
+        log.warn('wedding events orderBy failed', err);
+        const snap = await getDocs(collection(db, 'weddings', id, 'events'));
+        const docs = snap.docs.map(
+          (d) =>
+            ({
+              id: d.id,
+              ...d.data(),
+              weddingId: id,
+            }) as WeddingEventDocument,
+        );
+        docs.sort(
+          (a, b) =>
+            (a.eventDate?.toDate?.()?.getTime() ?? 0) -
+            (b.eventDate?.toDate?.()?.getTime() ?? 0),
+        );
+        return docs;
+      }
+    },
+    enabled: !!id,
+  });
+
+  const loading = loadingW || loadingE;
+  const weddingDate = wedding?.weddingDate?.toDate?.();
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <ScreenHeader title="Wedding" onBack={() => router.back()} />
+
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={COLORS.accent} size="large" />
+        </View>
+      ) : weddingError || !wedding ? (
+        <EmptyState
+          title="Wedding not found"
+          subtitle="This wedding may have been removed"
+          icon="alert-circle-outline"
+        />
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={() => {
+                refetchW();
+                refetchE();
+              }}
+              tintColor={COLORS.accent}
+            />
+          }
+        >
+          <View style={styles.hero}>
+            <Text style={styles.couple}>
+              {wedding.brideName} & {wedding.groomName}
+            </Text>
+            <View style={styles.statusChip}>
+              <Text style={styles.statusChipText}>
+                {WEDDING_STATUS_LABELS[wedding.status] || wedding.status}
+              </Text>
+            </View>
+            <Text style={styles.meta}>
+              {weddingDate ? formatDate(weddingDate) : 'Date TBD'}
+            </Text>
+            <Text style={styles.meta}>{wedding.primaryLocation}</Text>
+          </View>
+
+          <View style={styles.summaryCard}>
+            <Text style={styles.sectionLabel}>QUOTATION / ADVANCE</Text>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryKey}>Quotation</Text>
+              <Text style={styles.summaryVal}>
+                {formatPrice(wedding.quotation?.totalAmount ?? null)} ·{' '}
+                {wedding.quotation?.status ?? '—'}
+              </Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryKey}>Advance</Text>
+              <Text style={styles.summaryVal}>
+                {formatPrice(wedding.advance?.paidAmount ?? wedding.advance?.amount ?? null)} ·{' '}
+                {wedding.advance?.status ?? '—'}
+              </Text>
+            </View>
+            <View style={[styles.summaryRow, { borderBottomWidth: 0 }]}>
+              <Text style={styles.summaryKey}>Customer</Text>
+              <Text style={styles.summaryVal}>{wedding.customerName}</Text>
+            </View>
+          </View>
+
+          <GoldButton
+            title="Assign work"
+            onPress={() =>
+              router.push({
+                pathname: '/(admin)/assign-work',
+                params: {
+                  parentType: 'weddingEvent',
+                  weddingId: id,
+                },
+              })
+            }
+            style={{ marginBottom: 20 }}
+          />
+
+          <Text style={styles.sectionLabel}>EVENTS</Text>
+          {eventsError ? (
+            <Text style={styles.errorText}>
+              Couldn’t load events. Pull to retry.
+            </Text>
+          ) : null}
+          {events.length === 0 ? (
+            <EmptyState
+              title="No events yet"
+              subtitle="Add events from the admin web dashboard"
+              icon="calendar-outline"
+            />
+          ) : (
+            events.map((ev) => {
+              const open = expanded[ev.id] ?? false;
+              const label =
+                ev.customLabel ||
+                WEDDING_EVENT_LABELS[ev.eventType] ||
+                ev.eventType;
+              const d = ev.eventDate?.toDate?.();
+              return (
+                <View key={ev.id} style={styles.eventCard}>
+                  <TouchableOpacity
+                    style={styles.eventHead}
+                    onPress={() =>
+                      setExpanded((prev) => ({
+                        ...prev,
+                        [ev.id]: !open,
+                      }))
+                    }
+                    activeOpacity={0.85}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.eventTitle}>{label}</Text>
+                      <Text style={styles.eventMeta}>
+                        {d ? formatDate(d) : '—'} ·{' '}
+                        {WEDDING_EVENT_STATUS_LABELS[ev.status] || ev.status}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name={open ? 'chevron-up' : 'chevron-down'}
+                      size={18}
+                      color={COLORS.textSecondary}
+                    />
+                  </TouchableOpacity>
+                  {open ? (
+                    <View style={styles.eventBody}>
+                      <ProgressStageControl
+                        progress={ev.progress}
+                        target={{
+                          kind: 'weddingEvent',
+                          weddingId: id!,
+                          eventId: ev.id,
+                        }}
+                      />
+                      <GoldButton
+                        title="Assign for this event"
+                        onPress={() =>
+                          router.push({
+                            pathname: '/(admin)/assign-work',
+                            params: {
+                              parentType: 'weddingEvent',
+                              weddingId: id,
+                              eventId: ev.id,
+                              parentId: `${id}__${ev.id}`,
+                            },
+                          })
+                        }
+                        style={{ marginTop: 12, height: 44 }}
+                      />
+                      <GoldButton
+                        title="Crew chat"
+                        onPress={() =>
+                          router.push(
+                            `/(admin)/crew-chat/${id}/${ev.id}` as never,
+                          )
+                        }
+                        style={{ marginTop: 8, height: 44 }}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })
+          )}
+        </ScrollView>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  scroll: { paddingHorizontal: 16, paddingBottom: 110 },
+  hero: {
+    backgroundColor: COLORS.bgCard,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 16,
+    marginBottom: 14,
+    gap: 8,
+  },
+  couple: {
+    fontSize: 22,
+    fontFamily: FONTS.heading,
+    color: COLORS.textPrimary,
+  },
+  statusChip: {
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.accentBg,
+    borderWidth: 1,
+    borderColor: COLORS.borderAccent,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  statusChipText: {
+    fontSize: 12,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.accent,
+  },
+  meta: {
+    fontSize: 14,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+  },
+  summaryCard: {
+    backgroundColor: COLORS.bgCard,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 14,
+    marginBottom: 16,
+  },
+  sectionLabel: {
+    fontSize: 11,
+    letterSpacing: 1.4,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.textSecondary,
+    marginBottom: 10,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    gap: 12,
+  },
+  summaryKey: {
+    fontSize: 13,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+  },
+  summaryVal: {
+    flex: 1,
+    textAlign: 'right',
+    fontSize: 13,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.textPrimary,
+  },
+  eventCard: {
+    backgroundColor: COLORS.bgCard,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: 10,
+    overflow: 'hidden',
+  },
+  eventHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    gap: 8,
+  },
+  eventTitle: {
+    fontSize: 16,
+    fontFamily: FONTS.headingMedium,
+    color: COLORS.textPrimary,
+  },
+  eventMeta: {
+    marginTop: 4,
+    fontSize: 13,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+    textTransform: 'capitalize',
+  },
+  eventBody: {
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    paddingTop: 12,
+  },
+  errorText: {
+    color: COLORS.error,
+    fontSize: 13,
+    fontFamily: FONTS.body,
+    marginBottom: 10,
+  },
+});

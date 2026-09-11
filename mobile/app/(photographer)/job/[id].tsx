@@ -33,7 +33,9 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { db } from '../../../lib/firebase';
 import { useAuth } from '../../../hooks/useAuth';
+import { callFn } from '../../../lib/callFn';
 import { StatusBadge, ScreenHeader, GoldButton, OutlineButton } from '../../../components/ui';
+import ProgressStageControl from '../../../components/ProgressStageControl';
 import {
   COLORS,
   FONTS,
@@ -47,7 +49,8 @@ import type { BookingDocument, MessageDocument } from '../../../types';
 import { log } from '@/lib/log';
 
 export default function JobDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const rawId = useLocalSearchParams<{ id?: string | string[] }>().id;
+  const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const { userDoc } = useAuth();
   const router = useRouter();
 
@@ -266,15 +269,10 @@ export default function JobDetailScreen() {
     const msg = messageText.trim();
     setSendingMessage(true);
     try {
-      await addDoc(collection(db, 'bookings', booking.id, 'messages'), {
-        bookingId: booking.id,
-        senderId: userDoc.uid,
-        senderRole: 'photographer',
-        senderName: userDoc.name,
+      await callFn('sendStudioMessage', {
+        parentType: 'booking',
+        parentId: booking.id,
         text: msg,
-        readByAdmin: false,
-        readByPhotographer: true,
-        sentAt: serverTimestamp(),
       });
       setMessageText('');
       setTimeout(
@@ -332,7 +330,10 @@ export default function JobDetailScreen() {
         <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent} ref={scrollViewRef}>
           <View style={styles.section}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <Text style={styles.jobType}>{SERVICE_TYPE_LABELS[booking.serviceType]}</Text>
+              <Text style={styles.jobType}>
+                {SERVICE_TYPE_LABELS[booking.serviceType] ??
+                  String(booking.serviceType ?? 'Shoot').replace(/_/g, ' ')}
+              </Text>
               <StatusBadge status={booking.status} />
             </View>
 
@@ -369,6 +370,13 @@ export default function JobDetailScreen() {
                 <Text style={styles.notesText}>{booking.notes}</Text>
               </View>
             ) : null}
+          </View>
+
+          <View style={{ marginBottom: 16 }}>
+            <ProgressStageControl
+              progress={booking.progress}
+              target={{ kind: 'booking', bookingId: booking.id }}
+            />
           </View>
 
           <View style={styles.section}>

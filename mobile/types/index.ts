@@ -14,7 +14,9 @@ export type BookingStatus =
   | 'in_progress'
   | 'completed'
   | 'delivered'
-  | 'declined';
+  | 'declined'
+  /** Set when the studio approves a customer's cancellation request. */
+  | 'cancelled';
 
 export type PaymentStatus = 'unpaid' | 'requested' | 'paid' | 'failed';
 
@@ -437,7 +439,9 @@ export type WeddingStatus =
   | 'advance_pending'
   | 'active'
   | 'completed'
-  | 'delivered';
+  | 'delivered'
+  /** Set when the studio approves a customer's cancellation request. */
+  | 'cancelled';
 
 export type WeddingSide = 'bride' | 'groom';
 
@@ -575,3 +579,55 @@ export const WEDDING_EVENT_LABELS: Record<WeddingEventType, string> = {
   post_wedding_shoot: 'Post-Wedding Shoot',
   other: 'Other',
 };
+
+// ─── Gear inventory ──────────────────────────────────────────
+export type GearAssetKind =
+  | 'camera'
+  | 'lens'
+  | 'drone'
+  | 'light'
+  | 'audio'
+  | 'tripod'
+  | 'disk'
+  | 'other';
+
+export type GearAssetStatus =
+  | 'in_studio'
+  | 'checked_out'
+  | 'maintenance'
+  | 'retired';
+
+export interface GearAssetDocument {
+  id: string;
+  name: string;
+  kind: GearAssetKind;
+  serialNumber?: string;
+  status: GearAssetStatus;
+  notes?: string;
+  createdByAdminId: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export type GearCheckoutStatus = 'out' | 'returned' | 'missing' | 'damaged';
+
+export interface GearCheckoutDocument {
+  id: string;
+  assetId: string;
+  assetName: string;
+  assetKind: GearAssetKind;
+  parentType: 'booking' | 'weddingEvent';
+  parentId: string;
+  weddingId?: string | null;
+  weddingEventId?: string | null;
+  bookingId?: string | null;
+  checkedOutByUid: string;
+  checkedOutByName: string;
+  checkedOutAt: Timestamp;
+  returnedAt?: Timestamp | null;
+  returnedByUid?: string | null;
+  conditionOut?: string;
+  conditionIn?: string;
+  notes?: string;
+  status: GearCheckoutStatus;
+}

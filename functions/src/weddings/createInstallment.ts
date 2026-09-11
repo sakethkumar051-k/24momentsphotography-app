@@ -1,7 +1,6 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
-import Razorpay from 'razorpay';
 import { db } from '../lib/admin';
 import { sendPushNotification } from '../notifications/send';
 
@@ -83,23 +82,7 @@ export const createInstallment = onCall(
       );
     }
 
-    const keyId = process.env.RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    if (!keyId || !keySecret) {
-      throw new HttpsError(
-        'failed-precondition',
-        'Payment gateway not configured',
-      );
-    }
-
-    const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
-
     const installmentRef = db.collection('installments').doc();
-    const order = await razorpay.orders.create({
-      amount: input.amount,
-      currency: 'INR',
-      receipt: `installment_${installmentRef.id}`,
-    });
 
     await installmentRef.set({
       weddingId: input.weddingId,
@@ -109,7 +92,7 @@ export const createInstallment = onCall(
         ? Timestamp.fromDate(new Date(input.dueDate))
         : null,
       status: 'requested',
-      razorpayOrderId: order.id,
+      razorpayOrderId: null,
       razorpayPaymentId: null,
       paidAt: null,
       createdAt: FieldValue.serverTimestamp(),
@@ -123,8 +106,8 @@ export const createInstallment = onCall(
     const rupees = (input.amount / 100).toLocaleString('en-IN');
     await sendPushNotification(
       wedding.customerId,
-      `Installment ${input.installmentNumber} requested`,
-      `₹${rupees} is now due`,
+      `Installment ${input.installmentNumber} is due`,
+      `₹${rupees} is due in cash at the studio.`,
       {
         type: 'installment_requested',
         weddingId: input.weddingId,
@@ -132,6 +115,6 @@ export const createInstallment = onCall(
       },
     );
 
-    return { installmentId: installmentRef.id, orderId: order.id };
+    return { installmentId: installmentRef.id };
   },
 );

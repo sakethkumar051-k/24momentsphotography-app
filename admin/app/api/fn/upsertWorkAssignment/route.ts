@@ -132,17 +132,49 @@ export const POST = defineFn(
         createdByAdminId: existing.createdByAdminId,
         createdAt: existing.createdAt,
       });
+      if (input.parentType === 'weddingEvent') {
+        await adminDb
+          .collection('weddings')
+          .doc(input.weddingId)
+          .collection('events')
+          .doc(input.eventId)
+          .update({
+            assignedCrewUids: FieldValue.arrayUnion(input.assigneeUid),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+      }
       return { id: input.assignmentId, updated: true };
     }
 
     const ref = adminDb.collection('workAssignments').doc();
     await ref.set({ ...data, createdAt: FieldValue.serverTimestamp() });
 
+    if (input.parentType === 'weddingEvent') {
+      await adminDb
+        .collection('weddings')
+        .doc(input.weddingId)
+        .collection('events')
+        .doc(input.eventId)
+        .update({
+          assignedCrewUids: FieldValue.arrayUnion(input.assigneeUid),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+    }
+
     await sendPushNotification(
       input.assigneeUid,
       'New work assignment',
       input.title,
-      { type: 'event_assigned', assignmentId: ref.id },
+      {
+        type: 'event_assigned',
+        assignmentId: ref.id,
+        ...(input.parentType === 'booking'
+          ? { bookingId: input.bookingId }
+          : {
+              weddingId: input.weddingId,
+              eventId: input.eventId,
+            }),
+      },
     );
 
     return { id: ref.id, created: true };

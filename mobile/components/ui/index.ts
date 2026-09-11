@@ -11,3 +11,4 @@ export { default as LoadingSkeleton } from './LoadingSkeleton';
 export { default as EmptyState } from './EmptyState';
 export { default as GlassView } from './GlassView';
 export { default as TabBar } from './TabBar';
+export { default as HelpCard } from './HelpCard';

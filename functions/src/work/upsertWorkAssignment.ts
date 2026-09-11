@@ -162,6 +162,17 @@ export const upsertWorkAssignment = onCall(
         createdByAdminId: existing.createdByAdminId,
         createdAt: existing.createdAt,
       });
+      if (input.parentType === 'weddingEvent') {
+        await db
+          .collection('weddings')
+          .doc(input.weddingId)
+          .collection('events')
+          .doc(input.eventId)
+          .update({
+            assignedCrewUids: FieldValue.arrayUnion(input.assigneeUid),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+      }
       return { id: input.assignmentId, updated: true };
     }
 
@@ -170,6 +181,18 @@ export const upsertWorkAssignment = onCall(
       ...data,
       createdAt: FieldValue.serverTimestamp(),
     });
+
+    if (input.parentType === 'weddingEvent') {
+      await db
+        .collection('weddings')
+        .doc(input.weddingId)
+        .collection('events')
+        .doc(input.eventId)
+        .update({
+          assignedCrewUids: FieldValue.arrayUnion(input.assigneeUid),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+    }
 
     await sendPushNotification(
       input.assigneeUid,

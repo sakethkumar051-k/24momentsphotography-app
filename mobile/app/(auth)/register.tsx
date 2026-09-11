@@ -10,12 +10,14 @@ import {
   ScrollView,
   Dimensions,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { z } from 'zod';
 import { auth, db } from '../../lib/firebase';
+import { isValidIndianMobile, nameError, normalizeIndianMobile } from '../../lib/validators';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GoldButton, BrandLogo, GlassView } from '../../components/ui';
 import { StaggerFadeIn, ErrorBannerAnim } from '../../components/auth/AuthEntrance';
@@ -26,12 +28,14 @@ const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 // ── Zod schema ─────────────────────────────────────────────────
 const registerSchema = z
   .object({
-    name: z.string().min(2, 'Name must be at least 2 characters'),
+    name: z.string().superRefine((val, ctx) => {
+      const err = nameError(val);
+      if (err) ctx.addIssue({ code: 'custom', message: err });
+    }),
     email: z.string().email('Please enter a valid email'),
-    phone: z
-      .string()
-      .min(10, 'Phone number must be at least 10 digits')
-      .regex(/^[0-9]+$/, 'Phone number must contain only digits'),
+    phone: z.string().refine((s) => isValidIndianMobile(s), {
+      message: 'Enter a valid 10-digit Indian mobile (starts with 6–9)',
+    }),
     password: z.string().min(6, 'Password must be at least 6 characters'),
     confirmPassword: z.string(),
   })
@@ -155,7 +159,7 @@ export default function RegisterScreen() {
           role: 'customer',
           name: parsed.data.name,
           email: parsed.data.email.toLowerCase(),
-          phone: parsed.data.phone,
+          phone: normalizeIndianMobile(parsed.data.phone),
           fcmToken: null,
           isActive: true,
           profilePhotoUrl: null,
@@ -254,8 +258,9 @@ export default function RegisterScreen() {
   };
 
   return (
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
     <KeyboardAvoidingView
-      style={styles.container}
+      style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <View pointerEvents="none" style={styles.ambientTop}>
@@ -409,6 +414,7 @@ export default function RegisterScreen() {
       {/* Loading overlay */}
       {loading && <View style={styles.loadingOverlay} />}
     </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
@@ -416,6 +422,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.bg,
+  },
+  flex: {
+    flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
@@ -426,7 +435,7 @@ const styles = StyleSheet.create({
     minHeight: SCREEN_HEIGHT * 0.28,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingTop: 50,
+    paddingTop: 12,
     paddingBottom: 16,
   },
 

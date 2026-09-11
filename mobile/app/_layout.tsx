@@ -1,4 +1,5 @@
 import 'react-native-gesture-handler';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import '../lib/firebase';
 import React, { useEffect, useRef } from 'react';
 import { View, Animated, StyleSheet, Easing } from 'react-native';
@@ -26,7 +27,19 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { isExpoGo } from '../lib/expoRuntime';
 import { COLORS, ASYNC_STORAGE_KEYS, MAX_NOTIFICATIONS } from '../constants';
+import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import OfflineScreen from '../components/OfflineScreen';
 import type { StoredNotification } from '../components/NotificationsList';
+import {
+  emitInAppBanner,
+  InAppMessageBanner,
+} from '../components/InAppMessageBanner';
+import { hrefForNotification } from '../lib/notification-routing';
+import {
+  ensureNotificationHandler,
+  requestOsNotificationPermission,
+} from '../lib/present-notification';
+import { applyOtaIfAvailable } from '../lib/ota';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -98,7 +111,13 @@ function AnimatedSplash() {
 }
 
 function RootLayoutInner() {
-  const { loading } = useAuth();
+  const { loading, userDoc } = useAuth();
+  const openedFromTray = useRef(false);
+  const { online, checking, refresh } = useNetworkStatus();
+
+  useEffect(() => {
+    void applyOtaIfAvailable();
+  }, []);
 
   useEffect(() => {
     const subscription = Linking.addEventListener('url', ({ url }) => {
@@ -135,48 +154,163 @@ function RootLayoutInner() {
   }, []);
 
   useEffect(() => {
+    void ensureNotificationHandler();
+    if (!loading && userDoc) {
+      void requestOsNotificationPermission();
+    }
+  }, [loading, userDoc]);
+
+  useEffect(() => {
+    if (loading) return;
+    const role = userDoc?.role;
+    let unsubResponse: { remove: () => void } | undefined;
+    (async () => {
+      try {
+        const Notifications = await import('expo-notifications');
+        const go = (data: Record<string, string> | undefined) => {
+          if (!data) return;
+          const href = hrefForNotification(role, data);
+          setTimeout(() => {
+            try {
+              globalRouter.push(href);
+            } catch {
+              /* ignore */
+            }
+          }, 350);
+        };
+        unsubResponse = Notifications.addNotificationResponseReceivedListener(
+          (response) => {
+            const data = (response.notification.request.content.data ??
+              {}) as Record<string, string>;
+            go(data);
+          },
+        );
+        if (!openedFromTray.current) {
+          const last = await Notifications.getLastNotificationResponseAsync();
+          const date = last?.notification?.date;
+          const age =
+            typeof date === 'number'
+              ? Date.now() - date
+              : date
+                ? Date.now() - new Date(date).getTime()
+                : Infinity;
+          if (last && age < 20_000) {
+            openedFromTray.current = true;
+            go(
+              (last.notification.request.content.data ?? {}) as Record<
+                string,
+                string
+              >,
+            );
+          }
+        }
+      } catch {
+        /* Expo Go / missing native module */
+      }
+    })();
+    return () => unsubResponse?.remove();
+  }, [loading, userDoc?.role]);
+
+  useEffect(() => {
+    if (isExpoGo()) return;
+    void import('@react-native-firebase/crashlytics')
+      .then((mod) => mod.default().setCrashlyticsCollectionEnabled(true))
+      .catch(() => {
+        /* native module missing in this binary */
+      });
+  }, []);
+
+  useEffect(() => {
     if (isExpoGo()) return;
     let unsubscribe: (() => void) | undefined;
+    let unsubOpened: (() => void) | undefined;
     (async () => {
       try {
         const messaging = await import('@react-native-firebase/messaging');
-        unsubscribe = messaging.default().onMessage(async (remoteMessage) => {
+        const m = messaging.default();
+        const role = userDoc?.role;
+
+        const openFromData = (data: Record<string, string> | undefined) => {
+          if (!data) return;
+          const href = hrefForNotification(role, data);
+          setTimeout(() => {
+            try {
+              globalRouter.push(href);
+            } catch {
+              /* ignore */
+            }
+          }, 350);
+        };
+
+        unsubOpened = m.onNotificationOpenedApp((remoteMessage) => {
+          openFromData(remoteMessage.data as Record<string, string> | undefined);
+        });
+        m.getInitialNotification()
+          .then((remoteMessage) => {
+            openFromData(remoteMessage?.data as Record<string, string> | undefined);
+          })
+          .catch(() => {});
+
+        unsubscribe = m.onMessage(async (remoteMessage) => {
           const raw = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.notifications);
           const existing: StoredNotification[] = raw ? JSON.parse(raw) : [];
+          const data = (remoteMessage.data ?? {}) as Record<string, string>;
           const newNotif: StoredNotification = {
             id: Date.now().toString(),
             title: remoteMessage.notification?.title ?? '',
             body: remoteMessage.notification?.body ?? '',
-            data: remoteMessage.data as Record<string, string> | undefined,
+            data,
             receivedAt: new Date().toISOString(),
             read: false,
           };
           const updated = [newNotif, ...existing].slice(0, MAX_NOTIFICATIONS);
           await AsyncStorage.setItem(ASYNC_STORAGE_KEYS.notifications, JSON.stringify(updated));
+          emitInAppBanner({
+            id: newNotif.id,
+            title: newNotif.title || '24 Moments',
+            body: newNotif.body || 'New update',
+            data,
+          });
         });
       } catch {
         // FCM not available in dev
       }
     })();
-    return () => unsubscribe?.();
-  }, []);
+    return () => {
+      unsubscribe?.();
+      unsubOpened?.();
+    };
+  }, [userDoc?.role]);
 
   if (loading) {
     return <AnimatedSplash />;
   }
 
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: COLORS.primary },
-        animation: 'fade',
-      }}
-    >
-      <Stack.Screen name="(auth)" />
-      <Stack.Screen name="(photographer)" />
-      <Stack.Screen name="(customer)" />
-    </Stack>
+    <View style={{ flex: 1 }}>
+      {!online ? (
+        <OfflineScreen
+          onRetry={() => {
+            void refresh();
+          }}
+          retrying={checking}
+        />
+      ) : (
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: COLORS.primary },
+            animation: 'fade',
+          }}
+        >
+          <Stack.Screen name="(auth)" />
+          <Stack.Screen name="(admin)" />
+          <Stack.Screen name="(photographer)" />
+          <Stack.Screen name="(customer)" />
+        </Stack>
+      )}
+      <InAppMessageBanner />
+    </View>
   );
 }
 
@@ -198,9 +332,11 @@ export default function RootLayout() {
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <RootLayoutInner />
-    </QueryClientProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <QueryClientProvider client={queryClient}>
+        <RootLayoutInner />
+      </QueryClientProvider>
+    </GestureHandlerRootView>
   );
 }
 

@@ -3,7 +3,6 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase-admin';
 import { defineFn, FnError } from '@/lib/api-fn';
 import { sendPushNotification } from '@/lib/notifications';
-import { createPaymentOrderUniversal } from '@/lib/payment-gateway';
 
 const Schema = z.object({
   bookingId: z.string().min(1),
@@ -29,17 +28,12 @@ export const POST = defineFn(
       throw new FnError('Computed advance amount must be greater than zero');
     }
 
-    const order = await createPaymentOrderUniversal({
-      amount: advanceAmount,
-      receipt: `bk_${input.bookingId}_adv`.slice(0, 40),
-    });
-
     await ref.update({
       status: booking.status === 'pending' ? 'confirmed' : booking.status,
       'advance.status': 'requested',
       'advance.percentage': input.percentage,
       'advance.amount': advanceAmount,
-      'advance.razorpayOrderId': order.id,
+      'advance.razorpayOrderId': null,
       'advance.requestedAt': FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -47,13 +41,12 @@ export const POST = defineFn(
     const rupees = (advanceAmount / 100).toLocaleString('en-IN');
     await sendPushNotification(
       booking.customerId,
-      'Advance payment requested',
-      `Pay ₹${rupees} (${input.percentage}%) to unlock your booking dashboard`,
+      'Cash advance due',
+      `Please pay ₹${rupees} in cash at the studio (${input.percentage}%) to confirm your photography session.`,
       { type: 'advance_requested', bookingId: input.bookingId },
     );
 
     return {
-      orderId: order.id,
       amount: advanceAmount,
       percentage: input.percentage,
       currency: 'INR',

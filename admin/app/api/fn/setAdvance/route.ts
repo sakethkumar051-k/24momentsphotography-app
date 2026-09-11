@@ -3,7 +3,6 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase-admin';
 import { defineFn, FnError } from '@/lib/api-fn';
 import { sendPushNotification } from '@/lib/notifications';
-import { createPaymentOrderUniversal } from '@/lib/payment-gateway';
 
 const Schema = z.object({
   weddingId: z.string().min(1),
@@ -24,16 +23,11 @@ export const POST = defineFn(
       throw new FnError('Advance cannot exceed the quotation total');
     }
 
-    const order = await createPaymentOrderUniversal({
-      amount: input.advanceAmount,
-      receipt: `wedding_${input.weddingId}_advance`,
-    });
-
     await ref.update({
       status: 'advance_pending',
       'advance.status': 'requested',
       'advance.amount': input.advanceAmount,
-      'advance.razorpayOrderId': order.id,
+      'advance.razorpayOrderId': null,
       'advance.requestedAt': FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -41,13 +35,12 @@ export const POST = defineFn(
     const rupees = (input.advanceAmount / 100).toLocaleString('en-IN');
     await sendPushNotification(
       wedding.customerId,
-      'Advance payment requested',
-      `Please pay ₹${rupees} to confirm your wedding`,
+      'Cash advance due',
+      `Please pay ₹${rupees} in cash at the studio to confirm your wedding.`,
       { type: 'advance_requested', weddingId: input.weddingId },
     );
 
     return {
-      orderId: order.id,
       amount: input.advanceAmount,
       currency: 'INR',
     };

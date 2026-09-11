@@ -77,16 +77,20 @@ export const setProgressStage = onCall(
     };
 
     if (input.target === 'booking') {
-      // Admin only for bookings (single-event); team members can update via
-      // booking status separately.
-      if (callerRole !== 'admin') {
-        throw new HttpsError('permission-denied', 'Admin only');
-      }
-
+      // Admin OR the assigned photographer on the booking.
       const ref = db.collection('bookings').doc(input.bookingId);
       const snap = await ref.get();
       if (!snap.exists) {
         throw new HttpsError('not-found', 'Booking not found');
+      }
+      const booking = snap.data()!;
+      const isAdmin = callerRole === 'admin';
+      const isAssigned = booking.assignedPhotographerId === request.auth.uid;
+      if (!isAdmin && !isAssigned) {
+        throw new HttpsError(
+          'permission-denied',
+          'Only admin or the assigned photographer can update booking progress',
+        );
       }
 
       await ref.update({
@@ -95,13 +99,11 @@ export const setProgressStage = onCall(
           history: FieldValue.arrayUnion(stageEntry),
           updatedAt: FieldValue.serverTimestamp(),
         },
-        // Re-derive the high-level status from the granular stage so existing
-        // listeners and the timeline component stay in sync.
         ...deriveBookingStatus(input.stage),
         updatedAt: FieldValue.serverTimestamp(),
       });
 
-      const customerId = snap.data()?.customerId;
+      const customerId = booking.customerId;
       if (customerId) {
         await sendPushNotification(
           customerId,

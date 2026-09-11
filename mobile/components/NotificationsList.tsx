@@ -1,11 +1,15 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, Animated as RNAnimated } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, FlatList } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Swipeable } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS, timeAgo } from '../constants';
 import { Card } from './ui';
 import { useNotifications } from '../hooks/useNotifications';
+import { useAuth } from '../hooks/useAuth';
+import {
+  getNotificationVisual,
+  hrefForNotification,
+} from '../lib/notification-routing';
 
 export interface StoredNotification {
   id: string;
@@ -16,22 +20,7 @@ export interface StoredNotification {
   read: boolean;
 }
 
-const getNotificationConfig = (type?: string) => {
-  switch (type) {
-    case 'payment_request':
-      return { icon: 'logo-usd', iconColor: '#B8960C', bg: 'rgba(245, 158, 11, 0.15)' };
-    case 'payment_confirmed':
-      return { icon: 'checkmark', iconColor: '#FFFFFF', bg: '#10B981' };
-    case 'photos_ready':
-      return { icon: 'camera', iconColor: '#FFFFFF', bg: '#8B5CF6' };
-    case 'job_assigned':
-      return { icon: 'briefcase', iconColor: '#FFFFFF', bg: '#3B82F6' };
-    case 'booking_confirmed':
-      return { icon: 'calendar', iconColor: '#FFFFFF', bg: '#6366F1' };
-    default:
-      return { icon: 'notifications', iconColor: '#FFFFFF', bg: '#1A1A26' };
-  }
-};
+const getNotificationConfig = (type?: string) => getNotificationVisual(type);
 
 interface NotificationItemProps {
   item: StoredNotification;
@@ -40,62 +29,46 @@ interface NotificationItemProps {
 }
 
 const NotificationItem = ({ item, onDelete, onPress }: NotificationItemProps) => {
-  const config = getNotificationConfig(item.data?.type);
-
-  const renderRightActions = (progress: RNAnimated.AnimatedInterpolation<number>, dragX: RNAnimated.AnimatedInterpolation<number>) => {
-    const scale = dragX.interpolate({
-      inputRange: [-80, 0],
-      outputRange: [1, 0],
-      extrapolate: 'clamp',
-    });
-
-    return (
-      <TouchableOpacity
-        style={styles.deleteAction}
-        onPress={() => onDelete(item.id)}
-        activeOpacity={0.8}
-        accessibilityRole="button"
-        accessibilityLabel={`Delete notification: ${item.title}`}
-      >
-        <RNAnimated.View style={{ transform: [{ scale }] }}>
-          <Ionicons name="trash" size={24} color="#FFFFFF" />
-        </RNAnimated.View>
-      </TouchableOpacity>
-    );
-  };
+  const config = getNotificationConfig(
+    typeof item.data?.type === 'string' ? item.data.type : undefined,
+  );
 
   return (
-    <Swipeable renderRightActions={renderRightActions} containerStyle={styles.swipeableContainer}>
-      <TouchableOpacity activeOpacity={0.7} onPress={() => onPress(item)}>
-        <Card style={styles.card}>
-          <View style={[styles.iconCircle, { backgroundColor: config.bg }]}>
-            <Ionicons name={config.icon as any} size={20} color={config.iconColor} />
-          </View>
-          
-          <View style={styles.contentContainer}>
-            <Text style={styles.titleText} numberOfLines={1}>
-              {item.title}
-            </Text>
-            <Text style={styles.bodyText} numberOfLines={2}>
-              {item.body}
-            </Text>
-            <Text style={styles.timeText}>
-              {timeAgo(item.receivedAt)}
-            </Text>
-          </View>
-          
-          <View style={styles.rightContainer}>
-            {!item.read && <View style={styles.unreadDot} />}
-            <Ionicons name="chevron-forward" size={16} color="#4A4A5A" />
-          </View>
-        </Card>
-      </TouchableOpacity>
-    </Swipeable>
+    <TouchableOpacity activeOpacity={0.7} onPress={() => onPress(item)}>
+      <Card style={styles.card}>
+        <View style={[styles.iconCircle, { backgroundColor: config.bg }]}>
+          <Ionicons name={config.icon as never} size={20} color={config.iconColor} />
+        </View>
+
+        <View style={styles.contentContainer}>
+          <Text style={styles.titleText} numberOfLines={1}>
+            {item.title || 'Update'}
+          </Text>
+          <Text style={styles.bodyText} numberOfLines={2}>
+            {item.body || ''}
+          </Text>
+          <Text style={styles.timeText}>{timeAgo(item.receivedAt)}</Text>
+        </View>
+
+        <View style={styles.rightContainer}>
+          {!item.read && <View style={styles.unreadDot} />}
+          <TouchableOpacity
+            onPress={() => onDelete(item.id)}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel={`Dismiss notification: ${item.title}`}
+          >
+            <Ionicons name="close" size={16} color="#4A4A5A" />
+          </TouchableOpacity>
+        </View>
+      </Card>
+    </TouchableOpacity>
   );
 };
 
 export default function NotificationsList() {
   const router = useRouter();
+  const { userDoc } = useAuth();
   const { notifications, deleteNotification, markRead, markAllRead, unreadCount } = useNotifications();
 
   const handlePress = async (item: StoredNotification) => {
@@ -107,19 +80,11 @@ export default function NotificationsList() {
       }
     }
 
-    const type = item.data?.type;
-    const bookingId = item.data?.bookingId;
-
-    if (typeof bookingId !== 'string' || bookingId.length === 0) return;
-
+    const data = item.data && typeof item.data === 'object' ? item.data : {};
     try {
-      if (['payment_request', 'payment_confirmed', 'photos_ready', 'booking_confirmed'].includes(type || '')) {
-        router.push(`/(customer)/booking/${bookingId}`);
-      } else if (type === 'job_assigned') {
-        router.push(`/(photographer)/job/${bookingId}`);
-      }
-    } catch {
-      /* router.push throws if route isn't registered; ignore silently */
+      router.push(hrefForNotification(userDoc?.role, data));
+    } catch (err) {
+      console.warn('notification nav failed', err);
     }
   };
 
@@ -141,11 +106,13 @@ export default function NotificationsList() {
         data={notifications}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <NotificationItem 
-            item={item} 
-            onDelete={(id) => deleteNotification.mutate(id)} 
-            onPress={handlePress} 
-          />
+          <View style={styles.row}>
+            <NotificationItem
+              item={item}
+              onDelete={(id) => deleteNotification.mutate(id)}
+              onPress={handlePress}
+            />
+          </View>
         )}
         ListHeaderComponent={ListHeader}
         contentContainerStyle={[styles.listContent, notifications.length === 0 && { flex: 1 }]}
@@ -166,7 +133,7 @@ export default function NotificationsList() {
             </View>
             <Text style={styles.emptyTitle}>All quiet for now</Text>
             <Text style={styles.emptySubtitle}>
-              We&apos;ll let you know the moment your team&apos;s status changes.
+              Messages, payments, bookings, and shoot updates all land here.
             </Text>
           </View>
         }
@@ -181,7 +148,7 @@ const styles = StyleSheet.create({
   listHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingHorizontal: 4 },
   listHeaderLabel: { fontSize: 14, fontFamily: FONTS.headingMedium, color: COLORS.textPrimary },
   markAllText: { fontSize: 13, fontFamily: FONTS.bodyMedium, color: COLORS.accent },
-  swipeableContainer: { marginBottom: 8, borderRadius: 16 },
+  row: { marginBottom: 8 },
   card: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 16, backgroundColor: '#12121A', borderWidth: 1, borderColor: '#2A2A3A' },
   iconCircle: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginRight: 14 },
   contentContainer: { flex: 1, justifyContent: 'center' },
@@ -190,7 +157,6 @@ const styles = StyleSheet.create({
   timeText: { fontFamily: FONTS.body, fontSize: 12, color: '#4A4A5A' },
   rightContainer: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 12 },
   unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.accent },
-  deleteAction: { backgroundColor: '#EF4444', justifyContent: 'center', alignItems: 'center', width: 80, height: '100%', borderRadius: 16, paddingVertical: 14 },
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32, marginTop: '40%' },
   emptyConcentric: { width: 130, height: 130, marginBottom: 22 },
   ring1: {

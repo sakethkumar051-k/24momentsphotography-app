@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import { verifyAdmin } from '@/lib/auth';
+import { isValidIndianMobile, normalizeIndianMobile } from '@/lib/validators';
 
 const ALLOWED_ROLES = [
   'team_lead',
@@ -17,7 +18,9 @@ const inputSchema = z.object({
   phone: z
     .string()
     .trim()
-    .regex(/^(?:\+?\d{1,3}[\s-]?)?\d{7,14}$/, 'Invalid phone number'),
+    .refine((s) => isValidIndianMobile(s), {
+      message: 'Enter a valid 10-digit Indian mobile number',
+    }),
   password: z.string().min(8).max(128),
   role: z.enum(ALLOWED_ROLES),
 });
@@ -40,12 +43,29 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const userRecord = await adminAuth.createUser({
-      email: input.email,
-      password: input.password,
-      displayName: input.name,
-      phoneNumber: input.phone.startsWith('+') ? input.phone : undefined,
-    });
+    let userRecord;
+    try {
+      userRecord = await adminAuth.createUser({
+        email: input.email,
+        password: input.password,
+        displayName: input.name,
+        phoneNumber: `+91${normalizeIndianMobile(input.phone)}`,
+      });
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code: string }).code)
+          : '';
+      if (code === 'auth/phone-number-already-exists') {
+        userRecord = await adminAuth.createUser({
+          email: input.email,
+          password: input.password,
+          displayName: input.name,
+        });
+      } else {
+        throw err;
+      }
+    }
 
     await adminAuth.setCustomUserClaims(userRecord.uid, { role: input.role });
 
@@ -54,7 +74,7 @@ export async function POST(request: NextRequest) {
       role: input.role,
       name: input.name,
       email: input.email,
-      phone: input.phone,
+      phone: normalizeIndianMobile(input.phone),
       fcmToken: null,
       isActive: true,
       profilePhotoUrl: null,

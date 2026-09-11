@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { generatePresignedUploadUrl, getPublicUrl } from '@/lib/r2';
+import { generatePresignedUploadUrl, getPublicUrl, maxBytesForContentType } from '@/lib/r2';
 import { verifyAdmin } from '@/lib/auth';
 
 const ALLOWED_CONTENT_TYPES = new Set<string>([
@@ -12,6 +12,11 @@ const ALLOWED_CONTENT_TYPES = new Set<string>([
   'image/heif',
   'image/avif',
   'application/pdf',
+  // Wedding films and event highlight reels are delivered alongside photos.
+  'video/mp4',
+  'video/quicktime',
+  'video/x-matroska',
+  'video/webm',
 ]);
 
 const ALLOWED_PREFIXES = ['bookings/', 'deliveries/', 'photographers/'];
@@ -26,6 +31,7 @@ const inputSchema = z.object({
       'Key may only contain letters, digits, /, _, -, and .',
     ),
   contentType: z.string().min(1).max(128),
+  contentLength: z.number().int().positive().max(2 * 1024 * 1024 * 1024),
 });
 
 export async function POST(request: NextRequest) {
@@ -61,10 +67,19 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const maxBytes = maxBytesForContentType(input.contentType);
+  if (input.contentLength > maxBytes) {
+    return NextResponse.json(
+      { error: `File is too large (max ${Math.round(maxBytes / (1024 * 1024))} MB for this type)` },
+      { status: 400 },
+    );
+  }
+
   try {
     const uploadUrl = await generatePresignedUploadUrl(
       normalized,
       input.contentType,
+      input.contentLength,
     );
     const publicUrl = getPublicUrl(normalized);
     return NextResponse.json({ uploadUrl, publicUrl, key: normalized });

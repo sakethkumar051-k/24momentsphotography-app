@@ -1,0 +1,137 @@
+TEAM24MOMENTS — APP STORE / GOOGLE PLAY SUBMISSION NOTES
+=========================================================
+Bundle ID: com.team24moments.app
+App name: Team24Moments
+Version: 1.0.0
+
+This native app is the operations and client companion for a photography
+studio. Customers book in-person photography and videography sessions
+(portraits, events, weddings). Photographers clock in on assigned shoots.
+Studio staff manage jobs. Fees for real-world coverage are collected in
+cash at the studio or venue — never digital goods, unlockable app
+features, coins, or auto-renewing subscriptions. The app does not take
+online payments.
+
+
+1. APP STORE DESCRIPTION (studio utility)
+-----------------------------------------
+Team24Moments is the operations app for a photography studio.
+
+Studio owners and field leads assign crews, track live shoots, and keep
+client jobs moving from inquiry to delivery. Photographers and
+videographers see today’s assignments, check in at the venue, and log
+on-site work.
+
+Clients use the same app to request a real-world photography session,
+review a quotation, see amounts due, and receive the photographs from
+that shoot.
+
+Studio fees are paid in cash at the studio or venue. The app does not
+collect card, UPI, or gateway payments and does not sell in-app
+purchases or digital content.
+
+
+2. PRIVACY POLICY URL
+---------------------
+https://24moments.in/privacy
+
+Terms of Service: https://24moments.in/terms
+
+Use this Privacy Policy URL in App Store Connect and Google Play Console.
+The same link is shown in the app under Profile → Privacy Policy.
+
+
+3. REVIEWER TEST ACCOUNT
+------------------------
+Email:    reviewer@24moments.app
+Password: Review24m!
+
+This account is a sandbox. There is no Pay button and no checkout. Open
+the portrait session to see the cash amount due at the studio.
+
+Seed / refresh this account in Firestore (from the repo root):
+
+  node --env-file=admin/.env.local admin/scripts/wipe-and-seed.mjs --reviewer
+
+Production must also have:
+
+  REVIEWER_EMAILS=reviewer@24moments.app          (admin server)
+  EXPO_PUBLIC_REVIEWER_EMAILS=reviewer@24moments.app  (mobile build)
+
+The test account is preloaded with:
+  • Studio profile: 24 Moments, Hyderabad
+  • One confirmed portrait photography session with a cash advance due
+
+
+4. STEP-BY-STEP FOR THE APP STORE / PLAY REVIEWER
+-------------------------------------------------
+1. Open Team24Moments and sign in with:
+     reviewer@24moments.app
+     Review24m!
+
+2. You land on Home. The next-step card shows the cash amount due.
+
+3. Open Bookings (or tap the next-step card) and open the Portrait session.
+
+4. You will see the quotation (already accepted) and a cash advance due.
+   There is no Pay button. Copy explains to pay the studio in cash.
+
+5. Optional: Profile tab shows account settings. Help card shows studio
+   phone / WhatsApp.
+
+
+5. GUIDELINE 3.1.3 — PHYSICAL SERVICES
+--------------------------------------
+The app is a companion for in-person photography and videography. It
+does not sell digital goods, premium app features, subscriptions, or
+unlockable content. Money for a shoot is paid in cash at the studio or
+venue; studio staff record that cash in the admin dashboard. The app
+does not use PayU, Razorpay, Apple IAP, or Google Play Billing.
+
+
+6. PERMISSIONS THE REVIEWER MAY SEE
+-----------------------------------
+Location (When In Use) — photographers only, while on an assigned shoot,
+so the studio can confirm they arrived at the venue. Not used for ads.
+
+Photo Library (Add / Save) — customers saving delivered session photos
+to their library. Write-only; the app does not browse the camera roll.
+Do not declare full photo-library read. On Play, declare Photo and Video
+only if the built AAB still includes READ_MEDIA_* after prebuild (it is
+blocked in app.json).
+
+The app does not use the camera, background location, or broad file storage.
+
+
+7. ENCRYPTION
+-------------
+ITSAppUsesNonExemptEncryption is false. The app uses only HTTPS / TLS
+(standard exemption). No custom encryption.
+
+
+8. BEFORE YOU SUBMIT (DEVELOPER CHECKLIST)
+------------------------------------------
+[x] Production mobile config: `mobile/eas.json`, Maps keys from env (`app.config.js`),
+    Crashlytics plugin. Supply `google-services.json` / `GoogleService-Info.plist`
+    as EAS file secrets (do not commit them).
+[x] Deploy Firestore rules (customers cannot write payment fields; ratings live
+    in the ratings collection).
+    Deployed to moments-app-621be: `firebase deploy --only firestore:rules,firestore:indexes`
+[ ] Seed the reviewer account (do **not** run a full wipe on production):
+      CONFIRM_FIRESTORE_WIPE is not required for --reviewer.
+      node --env-file=admin/.env.local admin/scripts/wipe-and-seed.mjs --reviewer
+[ ] Host the admin Next.js app and set `ADMIN_PUBLIC_URL` + `EXPO_PUBLIC_API_BASE_URL`
+    to that https origin (not ngrok). Confirm https://admin.team24moments.com loads.
+[x] EAS Update (OTA): `expo-updates`, runtimeVersion = app version, channels
+    `preview` / `production`. After `eas login` in mobile/:
+      npx eas-cli@latest init
+      npx eas-cli@latest update:configure
+    Then JS hotfixes (no new native code):
+      cd mobile && npm run update:production -- --message "describe the fix"
+    Native/permission/SDK changes still need `eas build` + store review.
+[ ] Confirm https://24moments.in/privacy and /terms load in a browser.
+    App Store Connect will reject a dead Privacy Policy URL.
+[ ] In Play Console, declare Photo and Video permission use as:
+    “Save delivered photographs from a completed photography session.”
+[ ] In Play Console, declare Location as:
+    “On-assignment check-in for photographers at the shoot venue.”

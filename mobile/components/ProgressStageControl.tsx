@@ -1,0 +1,235 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { callFn } from '../lib/callFn';
+import {
+  COLORS,
+  FONTS,
+} from '../constants';
+import {
+  PROGRESS_STAGE_LABELS,
+  PROGRESS_STAGE_ORDER,
+  type Progress,
+  type ProgressStage,
+} from '../types';
+
+type Target =
+  | { kind: 'booking'; bookingId: string }
+  | { kind: 'weddingEvent'; weddingId: string; eventId: string };
+
+interface Props {
+  progress?: Progress | null;
+  target: Target;
+  /** Soft label above the control */
+  title?: string;
+}
+
+/**
+ * Field control for advancing (or jumping) the live progress timeline.
+ * Used by assigned crew on job screens and by admin on mobile.
+ */
+export default function ProgressStageControl({
+  progress,
+  target,
+  title = 'LIVE STAGES',
+}: Props) {
+  const [busy, setBusy] = useState(false);
+  const current = progress?.stage ?? 'preparing';
+  const currentIdx = PROGRESS_STAGE_ORDER.indexOf(current);
+  const nextStage =
+    currentIdx >= 0 && currentIdx < PROGRESS_STAGE_ORDER.length - 1
+      ? PROGRESS_STAGE_ORDER[currentIdx + 1]
+      : null;
+
+  async function setStage(stage: ProgressStage) {
+    if (stage === current) return;
+    setBusy(true);
+    try {
+      const payload =
+        target.kind === 'booking'
+          ? { target: 'booking' as const, bookingId: target.bookingId, stage }
+          : {
+              target: 'weddingEvent' as const,
+              weddingId: target.weddingId,
+              eventId: target.eventId,
+              stage,
+            };
+      await callFn('setProgressStage', payload);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not update stage';
+      Alert.alert('Stage update failed', msg);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function confirmNext() {
+    if (!nextStage) return;
+    Alert.alert(
+      'Advance stage?',
+      `Mark as “${PROGRESS_STAGE_LABELS[nextStage]}”? The customer will be notified.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Advance', onPress: () => setStage(nextStage) },
+      ],
+    );
+  }
+
+  return (
+    <View style={styles.wrap}>
+      <Text style={styles.title}>{title}</Text>
+      <View style={styles.currentRow}>
+        <View style={styles.currentDot} />
+        <Text style={styles.currentLabel}>
+          {PROGRESS_STAGE_LABELS[current] ?? current}
+        </Text>
+        {busy && <ActivityIndicator size="small" color={COLORS.accent} />}
+      </View>
+
+      {nextStage && (
+        <TouchableOpacity
+          style={styles.nextBtn}
+          onPress={confirmNext}
+          disabled={busy}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="arrow-forward-circle" size={18} color="#1a1408" />
+          <Text style={styles.nextBtnText}>
+            Advance to {PROGRESS_STAGE_LABELS[nextStage]}
+          </Text>
+        </TouchableOpacity>
+      )}
+
+      <Text style={styles.jumpHint}>Or jump to a stage</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.chipRow}
+      >
+        {PROGRESS_STAGE_ORDER.map((stage) => {
+          const active = stage === current;
+          const past =
+            PROGRESS_STAGE_ORDER.indexOf(stage) < currentIdx;
+          return (
+            <TouchableOpacity
+              key={stage}
+              disabled={busy || active}
+              onPress={() => setStage(stage)}
+              style={[
+                styles.chip,
+                active && styles.chipActive,
+                past && styles.chipPast,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  active && styles.chipTextActive,
+                  past && styles.chipTextPast,
+                ]}
+              >
+                {PROGRESS_STAGE_LABELS[stage]}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: {
+    backgroundColor: COLORS.bgElevated,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+  },
+  title: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 10,
+    letterSpacing: 1.2,
+    color: COLORS.textSecondary,
+    marginBottom: 10,
+  },
+  currentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  currentDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: COLORS.accent,
+  },
+  currentLabel: {
+    flex: 1,
+    fontFamily: FONTS.headingMedium,
+    fontSize: 15,
+    color: COLORS.textPrimary,
+  },
+  nextBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.accent,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 14,
+  },
+  nextBtnText: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 13,
+    color: '#1a1408',
+  },
+  jumpHint: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    color: COLORS.textTertiary,
+    marginBottom: 8,
+  },
+  chipRow: {
+    gap: 8,
+    paddingRight: 8,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+  },
+  chipActive: {
+    borderColor: COLORS.accent,
+    backgroundColor: 'rgba(201,168,76,0.15)',
+  },
+  chipPast: {
+    borderColor: 'rgba(62,157,124,0.35)',
+  },
+  chipText: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    color: COLORS.textSecondary,
+  },
+  chipTextActive: {
+    color: COLORS.accent,
+    fontFamily: FONTS.bodySemiBold,
+  },
+  chipTextPast: {
+    color: COLORS.success,
+  },
+});

@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS, SPACING } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, SPACING } from '../../constants';
 import GoldButton from './GoldButton';
 
 interface EmptyStateProps {
@@ -24,8 +24,12 @@ export default function EmptyState({
       <View style={styles.iconCircle}>
         <Ionicons name={icon} size={32} color={COLORS.textSecondary} />
       </View>
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.subtitle}>{subtitle}</Text>
+      <Text style={styles.title} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        {title}
+      </Text>
+      <Text style={styles.subtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        {subtitle}
+      </Text>
       {actionLabel && onAction ? (
         <GoldButton
           title={actionLabel}

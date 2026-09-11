@@ -6,6 +6,9 @@
  * Usage (from /functions):
  *   npx ts-node scripts/promote-admin.ts admin@example.com
  *
+ * Preferred (uses admin/.env.local, email or uid):
+ *   node --env-file=admin/.env.local admin/scripts/promote-admin.mjs admin@example.com
+ *
  * Requires GOOGLE_APPLICATION_CREDENTIALS pointing at your service-account
  * JSON, OR running inside an environment with Application Default Credentials.
  */

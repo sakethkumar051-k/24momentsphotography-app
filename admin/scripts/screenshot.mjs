@@ -152,30 +152,6 @@ async function clickTab(page, label) {
     }
   }
 
-  // Public PayU result variants (no auth needed) — useful design references.
-  const publicShots = [
-    {
-      name: 'pay-payu-result-success',
-      path: '/payu/result?ok=1&txnid=payu_demo&kind=wedding_advance&id=demo',
-    },
-    {
-      name: 'pay-payu-result-failure',
-      path: '/payu/result?ok=0&reason=Card%20declined&txnid=payu_demo',
-    },
-  ];
-  for (const s of publicShots) {
-    const out = path.resolve(outRoot, '../web-pay', `${s.name}.png`);
-    await fs.mkdir(path.dirname(out), { recursive: true });
-    try {
-      console.log(`→ public ${s.name}`);
-      await page.goto(`${baseUrl}${s.path}`, { waitUntil: 'networkidle' });
-      await page.waitForTimeout(500);
-      await page.screenshot({ path: out, fullPage: true });
-    } catch (err) {
-      console.warn(`  ⚠ ${s.name} failed: ${err.message}`);
-    }
-  }
-
   await browser.close();
   console.log('✓ done');
 })();

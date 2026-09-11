@@ -11,6 +11,7 @@ import {
   Dimensions,
   Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import {
@@ -18,6 +19,7 @@ import {
   sendPasswordResetEmail,
 } from 'firebase/auth';
 import { auth } from '../../lib/firebase';
+import { emailError } from '../../lib/validators';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GoldButton, BrandLogo, GlassView } from '../../components/ui';
 import { StaggerFadeIn, ErrorBannerAnim } from '../../components/auth/AuthEntrance';
@@ -64,8 +66,13 @@ export default function LoginScreen() {
 
   const handleSignIn = async () => {
     const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
-      setError('Please enter your email and password');
+    const mailErr = emailError(trimmedEmail);
+    if (mailErr) {
+      setError(mailErr);
+      return;
+    }
+    if (!password) {
+      setError('Enter your password');
       return;
     }
     setLoading(true);
@@ -80,8 +87,9 @@ export default function LoginScreen() {
   };
 
   return (
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
     <KeyboardAvoidingView
-      style={styles.container}
+      style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       {/* Ambient golden glow */}
@@ -247,6 +255,7 @@ export default function LoginScreen() {
 
       {loading && <View style={styles.loadingOverlay} />}
     </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
@@ -254,6 +263,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.bg,
+  },
+  flex: {
+    flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
@@ -278,7 +290,7 @@ const styles = StyleSheet.create({
     minHeight: SCREEN_HEIGHT * 0.38,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingTop: 60,
+    paddingTop: 12,
     paddingBottom: 20,
   },
   heroTagline: {

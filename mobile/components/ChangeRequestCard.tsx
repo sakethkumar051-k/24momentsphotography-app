@@ -1,0 +1,444 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import {
+  collection,
+  limit,
+  onSnapshot,
+  query,
+  where,
+} from 'firebase/firestore';
+
+import { COLORS, FONTS, RADIUS, TAP_MIN, TYPE } from '../constants';
+import { db } from '../lib/firebase';
+import { callFn } from '../lib/callFn';
+import { log } from '../lib/log';
+import { useAuth } from '../hooks/useAuth';
+import { GoldButton, OutlineButton } from './ui';
+
+type Kind = 'reschedule' | 'cancel';
+
+interface OpenRequest {
+  id: string;
+  kind: Kind;
+  status: 'open' | 'approved' | 'declined';
+  adminResponse?: string;
+}
+
+interface Props {
+  parentType: 'booking' | 'wedding';
+  parentId: string;
+  /** Hidden once the shoot is over — there is nothing left to move. */
+  visible?: boolean;
+}
+
+function formatDay(d: Date): string {
+  return d.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+/**
+ * Lets the couple ask for a new date or a cancellation without having to work
+ * out who to call. The studio still decides — this only records the ask and
+ * shows the customer that it was received, which is the part a phone call
+ * cannot give them.
+ */
+export default function ChangeRequestCard({
+  parentType,
+  parentId,
+  visible = true,
+}: Props) {
+  const { user } = useAuth();
+  const [pending, setPending] = useState<OpenRequest | null>(null);
+  const [sheet, setSheet] = useState<Kind | null>(null);
+  const [date, setDate] = useState<Date>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 14);
+    return d;
+  });
+  const [showPicker, setShowPicker] = useState(false);
+  const [reason, setReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    const unsub = onSnapshot(
+      query(
+        collection(db, 'changeRequests'),
+        where('parentId', '==', parentId),
+        where('customerId', '==', user.uid),
+        limit(5),
+      ),
+      (snap) => {
+        const open = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<OpenRequest, 'id'>) }))
+          .find((r) => r.status === 'open');
+        setPending(open ?? null);
+      },
+      (err) => log.warn('changeRequests listener', err),
+    );
+    return () => unsub();
+  }, [parentId, user?.uid]);
+
+  if (!visible) return null;
+
+  async function submit() {
+    if (!sheet) return;
+    if (reason.trim().length < 8) {
+      Alert.alert(
+        'Add a short reason',
+        'Tell the studio why, in at least a few words, so they can help quickly.',
+      );
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await callFn('createChangeRequest', {
+        parentType,
+        parentId,
+        kind: sheet,
+        preferredDate:
+          sheet === 'reschedule' ? date.toISOString() : undefined,
+        reason: reason.trim(),
+      });
+      setSheet(null);
+      setReason('');
+      Alert.alert(
+        'We have your request',
+        sheet === 'reschedule'
+          ? 'The studio will call you to confirm the new date. Nothing has changed yet.'
+          : 'The studio will call you about this. Your booking is not cancelled yet.',
+      );
+    } catch (err) {
+      Alert.alert(
+        'Could not send',
+        err instanceof Error
+          ? err.message
+          : 'Please try again, or call the studio.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (pending) {
+    return (
+      <View style={styles.pendingCard}>
+        <Ionicons name="time-outline" size={20} color={COLORS.accent} />
+        <View style={styles.pendingText}>
+          <Text style={styles.pendingTitle}>
+            {pending.kind === 'cancel'
+              ? 'Cancellation request sent'
+              : 'Date change request sent'}
+          </Text>
+          <Text style={styles.pendingBody}>
+            The studio has it and will call you. Nothing has changed yet.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.title}>Something changed?</Text>
+      <Text style={styles.body}>
+        If your date moves, or you no longer need us, tell us here and we will
+        call you back.
+      </Text>
+
+      <View style={styles.row}>
+        <Pressable
+          onPress={() => setSheet('reschedule')}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Ask to change the date"
+        >
+          <Ionicons name="calendar-outline" size={19} color={COLORS.accent} />
+          <Text style={styles.actionText}>Change the date</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setSheet('cancel')}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Ask to cancel this booking"
+        >
+          <Ionicons
+            name="close-circle-outline"
+            size={19}
+            color={COLORS.textSecondary}
+          />
+          <Text style={[styles.actionText, styles.actionTextMuted]}>
+            Cancel booking
+          </Text>
+        </Pressable>
+      </View>
+
+      <Modal
+        visible={sheet !== null}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setSheet(null)}
+      >
+        <View style={styles.backdrop}>
+          <View style={styles.sheet}>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Text style={styles.sheetTitle}>
+                {sheet === 'cancel'
+                  ? 'Cancel this booking?'
+                  : 'Which date suits you?'}
+              </Text>
+              <Text style={styles.sheetBody}>
+                {sheet === 'cancel'
+                  ? 'We will call you to talk about it first. Nothing is cancelled until then.'
+                  : 'Pick the date you would prefer. We will call you to confirm if we are free.'}
+              </Text>
+
+              {sheet === 'reschedule' && (
+                <>
+                  <Pressable
+                    onPress={() => setShowPicker(true)}
+                    style={({ pressed }) => [
+                      styles.dateBox,
+                      pressed && styles.pressed,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Choose a date"
+                  >
+                    <Ionicons
+                      name="calendar"
+                      size={20}
+                      color={COLORS.accent}
+                    />
+                    <Text style={styles.dateText}>{formatDay(date)}</Text>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={18}
+                      color={COLORS.textTertiary}
+                    />
+                  </Pressable>
+
+                  {showPicker && (
+                    <DateTimePicker
+                      value={date}
+                      mode="date"
+                      minimumDate={new Date()}
+                      display={Platform.OS === 'ios' ? 'inline' : 'default'}
+                      onChange={(_e, selected) => {
+                        if (Platform.OS !== 'ios') setShowPicker(false);
+                        if (selected) setDate(selected);
+                      }}
+                    />
+                  )}
+                </>
+              )}
+
+              <Text style={styles.label}>
+                Tell us why {sheet === 'cancel' ? '' : '(optional)'}
+              </Text>
+              <TextInput
+                value={reason}
+                onChangeText={setReason}
+                placeholder={
+                  sheet === 'cancel'
+                    ? 'For example: the wedding is postponed'
+                    : 'For example: the muhurtham changed'
+                }
+                placeholderTextColor={COLORS.textTertiary}
+                multiline
+                style={styles.input}
+              />
+
+              <GoldButton
+                title={
+                  submitting
+                    ? 'Sending…'
+                    : sheet === 'cancel'
+                      ? 'Send cancellation request'
+                      : 'Send date request'
+                }
+                onPress={() => void submit()}
+                disabled={submitting}
+              />
+              {submitting && (
+                <ActivityIndicator
+                  color={COLORS.accent}
+                  style={styles.spinner}
+                />
+              )}
+              <OutlineButton
+                title="Go back"
+                onPress={() => setSheet(null)}
+                style={styles.backBtn}
+              />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bgCard,
+    padding: 20,
+  },
+  title: {
+    fontFamily: FONTS.headingMedium,
+    fontSize: TYPE.section,
+    color: COLORS.textPrimary,
+  },
+  body: {
+    marginTop: 8,
+    fontFamily: FONTS.body,
+    fontSize: TYPE.body,
+    lineHeight: 23,
+    color: COLORS.textSecondary,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 16,
+  },
+  action: {
+    flex: 1,
+    minHeight: TAP_MIN,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.bgElevated,
+  },
+  actionText: {
+    fontFamily: FONTS.bodyMedium,
+    fontSize: TYPE.bodySm,
+    color: COLORS.textPrimary,
+    textAlign: 'center',
+    flexShrink: 1,
+  },
+  actionTextMuted: {
+    color: COLORS.textSecondary,
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+  pendingCard: {
+    flexDirection: 'row',
+    gap: 12,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.32)',
+    backgroundColor: 'rgba(201,168,76,0.08)',
+    padding: 18,
+  },
+  pendingText: {
+    flex: 1,
+  },
+  pendingTitle: {
+    fontFamily: FONTS.headingMedium,
+    fontSize: TYPE.bodyLg,
+    color: COLORS.textPrimary,
+  },
+  pendingBody: {
+    marginTop: 5,
+    fontFamily: FONTS.body,
+    fontSize: TYPE.bodySm,
+    lineHeight: 21,
+    color: COLORS.textSecondary,
+  },
+  backdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.68)',
+  },
+  sheet: {
+    maxHeight: '88%',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    backgroundColor: COLORS.bgCard,
+    borderTopWidth: 1,
+    borderColor: COLORS.borderStrong,
+    padding: 22,
+    paddingBottom: 34,
+  },
+  sheetTitle: {
+    fontFamily: FONTS.heading,
+    fontSize: TYPE.title,
+    color: COLORS.textPrimary,
+  },
+  sheetBody: {
+    marginTop: 8,
+    fontFamily: FONTS.body,
+    fontSize: TYPE.body,
+    lineHeight: 23,
+    color: COLORS.textSecondary,
+  },
+  dateBox: {
+    marginTop: 18,
+    minHeight: TAP_MIN,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.bgElevated,
+  },
+  dateText: {
+    flex: 1,
+    fontFamily: FONTS.bodyMedium,
+    fontSize: TYPE.body,
+    color: COLORS.textPrimary,
+  },
+  label: {
+    marginTop: 20,
+    marginBottom: 8,
+    fontFamily: FONTS.bodyMedium,
+    fontSize: TYPE.bodySm,
+    color: COLORS.textSecondary,
+  },
+  input: {
+    minHeight: 92,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.bgElevated,
+    padding: 14,
+    fontFamily: FONTS.body,
+    fontSize: TYPE.body,
+    color: COLORS.textPrimary,
+    textAlignVertical: 'top',
+    marginBottom: 20,
+  },
+  spinner: {
+    marginTop: 12,
+  },
+  backBtn: {
+    marginTop: 12,
+  },
+});

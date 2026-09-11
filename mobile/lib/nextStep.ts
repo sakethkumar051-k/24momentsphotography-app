@@ -4,15 +4,14 @@ import type {
   BookingQuotation,
   InstallmentDocument,
   ProgressStage,
+  WeddingDocument,
 } from '../types';
 
 export type NextStepTone = 'gold' | 'calm' | 'success' | 'danger';
 
 export type NextStepAction =
   | 'accept_quote'
-  | 'pay_advance'
-  | 'pay_balance'
-  | 'pay_installment'
+  | 'pay_studio_cash'
   | 'rate'
   | 'view_photos'
   | null;
@@ -88,6 +87,29 @@ export function bookingNextStep(
   booking: BookingDocument,
   opts: { installments: InstallmentDocument[]; hasRated: boolean; photosCount: number },
 ): BookingNextStep {
+  // A cancelled or declined booking must never ask for money, whatever the
+  // quotation and advance fields still say.
+  if (booking.status === 'cancelled') {
+    return {
+      key: 'cancelled',
+      eyebrow: 'CANCELLED',
+      title: 'This booking is cancelled',
+      body: 'Nothing more to pay. Call us if you would like to book again.',
+      action: null,
+      tone: 'calm',
+    };
+  }
+  if (booking.status === 'declined') {
+    return {
+      key: 'declined',
+      eyebrow: 'NOT AVAILABLE',
+      title: 'We could not take this booking',
+      body: 'Please call us and we will help you find another date.',
+      action: null,
+      tone: 'calm',
+    };
+  }
+
   const quotation: BookingQuotation | undefined = booking.quotation;
   const usesV2 = !!quotation;
   const qStatus = quotation?.status;
@@ -132,9 +154,9 @@ export function bookingNextStep(
       return {
         key: 'advance_requested',
         eyebrow: 'STEP 2 · ADVANCE',
-        title: 'Pay your advance to confirm the date',
-        body: 'Your full dashboard unlocks right after. The rest can be paid in installments later.',
-        action: 'pay_advance',
+        title: 'Pay your advance in cash at the studio',
+        body: 'Bring this amount in cash to confirm your shoot date. The studio will record it and unlock your booking.',
+        action: 'pay_studio_cash',
         amountPaise: booking.advance?.amount ?? null,
         tone: 'gold',
       };
@@ -142,8 +164,8 @@ export function bookingNextStep(
     return {
       key: 'advance_waiting',
       eyebrow: 'STEP 2 · ADVANCE',
-      title: 'Advance request coming',
-      body: 'You accepted the quotation. The studio will now send your advance payment request.',
+      title: 'Advance amount coming',
+      body: 'You accepted the quotation. The studio will tell you how much cash to bring next.',
       action: null,
       tone: 'calm',
     };
@@ -151,27 +173,18 @@ export function bookingNextStep(
 
   // ── Legacy flow (no quotation): direct balance payment ───────
   if (!usesV2) {
-    if (booking.paymentStatus === 'requested') {
-      return {
-        key: 'balance_requested',
-        eyebrow: 'PAYMENT',
-        title: 'Payment requested',
-        body: 'Tap below to complete your payment through our secure gateway.',
-        action: 'pay_balance',
-        amountPaise: booking.price ?? null,
-        tone: 'gold',
-      };
-    }
-    if (booking.paymentStatus === 'failed') {
-      return {
-        key: 'balance_failed',
-        eyebrow: 'PAYMENT',
-        title: 'Payment did not go through',
-        body: 'No money was deducted for failed attempts. Please try again.',
-        action: 'pay_balance',
-        amountPaise: booking.price ?? null,
-        tone: 'danger',
-      };
+    if (booking.paymentStatus === 'requested' || booking.paymentStatus === 'unpaid') {
+      if (booking.price && booking.price > 0 && booking.status !== 'pending') {
+        return {
+          key: 'balance_cash_due',
+          eyebrow: 'PAYMENT',
+          title: 'Pay the studio in cash',
+          body: 'There is no online payment in the app. Please pay this amount in cash at the studio.',
+          action: 'pay_studio_cash',
+          amountPaise: booking.price ?? null,
+          tone: 'gold',
+        };
+      }
     }
   }
 
@@ -186,8 +199,8 @@ export function bookingNextStep(
         total > 1
           ? `Installment ${pendingInst.installmentNumber ?? ''} of ${total} is due`
           : 'An installment is due',
-      body: 'Secure payments accepted via UPI, cards and netbanking.',
-      action: 'pay_installment',
+      body: 'Please pay this amount in cash at the studio. There is no online payment in the app.',
+      action: 'pay_studio_cash',
       amountPaise: pendingInst.amount ?? null,
       installmentId: pendingInst.id,
       installmentNumber: pendingInst.installmentNumber,
@@ -199,8 +212,8 @@ export function bookingNextStep(
     return {
       key: 'balance_unpaid_legacy',
       eyebrow: 'PAYMENT',
-      title: 'Awaiting payment request',
-      body: 'The studio will send your payment request shortly. Nothing to do right now.',
+      title: 'Awaiting amount from the studio',
+      body: 'The studio will tell you how much cash to bring. Nothing to pay in the app.',
       action: null,
       tone: 'calm',
     };
@@ -241,4 +254,135 @@ export function bookingNextStep(
     action: null,
     tone: 'calm',
   };
+}
+
+/**
+ * Wedding counterpart of {@link bookingNextStep}. Same contract so the home
+ * screen can rank booking and wedding steps against each other and show the
+ * customer exactly one instruction.
+ */
+export function weddingNextStep(
+  wedding: WeddingDocument,
+  opts: { installments: InstallmentDocument[] },
+): BookingNextStep {
+  if (wedding.status === 'cancelled') {
+    return {
+      key: 'w_cancelled',
+      eyebrow: 'CANCELLED',
+      title: 'This booking is cancelled',
+      body: 'Nothing more to pay. Call us if you would like to book again.',
+      action: null,
+      tone: 'calm',
+    };
+  }
+
+  const qStatus = wedding.quotation?.status;
+  const advanceStatus: AdvanceStatus = wedding.advance?.status ?? 'not_requested';
+
+  if (advanceStatus !== 'paid') {
+    if (qStatus === 'sent' || qStatus === 'revised') {
+      return {
+        key: 'w_quote_sent',
+        eyebrow: 'STEP 1 · PRICE',
+        title: 'Your price is ready',
+        body: 'Look at the price below. If it is fine, tap Accept to go ahead.',
+        action: 'accept_quote',
+        tone: 'gold',
+      };
+    }
+    if (qStatus === 'accepted') {
+      if (advanceStatus === 'requested') {
+        return {
+          key: 'w_advance_requested',
+          eyebrow: 'STEP 2 · BOOKING AMOUNT',
+          title: 'Pay the booking amount in cash at the studio',
+          body: 'Once the studio records this cash, your dates are locked and you can see every event.',
+          action: 'pay_studio_cash',
+          amountPaise: wedding.advance?.amount ?? null,
+          tone: 'gold',
+        };
+      }
+      return {
+        key: 'w_advance_waiting',
+        eyebrow: 'STEP 2 · BOOKING AMOUNT',
+        title: 'We are preparing your booking amount',
+        body: 'You accepted the price. We will tell you how much cash to bring shortly.',
+        action: null,
+        tone: 'calm',
+      };
+    }
+    if (qStatus === 'rejected') {
+      return {
+        key: 'w_quote_rejected',
+        eyebrow: 'PRICE',
+        title: 'We are making a new price for you',
+        body: 'Nothing to pay right now. We will send a new price soon.',
+        action: null,
+        tone: 'calm',
+      };
+    }
+    return {
+      key: 'w_quote_draft',
+      eyebrow: 'STEP 1 · PRICE',
+      title: 'We are preparing your price',
+      body: 'We received your details. Your price will reach you within a day.',
+      action: null,
+      tone: 'calm',
+    };
+  }
+
+  const pendingInst = firstRequestedInstallment(opts.installments ?? []);
+  if (pendingInst) {
+    const total = wedding.totalInstallments ?? (opts.installments?.length || 0);
+    return {
+      key: 'w_installment_due',
+      eyebrow: 'PAYMENT',
+      title:
+        total > 1
+          ? `Part payment ${pendingInst.installmentNumber ?? ''} of ${total} is due`
+          : 'A part payment is due',
+      body: 'Please pay this amount in cash at the studio. There is no online payment in the app.',
+      action: 'pay_studio_cash',
+      amountPaise: pendingInst.amount ?? null,
+      installmentId: pendingInst.id,
+      installmentNumber: pendingInst.installmentNumber,
+      tone: 'gold',
+    };
+  }
+
+  if (wedding.status === 'delivered') {
+    return {
+      key: 'w_delivered',
+      eyebrow: 'DONE',
+      title: 'Everything is delivered',
+      body: 'Thank you for trusting us with your wedding.',
+      action: 'view_photos',
+      tone: 'success',
+    };
+  }
+
+  return {
+    key: 'w_active',
+    eyebrow: 'CONFIRMED',
+    title: 'Your dates are booked',
+    body: 'Open your wedding to see each event, your crew and your photos.',
+    action: null,
+    tone: 'calm',
+  };
+}
+
+/** Pay/accept steps outrank waiting states when we can only show one thing. */
+export function nextStepUrgency(step: BookingNextStep): number {
+  switch (step.action) {
+    case 'accept_quote':
+      return 100;
+    case 'pay_studio_cash':
+      return 95;
+    case 'view_photos':
+      return 60;
+    case 'rate':
+      return 40;
+    default:
+      return step.tone === 'danger' ? 80 : 10;
+  }
 }

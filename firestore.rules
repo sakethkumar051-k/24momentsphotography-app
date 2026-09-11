@@ -44,9 +44,46 @@ service cloud.firestore {
         );
     }
 
+    // ── settings ───────────────────────────────────────────────────────────
+    // Studio-wide configuration the apps read: the support phone number shown
+    // on every "call us" affordance, and the reusable quotation packages the
+    // admin maintains. Readable by any signed-in user (there is nothing secret
+    // here), writable only by admins.
+    match /settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ── packages (reusable quotation templates) ────────────────────────────
+    match /packages/{packageId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ── changeRequests (date change / cancellation asks) ───────────────────
+    // Written only through the callable so one open request per booking and the
+    // admin notification fan-out are guaranteed. Customers read their own.
+    match /changeRequests/{requestId} {
+      allow read: if isAdmin();
+      allow read: if isSignedIn() && resource.data.customerId == request.auth.uid;
+      allow write: if false;
+    }
+
+    // ── wedding events, collection-group scope ─────────────────────────────
+    // The admin Schedule page queries every event across all weddings at once.
+    // Nested `match /weddings/{id}/events/{eventId}` rules do not apply to
+    // collection group queries, so admins need this explicit grant. Writes stay
+    // on the nested rule, which carries the per-role restrictions.
+    match /{path=**}/events/{eventId} {
+      allow read: if isAdmin();
+    }
+
     // ── users ──────────────────────────────────────────────────────────────
     match /users/{userId} {
-      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      // Separate allows so admin list queries (crew/customers) are not forced
+      // to filter by document id.
+      allow read: if isAdmin();
+      allow read: if isSignedIn() && request.auth.uid == userId;
 
       // Users can only create their own document as a customer (admins create
       // photographers via the Admin SDK, which bypasses rules).
@@ -55,13 +92,16 @@ service cloud.firestore {
         && request.resource.data.role == 'customer'
         && request.resource.data.uid == userId;
 
-      // Self-updates can't escalate role or reactivate a deactivated account.
-      // Deactivation is one-way (account deletion); admins can update anything.
+      // Self-updates: profile + FCM + one-way deactivation. Role, uid, email
+      // and other privileged keys cannot be changed from the client.
       allow update: if isSignedIn() && (
         isAdmin()
         || (
           request.auth.uid == userId
           && request.resource.data.role == resource.data.role
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['name', 'phone', 'updatedAt', 'fcmToken', 'isActive', 'deletedAt'])
           && (
             request.resource.data.isActive == resource.data.isActive
             || (resource.data.isActive == true && request.resource.data.isActive == false)
@@ -73,9 +113,11 @@ service cloud.firestore {
 
     // ── bookings ──────────────────────────────────────────────────────────
     match /bookings/{bookingId} {
+      // Separate allows so admin collection-lists are not forced to filter
+      // by customerId / photographerId (OR + resource.data fails unfiltered queries).
+      allow read: if isAdmin();
       allow read: if isSignedIn() && (
-        isAdmin()
-        || resource.data.customerId == request.auth.uid
+        resource.data.customerId == request.auth.uid
         || resource.data.assignedPhotographerId == request.auth.uid
       );
 
@@ -98,43 +140,11 @@ service cloud.firestore {
       allow update: if isSignedIn() && (
         isAdmin()
         || (
+          // Assigned crew may only start/complete the job. Money, quotation,
+          // assignment, delivery, and progress stay on Admin SDK / callables.
           resource.data.assignedPhotographerId == request.auth.uid
-          // Photographers can only change status and add a rating-visibility flag,
-          // never edit price/payment/assignment/customer/quotation/advance fields.
-          // `price` may be absent on newly-created bookings; comparing missing
-          // map keys raises in rules and denies, so guard absence explicitly.
-          && request.resource.data.customerId == resource.data.customerId
-          && request.resource.data.assignedPhotographerId == resource.data.assignedPhotographerId
-          && (
-            (!('price' in request.resource.data) && !('price' in resource.data))
-            || request.resource.data.price == resource.data.price
-          )
-          && request.resource.data.paymentStatus == resource.data.paymentStatus
-          && request.resource.data.paymentId == resource.data.paymentId
-          && request.resource.data.paymentOrderId == resource.data.paymentOrderId
-          // Quotation/advance must stay untouched INCLUDING when absent — the
-          // one-sided guard above would let a writer ADD a map that the doc
-          // doesn't have yet.
-          && ((!('quotation' in request.resource.data) && !('quotation' in resource.data)) || request.resource.data.quotation == resource.data.quotation)
-          && ((!('advance' in request.resource.data) && !('advance' in resource.data)) || request.resource.data.advance == resource.data.advance)
-        )
-        || (
-          // Customers can submit a rating and nothing else.
-          // Quotation/advance are managed only through trusted cloud functions
-          // (Admin SDK), so client-side writes must leave them unchanged.
-          resource.data.customerId == request.auth.uid
-          && request.resource.data.customerId == resource.data.customerId
-          && request.resource.data.status == resource.data.status
-          && (
-            (!('price' in request.resource.data) && !('price' in resource.data))
-            || request.resource.data.price == resource.data.price
-          )
-          && request.resource.data.paymentStatus == resource.data.paymentStatus
-          && request.resource.data.assignedPhotographerId == resource.data.assignedPhotographerId
-          // Same absence rule as the photographer branch: quotation/advance
-          // must be unchanged, including "absent on both sides".
-          && ((!('quotation' in request.resource.data) && !('quotation' in resource.data)) || request.resource.data.quotation == resource.data.quotation)
-          && ((!('advance' in request.resource.data) && !('advance' in resource.data)) || request.resource.data.advance == resource.data.advance)
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status', 'updatedAt'])
         )
       );
       allow delete: if false;
@@ -159,10 +169,9 @@ service cloud.firestore {
 
     // ── payments ──────────────────────────────────────────────────────────
     match /payments/{paymentId} {
-      allow read: if isSignedIn() && (
-        isAdmin()
-        || resource.data.customerId == request.auth.uid
-      );
+      allow read: if isAdmin();
+      allow read: if isSignedIn()
+        && resource.data.customerId == request.auth.uid;
       // Writes happen exclusively from trusted server code (Admin SDK bypasses
       // rules), so no client writes are allowed.
       allow write: if false;
@@ -269,11 +278,25 @@ service cloud.firestore {
             || request.auth.uid in get(/databases/$(database)/documents/weddings/$(resource.data.weddingId)/events/$(resource.data.weddingEventId)).data.groomSide.videographerIds
           );
       }
-      allow read: if isAdmin()
-        || (
-          isActiveUser() && isTeamMember()
-          && (isBookingCrew() || isEventCrew())
-        );
+      allow read: if isAdmin();
+      allow read: if isActiveUser() && isTeamMember()
+        && (isBookingCrew() || isEventCrew());
+      allow write: if isAdmin();
+    }
+
+    // ── gearAssets ────────────────────────────────────────────────────────
+    // Studio equipment inventory. Admin manages; team + admin can read.
+    match /gearAssets/{assetId} {
+      allow read: if isAdmin();
+      allow read: if isSignedIn() && isTeamMember();
+      allow write: if isAdmin();
+    }
+
+    // ── gearCheckouts ─────────────────────────────────────────────────────
+    // Check-out ledger for gear. Admin writes; team + admin can read.
+    match /gearCheckouts/{checkoutId} {
+      allow read: if isAdmin();
+      allow read: if isSignedIn() && isTeamMember();
       allow write: if isAdmin();
     }
 
@@ -281,10 +304,9 @@ service cloud.firestore {
     // Admin manages assignments. Assignees can read their own assignments
     // and update status / startedAt / completedAt fields on them.
     match /workAssignments/{assignmentId} {
-      allow read: if isSignedIn() && (
-        isAdmin()
-        || resource.data.assigneeUid == request.auth.uid
-      );
+      allow read: if isAdmin();
+      allow read: if isSignedIn()
+        && resource.data.assigneeUid == request.auth.uid;
       allow create: if isAdmin();
       allow update: if isAdmin()
         || (
@@ -319,7 +341,13 @@ service cloud.firestore {
         isAdmin()
         || resource.data.userId == request.auth.uid
       );
-      allow write: if false;
+      // Recipients may mark their own notification read — and nothing else, so
+      // the title/body/payload written by the server stay trustworthy.
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['read']);
+      allow create, delete: if false;
     }
 
     // ── certificates (server writes only; crew read their own) ────────────
@@ -335,11 +363,9 @@ service cloud.firestore {
 
     // ── weddings ──────────────────────────────────────────────────────────
     match /weddings/{weddingId} {
-      allow read: if isSignedIn() && (
-        isAdmin()
-        || (isActiveUser() && isCustomer()
-            && resource.data.customerId == request.auth.uid)
-      );
+      allow read: if isAdmin();
+      allow read: if isSignedIn() && isActiveUser() && isCustomer()
+        && resource.data.customerId == request.auth.uid;
 
       // Customers create inquiries only — all financial fields start empty.
       allow create: if isActiveUser()
@@ -371,6 +397,10 @@ service cloud.firestore {
               || request.auth.uid in resource.data.brideSide.videographerIds
               || request.auth.uid in resource.data.groomSide.photographerIds
               || request.auth.uid in resource.data.groomSide.videographerIds
+              || (
+                'assignedCrewUids' in resource.data
+                && request.auth.uid in resource.data.assignedCrewUids
+              )
             )
           )
         );
@@ -420,9 +450,33 @@ service cloud.firestore {
             && ((!('groomName' in request.resource.data) && !('groomName' in resource.data)) || request.resource.data.groomName == resource.data.groomName)
             && ((!('customerName' in request.resource.data) && !('customerName' in resource.data)) || request.resource.data.customerName == resource.data.customerName)
             && ((!('customerPhone' in request.resource.data) && !('customerPhone' in resource.data)) || request.resource.data.customerPhone == resource.data.customerPhone)
+            && ((!('assignedCrewUids' in request.resource.data) && !('assignedCrewUids' in resource.data)) || request.resource.data.assignedCrewUids == resource.data.assignedCrewUids)
           );
 
         allow delete: if isAdmin();
+
+        // Crew ↔ studio chat on this event. Writes go through sendStudioMessage.
+        match /messages/{msgId} {
+          allow read: if isSignedIn() && (
+            isAdmin()
+            || (
+              isActiveUser()
+              && (
+                request.auth.uid == get(/databases/$(database)/documents/weddings/$(weddingId)/events/$(eventId)).data.brideSide.teamLeadId
+                || request.auth.uid == get(/databases/$(database)/documents/weddings/$(weddingId)/events/$(eventId)).data.groomSide.teamLeadId
+                || request.auth.uid in get(/databases/$(database)/documents/weddings/$(weddingId)/events/$(eventId)).data.brideSide.photographerIds
+                || request.auth.uid in get(/databases/$(database)/documents/weddings/$(weddingId)/events/$(eventId)).data.brideSide.videographerIds
+                || request.auth.uid in get(/databases/$(database)/documents/weddings/$(weddingId)/events/$(eventId)).data.groomSide.photographerIds
+                || request.auth.uid in get(/databases/$(database)/documents/weddings/$(weddingId)/events/$(eventId)).data.groomSide.videographerIds
+                || (
+                  'assignedCrewUids' in get(/databases/$(database)/documents/weddings/$(weddingId)/events/$(eventId)).data
+                  && request.auth.uid in get(/databases/$(database)/documents/weddings/$(weddingId)/events/$(eventId)).data.assignedCrewUids
+                )
+              )
+            )
+          );
+          allow create, update, delete: if false;
+        }
       }
 
       // Per-wedding chat (admin <> customer).
@@ -443,25 +497,40 @@ service cloud.firestore {
 
     // ── installments (server writes only) ─────────────────────────────────
     match /installments/{installmentId} {
-      allow read: if isSignedIn() && (
-        isAdmin()
-        || (
-          isActiveUser()
-          && isCustomer()
-          && (
-            (
-              'weddingId' in resource.data
-              && resource.data.weddingId != null
-              && get(/databases/$(database)/documents/weddings/$(resource.data.weddingId)).data.customerId == request.auth.uid
-            )
-            || (
-              'bookingId' in resource.data
-              && resource.data.bookingId != null
-              && get(/databases/$(database)/documents/bookings/$(resource.data.bookingId)).data.customerId == request.auth.uid
-            )
+      allow read: if isAdmin();
+      allow read: if isSignedIn()
+        && isActiveUser()
+        && isCustomer()
+        && (
+          (
+            'weddingId' in resource.data
+            && resource.data.weddingId != null
+            && get(/databases/$(database)/documents/weddings/$(resource.data.weddingId)).data.customerId == request.auth.uid
           )
-        )
-      );
+          || (
+            'bookingId' in resource.data
+            && resource.data.bookingId != null
+            && get(/databases/$(database)/documents/bookings/$(resource.data.bookingId)).data.customerId == request.auth.uid
+          )
+        );
+      allow write: if false;
+    }
+
+    // ── invoices (legacy GST docs, if any remain) ─────────────────────────
+    // GST invoicing was removed. Rules stay so leftover documents are not
+    // world-readable. Clients cannot write; no new invoices are created.
+    match /invoices/{invoiceId} {
+      // Separate allows so an admin collection-list is not forced to filter
+      // by customerId (OR with resource.data makes unfiltered queries fail).
+      allow read: if isAdmin();
+      allow read: if isSignedIn()
+        && resource.data.customerId == request.auth.uid;
+      allow write: if false;
+    }
+
+    // ── counters (invoice sequence; Admin SDK only) ───────────────────────
+    match /counters/{counterId} {
+      allow read: if isAdmin();
       allow write: if false;
     }
   }

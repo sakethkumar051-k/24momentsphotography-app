@@ -9,6 +9,8 @@ import FloatingCircleTabBar, {
 const HIDDEN_TAB_ROUTES = new Set([
   'book',
   'booking/[id]',
+  'booking/[id]/index',
+  'booking/[id]/chat',
   'booking-confirmed',
   'wedding-inquiry',
   'wedding-submitted',

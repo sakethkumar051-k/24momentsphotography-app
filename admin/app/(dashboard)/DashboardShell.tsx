@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import {
   LayoutDashboard,
   Calendar,
+  CalendarDays,
   Camera,
   Users,
   HardDrive,
@@ -15,6 +16,8 @@ import {
   Heart,
   LogOut,
   Menu,
+  Package,
+  Settings,
   X,
   Search as SearchIcon,
 } from 'lucide-react';
@@ -23,12 +26,15 @@ import { CommandPalette } from '@/components/CommandPalette';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/schedule', label: 'Schedule', icon: CalendarDays },
   { href: '/weddings', label: 'Weddings', icon: Heart },
   { href: '/bookings', label: 'Bookings', icon: Calendar },
   { href: '/photographers', label: 'Crew', icon: Camera },
   { href: '/customers', label: 'Customers', icon: Users },
+  { href: '/packages', label: 'Packages', icon: Package },
   { href: '/storage', label: 'Storage', icon: HardDrive },
   { href: '/reports', label: 'Finance', icon: BarChart3 },
+  { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
 export default function DashboardShell({

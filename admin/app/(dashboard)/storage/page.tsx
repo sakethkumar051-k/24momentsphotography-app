@@ -1,22 +1,11 @@
 'use client';
 
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, Component, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  collection,
-  query,
-  orderBy,
-  limit,
-  getDocs,
-  doc,
-  addDoc,
-  updateDoc,
-  serverTimestamp,
-} from 'firebase/firestore';
-import { clientDb } from '@/lib/firebase-client';
-import { useAdminAuthUid } from '@/hooks/useAdminAuthUid';
+import { adminGet, adminSend } from '@/lib/admin-fetch';
 import { formatDate, shortId, cn } from '@/lib/utils';
 import AdminTopbar from '@/components/ui/AdminTopbar';
+import { GearAssetsPanel } from '@/components/GearAssetsPanel';
 import {
   HardDrive,
   Plus,
@@ -26,21 +15,46 @@ import {
   Loader2,
   FolderOpen,
   MapPin,
-  ChevronDown,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
+
+type StorageTab = 'disks' | 'gear';
+
+class PanelErrorBoundary extends Component<
+  { children: ReactNode; fallback: string },
+  { message: string | null }
+> {
+  state = { message: null as string | null };
+  static getDerivedStateFromError(err: Error) {
+    return { message: err.message || 'Something went wrong' };
+  }
+  render() {
+    if (this.state.message) {
+      return (
+        <p className="text-sm text-red-400 py-6">
+          {this.props.fallback}: {this.state.message}
+        </p>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 // ─── Types ──────────────────────────────────────────────────
 interface StorageRow {
   id: string;
-  bookingId: string;
+  bookingId?: string | null;
   bookingRef: string;
   diskName: string;
   driveNumber: string;
   physicalLocation: string;
   folderPath: string;
   notes: string;
-  createdAt: { toDate: () => Date };
-  updatedAt: { toDate: () => Date };
+  parentType?: string;
+  weddingId?: string | null;
+  createdAt?: { toDate: () => Date };
+  updatedAt?: { toDate: () => Date };
 }
 
 interface BookingSearchResult {
@@ -71,38 +85,23 @@ const emptyForm: FormData = {
 };
 
 // ─── Hooks ──────────────────────────────────────────────────
-function useStorageRecords() {
+function useStoragePageData() {
   return useQuery({
-    queryKey: ['storage-records'],
+    queryKey: ['storage-page'],
     queryFn: async () => {
-      const snap = await getDocs(
-        query(
-          collection(clientDb, 'storageRecords'),
-          orderBy('createdAt', 'desc'),
-          limit(500),
-        ),
-      );
-      return snap.docs.map((d) => ({ id: d.id, ...d.data() } as StorageRow));
+      const res = await adminGet('/api/admin/storage-records');
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(
+          (body as { error?: string }).error ||
+            `Failed to load storage (${res.status})`,
+        );
+      }
+      return (await res.json()) as {
+        records: StorageRow[];
+        bookings: BookingSearchResult[];
+      };
     },
-  });
-}
-
-function useBookingSearch() {
-  return useQuery({
-    queryKey: ['booking-search-list'],
-    queryFn: async () => {
-      const snap = await getDocs(
-        query(
-          collection(clientDb, 'bookings'),
-          orderBy('createdAt', 'desc'),
-          limit(500),
-        ),
-      );
-      return snap.docs.map(
-        (d) => ({ id: d.id, ...d.data() } as BookingSearchResult),
-      );
-    },
-    staleTime: 60_000,
   });
 }
 
@@ -144,28 +143,46 @@ function ModalInput({
 // MAIN PAGE
 // ═══════════════════════════════════════════════════════════════
 export default function StoragePage() {
-  const { data: records, isLoading } = useStorageRecords();
+  const { data, isLoading, isError, error } = useStoragePageData();
+  const records = data?.records;
+  const allBookings = data?.bookings;
   const queryClient = useQueryClient();
-  const adminUid = useAdminAuthUid();
+  const [tab, setTab] = useState<StorageTab>('disks');
   const [searchQuery, setSearchQuery] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingRecord, setEditingRecord] = useState<StorageRow | null>(null);
   const [form, setForm] = useState<FormData>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: 'success' | 'error';
+  } | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const filtered = useMemo(() => {
     if (!records) return [];
     if (!searchQuery) return records;
     const q = searchQuery.toLowerCase();
-    return records.filter(
-      (r) =>
-        r.bookingRef?.toLowerCase().includes(q) ||
-        r.diskName?.toLowerCase().includes(q) ||
-        r.driveNumber?.toLowerCase().includes(q) ||
-        r.physicalLocation?.toLowerCase().includes(q) ||
-        r.bookingId?.toLowerCase().includes(q),
-    );
+    return records.filter((r) => {
+      const hay = [
+        r.bookingRef,
+        r.diskName,
+        r.driveNumber,
+        r.physicalLocation,
+        r.bookingId,
+        r.weddingId,
+        r.folderPath,
+      ]
+        .map((v) => String(v ?? '').toLowerCase())
+        .join(' ');
+      return hay.includes(q);
+    });
   }, [records, searchQuery]);
 
   function openAdd() {
@@ -177,7 +194,7 @@ export default function StoragePage() {
   function openEdit(record: StorageRow) {
     setEditingRecord(record);
     setForm({
-      bookingId: record.bookingId,
+      bookingId: record.bookingId ?? '',
       bookingRef: record.bookingRef,
       diskName: record.diskName,
       driveNumber: record.driveNumber,
@@ -190,27 +207,20 @@ export default function StoragePage() {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!editingRecord && !adminUid) {
-      setSaveError('Not signed in');
-      return;
-    }
     setSaveError(null);
     setSaving(true);
     try {
-      if (editingRecord) {
-        await updateDoc(doc(clientDb, 'storageRecords', editingRecord.id), {
-          ...form,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await addDoc(collection(clientDb, 'storageRecords'), {
-          ...form,
-          createdByAdminId: adminUid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+      const res = await adminSend('/api/admin/storage-records', {
+        method: editingRecord ? 'PATCH' : 'POST',
+        json: editingRecord ? { id: editingRecord.id, ...form } : form,
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(
+          (body as { error?: string }).error || 'Could not save record',
+        );
       }
-      queryClient.invalidateQueries({ queryKey: ['storage-records'] });
+      queryClient.invalidateQueries({ queryKey: ['storage-page'] });
       setShowModal(false);
     } catch (err) {
       setSaveError(
@@ -223,130 +233,208 @@ export default function StoragePage() {
 
   return (
     <div className="flex flex-col h-full animate-fade-in">
+      {toast && (
+        <div
+          className={cn(
+            'fixed top-6 right-6 z-[100] flex items-center gap-3 px-5 py-3.5 rounded-xl text-sm font-medium shadow-2xl',
+            toast.type === 'success'
+              ? 'bg-emerald-500/20 border border-emerald-500/30 text-emerald-400'
+              : 'bg-red-500/20 border border-red-500/30 text-red-400',
+          )}
+        >
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4" />
+          ) : (
+            <AlertCircle className="w-4 h-4" />
+          )}
+          {toast.message}
+        </div>
+      )}
+
       <AdminTopbar
         title="Storage"
-        sub={`${records?.length ?? 0} records`}
+        sub={
+          tab === 'disks'
+            ? `${records?.length ?? 0} disk records`
+            : 'Gear & kits'
+        }
         actions={
-          <button
-            onClick={openAdd}
-            className="flex items-center gap-[6px] px-[14px] py-[8px] rounded-[8px] font-display text-[12px] font-semibold"
-            style={{ background: '#C9A84C', color: '#1a1408' }}
-          >
-            <Plus className="w-[12px] h-[12px]" strokeWidth={2.5} />
-            Add record
-          </button>
+          tab === 'disks' ? (
+            <button
+              onClick={openAdd}
+              className="flex items-center gap-[6px] px-[14px] py-[8px] rounded-[8px] font-display text-[12px] font-semibold"
+              style={{ background: '#C9A84C', color: '#1a1408' }}
+            >
+              <Plus className="w-[12px] h-[12px]" strokeWidth={2.5} />
+              Add record
+            </button>
+          ) : undefined
         }
       />
 
+      <div
+        className="flex shrink-0"
+        style={{
+          padding: '0 22px',
+          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          gap: 4,
+        }}
+      >
+        {(
+          [
+            { id: 'disks' as const, label: 'Disks' },
+            { id: 'gear' as const, label: 'Gear & kits' },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className="text-[12px] font-medium transition-colors"
+            style={{
+              padding: '12px 14px',
+              color: tab === t.id ? '#C9A84C' : '#8A8A95',
+              borderBottom:
+                tab === t.id ? '2px solid #C9A84C' : '2px solid transparent',
+              marginBottom: -1,
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
       <div className="flex-1 overflow-auto" style={{ padding: 22 }}>
-        <div className="space-y-[14px]">
-      {/* Search */}
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search by booking, disk, location..."
-          className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-gray-500 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
-        />
-      </div>
+        {tab === 'gear' ? (
+          <PanelErrorBoundary fallback="Gear panel failed">
+            <GearAssetsPanel
+              onToast={(message, type) => setToast({ message, type })}
+            />
+          </PanelErrorBoundary>
+        ) : (
+          <PanelErrorBoundary fallback="Storage list failed">
+          <div className="space-y-[14px]">
+            {isError && (
+              <p className="text-sm text-red-400">
+                {error instanceof Error
+                  ? error.message
+                  : 'Could not load storage records.'}
+              </p>
+            )}
+            {/* Search */}
+            <div className="relative max-w-md">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by booking, disk, location..."
+                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-gray-500 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
+              />
+            </div>
 
-      {/* Table */}
-      <div className="bg-[#12121A] border border-[#2A2A3A] rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left bg-[#1A1A26]">
-                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
-                  Booking
-                </th>
-                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
-                  Disk / Drive
-                </th>
-                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
-                  Location
-                </th>
-                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
-                  Folder
-                </th>
-                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
-                  Created
-                </th>
-                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading
-                ? Array.from({ length: 4 }).map((_, i) => (
-                    <tr key={i} className="border-b border-white/5">
-                      <td className="px-5 py-4" colSpan={6}>
-                        <div className="h-4 bg-white/5 rounded animate-pulse" />
-                      </td>
+            {/* Table */}
+            <div className="bg-[#12121A] border border-[#2A2A3A] rounded-2xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left bg-[#1A1A26]">
+                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                        Booking
+                      </th>
+                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                        Disk / Drive
+                      </th>
+                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                        Location
+                      </th>
+                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                        Folder
+                      </th>
+                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                        Created
+                      </th>
+                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                        Actions
+                      </th>
                     </tr>
-                  ))
-                : filtered.map((r) => (
-                    <tr
-                      key={r.id}
-                      className="border-b border-white/5 hover:bg-[#1A1A26] transition-colors duration-150"
-                    >
-                      <td className="px-5 py-4">
-                        <p className="text-white font-medium">
-                          {r.bookingRef || shortId(r.bookingId)}
-                        </p>
-                        <p className="text-xs text-gold/70 font-mono">
-                          {shortId(r.bookingId)}
-                        </p>
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2">
-                          <HardDrive className="w-4 h-4 text-gray-500" />
-                          <div>
-                            <p className="text-gray-300">{r.diskName}</p>
-                            <p className="text-xs text-gray-500">
-                              Drive #{r.driveNumber}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4">
-                        <span className="flex items-center gap-1.5 text-gray-300">
-                          <MapPin className="w-3 h-3 text-gray-500" />
-                          {r.physicalLocation || '—'}
-                        </span>
-                      </td>
-                      <td className="px-5 py-4">
-                        <span className="flex items-center gap-1.5 text-gray-400 font-mono text-xs">
-                          <FolderOpen className="w-3 h-3 text-gray-500" />
-                          {r.folderPath || '—'}
-                        </span>
-                      </td>
-                      <td className="px-5 py-4 text-gray-400">
-                        {r.createdAt ? formatDate(r.createdAt) : '—'}
-                      </td>
-                      <td className="px-5 py-4">
-                        <button
-                          onClick={() => openEdit(r)}
-                          className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-gold transition-colors"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-            </tbody>
-          </table>
-        </div>
+                  </thead>
+                  <tbody>
+                    {isLoading
+                      ? Array.from({ length: 4 }).map((_, i) => (
+                          <tr key={i} className="border-b border-white/5">
+                            <td className="px-5 py-4" colSpan={6}>
+                              <div className="h-4 bg-white/5 rounded animate-pulse" />
+                            </td>
+                          </tr>
+                        ))
+                      : filtered.map((r) => (
+                          <tr
+                            key={r.id}
+                            className="border-b border-white/5 hover:bg-[#1A1A26] transition-colors duration-150"
+                          >
+                            <td className="px-5 py-4">
+                              <p className="text-white font-medium">
+                                {r.bookingRef ||
+                                  (r.weddingId
+                                    ? `Wedding ${shortId(r.weddingId)}`
+                                    : shortId(r.bookingId))}
+                              </p>
+                              <p className="text-xs text-gold/70 font-mono">
+                                {r.parentType === 'weddingEvent'
+                                  ? 'Wedding event'
+                                  : shortId(r.bookingId)}
+                              </p>
+                            </td>
+                            <td className="px-5 py-4">
+                              <div className="flex items-center gap-2">
+                                <HardDrive className="w-4 h-4 text-gray-500" />
+                                <div>
+                                  <p className="text-gray-300">{r.diskName}</p>
+                                  <p className="text-xs text-gray-500">
+                                    Drive #{String(r.driveNumber ?? '—')}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-5 py-4">
+                              <span className="flex items-center gap-1.5 text-gray-300">
+                                <MapPin className="w-3 h-3 text-gray-500" />
+                                {r.physicalLocation || '—'}
+                              </span>
+                            </td>
+                            <td className="px-5 py-4">
+                              <span className="flex items-center gap-1.5 text-gray-400 font-mono text-xs">
+                                <FolderOpen className="w-3 h-3 text-gray-500" />
+                                {r.folderPath || '—'}
+                              </span>
+                            </td>
+                            <td className="px-5 py-4 text-gray-400">
+                              {r.createdAt ? formatDate(r.createdAt) : '—'}
+                            </td>
+                            <td className="px-5 py-4">
+                              <button
+                                onClick={() => openEdit(r)}
+                                className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-gold transition-colors"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                  </tbody>
+                </table>
+              </div>
 
-        {!isLoading && filtered.length === 0 && (
-          <div className="text-center py-16 text-gray-500">
-            No storage records found.
+              {!isLoading && filtered.length === 0 && (
+                <div className="text-center py-16 text-gray-500">
+                  No storage records found.
+                </div>
+              )}
+            </div>
           </div>
+          </PanelErrorBoundary>
         )}
-      </div>
-        </div>
       </div>
 
       {/* Add/Edit Modal */}
@@ -388,7 +476,8 @@ function StorageModal({
   onSave: (e: React.FormEvent) => void;
   onClose: () => void;
 }) {
-  const { data: allBookings } = useBookingSearch();
+  const { data } = useStoragePageData();
+  const allBookings = data?.bookings;
   const [bookingQuery, setBookingQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);

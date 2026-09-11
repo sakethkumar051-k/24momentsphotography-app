@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -14,12 +14,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { StaggerFadeIn } from '../../components/auth/AuthEntrance';
 import { doc, updateDoc, serverTimestamp, collection, query, where, getCountFromServer } from 'firebase/firestore';
-import { sendPasswordResetEmail, signOut } from 'firebase/auth';
+import { sendPasswordResetEmail } from 'firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 
 import { auth, db } from '../../lib/firebase';
+import { signOutAndClearPush } from '../../lib/session';
+import { nameError, normalizeIndianMobile, phoneError } from '../../lib/validators';
 import { useAuth } from '../../hooks/useAuth';
 import { Card, GoldButton, OutlineButton } from '../../components/ui';
 import { COLORS, FONTS, ASYNC_STORAGE_KEYS } from '../../constants';
@@ -33,6 +35,12 @@ export default function PhotographerProfileScreen() {
   const [name, setName] = useState(userDoc?.name || '');
   const [phone, setPhone] = useState(userDoc?.phone || '');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (editing) return;
+    setName(userDoc?.name || '');
+    setPhone(userDoc?.phone || '');
+  }, [editing, userDoc?.name, userDoc?.phone]);
 
   const { data: totalJobs = 0 } = useQuery({
     queryKey: ['photographer-completed-jobs', userDoc?.uid],
@@ -74,15 +82,18 @@ export default function PhotographerProfileScreen() {
   };
 
   const handleSave = async () => {
-    if (!user || !name.trim() || !phone.trim()) {
-      Alert.alert('Error', 'Name and phone are required.');
+    if (!user) return;
+    const nErr = nameError(name);
+    const pErr = phoneError(phone);
+    if (nErr || pErr) {
+      Alert.alert('Check your details', nErr || pErr || '');
       return;
     }
     setSaving(true);
     try {
       await updateDoc(doc(db, 'users', user.uid), {
         name: name.trim(),
-        phone: phone.trim(),
+        phone: normalizeIndianMobile(phone),
         updatedAt: serverTimestamp(),
       });
       setEditing(false);
@@ -114,7 +125,7 @@ export default function PhotographerProfileScreen() {
           try {
             await AsyncStorage.removeItem(ASYNC_STORAGE_KEYS.notifications);
             await AsyncStorage.clear();
-            await signOut(auth);
+            await signOutAndClearPush();
             router.replace('/(auth)/login');
           } catch (e) {
             log.info('Error logging out', e);
@@ -125,7 +136,12 @@ export default function PhotographerProfileScreen() {
   };
 
   const openURL = (url: string) => {
-    Linking.openURL(url).catch(() => Alert.alert('Error', 'Could not open URL automatically'));
+    Linking.openURL(url).catch(() =>
+      Alert.alert(
+        'Could not open',
+        'Please try again from your browser, or contact the studio.',
+      ),
+    );
   };
 
   // Allow dynamic reading of rating or default 5.0
@@ -255,7 +271,17 @@ export default function PhotographerProfileScreen() {
             <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.listModuleRow} onPress={() => Alert.alert('Coming Soon', 'Notification preferences arriving soon!')}>
+          <TouchableOpacity
+            style={styles.listModuleRow}
+            onPress={() =>
+              Linking.openSettings().catch(() =>
+                Alert.alert(
+                  'Could not open settings',
+                  'Please open your phone Settings app and find 24 Moments.',
+                ),
+              )
+            }
+          >
             <Text style={styles.listModuleLabel}>Notification Preferences</Text>
             <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />
           </TouchableOpacity>

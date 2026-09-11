@@ -14,7 +14,7 @@ import { BottomTabBarHeightCallbackContext } from '@react-navigation/bottom-tabs
 import * as Haptics from 'expo-haptics';
 import { BlurView } from 'expo-blur';
 
-import { COLORS, FONTS } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE } from '../../constants';
 import { useNotifications } from '../../hooks/useNotifications';
 
 function safeTabHaptic() {
@@ -100,6 +100,8 @@ function TabItem({
           <Animated.Text
             style={[styles.tabLabel, { opacity: labelOpacity }]}
             numberOfLines={1}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            adjustsFontSizeToFit
           >
             {label}
           </Animated.Text>
@@ -166,8 +168,8 @@ export default function FloatingCircleTabBar({
         <View style={styles.pillInner}>
           {state.routes.map(
             (route: { key: string; name: string }, index: number) => {
-              if (hidden.has(route.name)) return null;
-              const { options } = descriptors[route.key];
+              if (hidden.has(route.name) || route.name.includes('[')) return null;
+              const { options } = descriptors[route.key] ?? {};
               const isFocused = state.index === index;
               const iconName = getIcon(route.name, isFocused);
               const label = getLabel?.(route.name);

@@ -26,7 +26,8 @@ export default function CustomerLayout() {
 
       {/* Hidden routes (not tabs) */}
       <Tabs.Screen name="book" options={{ href: null }} />
-      <Tabs.Screen name="booking/[id]" options={{ href: null }} />
+      <Tabs.Screen name="booking/[id]/index" options={{ href: null }} />
+      <Tabs.Screen name="booking/[id]/chat" options={{ href: null }} />
       <Tabs.Screen name="booking-confirmed" options={{ href: null }} />
       <Tabs.Screen name="wedding-inquiry" options={{ href: null }} />
       <Tabs.Screen name="wedding-submitted" options={{ href: null }} />

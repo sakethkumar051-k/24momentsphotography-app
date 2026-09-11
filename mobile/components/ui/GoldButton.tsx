@@ -12,7 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import { COLORS, FONTS, RADIUS } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS, TAP_MIN, TYPE } from '../../constants';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -65,7 +65,7 @@ export default function GoldButton({
     onPress();
   };
 
-  const height = size === 'md' ? 46 : 54;
+  const minHeight = size === 'md' ? TAP_MIN : 58;
 
   return (
     <AnimatedPressable
@@ -75,7 +75,7 @@ export default function GoldButton({
       disabled={disabled || loading}
       style={[
         styles.btn,
-        { height, transform: [{ scale }] },
+        { minHeight, transform: [{ scale }] },
         (disabled || loading) && styles.disabled,
         style,
       ]}
@@ -103,8 +103,10 @@ export default function GoldButton({
           <Text
             style={[
               styles.text,
-              { fontSize: size === 'md' ? 14 : 16 },
+              { fontSize: size === 'md' ? TYPE.body : TYPE.button },
             ]}
+            numberOfLines={2}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
           >
             {title}
           </Text>
@@ -120,6 +122,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     ...Platform.select({
       ios: {
         shadowColor: '#C9A84C',
@@ -150,6 +154,8 @@ const styles = StyleSheet.create({
     color: '#1A120B',
     fontFamily: FONTS.headingMedium,
     letterSpacing: 0.3,
+    textAlign: 'center',
+    flexShrink: 1,
   },
   disabled: {
     opacity: 0.4,

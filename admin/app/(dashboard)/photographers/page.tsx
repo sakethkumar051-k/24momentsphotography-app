@@ -2,18 +2,9 @@
 
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  collection,
-  query,
-  where,
-  getDocs,
-  doc,
-  updateDoc,
-  getCountFromServer,
-  serverTimestamp,
-} from 'firebase/firestore';
-import { clientDb } from '@/lib/firebase-client';
+import { adminGet, adminSend } from '@/lib/admin-fetch';
 import { cn } from '@/lib/utils';
+import { emailError, nameError, passwordError, phoneError } from '@/lib/validators';
 import AdminTopbar from '@/components/ui/AdminTopbar';
 import {
   UserPlus,
@@ -57,7 +48,7 @@ interface PhotographerRow {
   phone: string;
   role: TeamRole;
   isActive: boolean;
-  createdAt: { toDate: () => Date };
+  createdAt: unknown;
   bookingCount?: number;
 }
 
@@ -66,44 +57,16 @@ function useTeamMembers() {
     queryKey: ['team-members'],
     staleTime: 60_000,
     queryFn: async () => {
-      const snap = await getDocs(
-        query(
-          collection(clientDb, 'users'),
-          where('role', 'in', [
-            'team_lead',
-            'photographer',
-            'videographer',
-            'editor',
-          ]),
-        ),
-      );
-      const rows = snap.docs.map((d) => {
-        const data = d.data();
-        return {
-          uid: d.id,
-          name: data.name,
-          email: data.email,
-          phone: data.phone,
-          role: data.role as TeamRole,
-          isActive: data.isActive,
-          createdAt: data.createdAt,
-        } as PhotographerRow;
-      });
-      const counts = await Promise.all(
-        rows.map((r) =>
-          r.role === 'photographer'
-            ? getCountFromServer(
-                query(
-                  collection(clientDb, 'bookings'),
-                  where('assignedPhotographerId', '==', r.uid),
-                ),
-              )
-                .then((c) => c.data().count)
-                .catch(() => 0)
-            : Promise.resolve(0),
-        ),
-      );
-      return rows.map((r, i) => ({ ...r, bookingCount: counts[i] }));
+      const res = await adminGet('/api/admin/crew');
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(
+          (body as { error?: string }).error ||
+            `Failed to load crew (${res.status})`,
+        );
+      }
+      const json = (await res.json()) as { members: PhotographerRow[] };
+      return json.members ?? [];
     },
   });
 }
@@ -125,10 +88,16 @@ export default function PhotographersPage() {
       uid: string;
       isActive: boolean;
     }) => {
-      await updateDoc(doc(clientDb, 'users', uid), {
-        isActive: !isActive,
-        updatedAt: serverTimestamp(),
+      const res = await adminSend('/api/admin/crew', {
+        method: 'PATCH',
+        json: { uid, isActive: !isActive },
       });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(
+          (body as { error?: string }).error || 'Could not update crew member',
+        );
+      }
     },
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: ['team-members'] }),
@@ -416,6 +385,15 @@ function AddTeamMemberModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const first =
+      nameError(form.name) ||
+      emailError(form.email) ||
+      phoneError(form.phone) ||
+      passwordError(form.password, 8);
+    if (first) {
+      setError(first);
+      return;
+    }
     setError('');
     setLoading(true);
 

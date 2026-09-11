@@ -1,8 +1,10 @@
 /**
  * Pure payment-math helpers — no Firebase, no I/O, fully unit-testable.
  *
- * Used by the discount/edit/cancel API endpoints AND the admin UI to compute
- * derived totals from the canonical fields (quotation.totalAmount, advance.paidAmount).
+ * Canonical money fields are always in paise (integer).
+ * Contract total = quotation.totalAmount ?? price
+ * Received = paid advance (status===paid) + paid installments
+ * Outstanding = max(0, total - received)
  */
 
 export interface DiscountInput {
@@ -22,12 +24,6 @@ export interface DiscountError {
   reason: 'no_amount' | 'negative' | 'exceeds_total' | 'no_quotation';
 }
 
-/**
- * Compute the discount amount in paise from either a flat amount or a percent
- * of the pre-discount total. Returns the new total or a typed error.
- *
- * Rounding: percent → nearest paise (Math.round) so we don't fractional-paise.
- */
 export function computeDiscount(
   input: DiscountInput,
 ): DiscountResult | DiscountError {
@@ -53,25 +49,92 @@ export function computeDiscount(
   };
 }
 
-/**
- * Compute the balance (full price − advance paid). Floors at zero so we
- * never request a negative payment.
- */
-export function computeBalance(
-  totalPaise: number,
-  advancePaidPaise: number,
+/** Advance cash that actually cleared — never count requested amounts. */
+export function advancePaidPaise(advance?: {
+  status?: string | null;
+  paidAmount?: number | null;
+  amount?: number | null;
+} | null): number {
+  if (!advance || advance.status !== 'paid') return 0;
+  const n = advance.paidAmount ?? advance.amount ?? 0;
+  return Math.max(0, Math.round(n));
+}
+
+/** Sum of installments that have status === 'paid'. */
+export function installmentsPaidPaise(
+  installments: Array<{ status?: string | null; amount?: number | null }> = [],
 ): number {
-  return Math.max(0, totalPaise - advancePaidPaise);
+  return installments.reduce((sum, i) => {
+    if (i.status !== 'paid') return sum;
+    return sum + Math.max(0, Math.round(i.amount ?? 0));
+  }, 0);
+}
+
+/** Canonical contract total for a booking/wedding. */
+export function contractTotalPaise(doc: {
+  price?: number | null;
+  quotation?: { totalAmount?: number | null } | null;
+}): number {
+  const n = doc.quotation?.totalAmount ?? doc.price ?? 0;
+  return Math.max(0, Math.round(n));
+}
+
+export function computeReceived(input: {
+  advance?: {
+    status?: string | null;
+    paidAmount?: number | null;
+    amount?: number | null;
+  } | null;
+  installments?: Array<{ status?: string | null; amount?: number | null }>;
+}): number {
+  return (
+    advancePaidPaise(input.advance) +
+    installmentsPaidPaise(input.installments ?? [])
+  );
+}
+
+export function computeOutstanding(input: {
+  totalPaise: number;
+  advance?: {
+    status?: string | null;
+    paidAmount?: number | null;
+    amount?: number | null;
+  } | null;
+  installments?: Array<{ status?: string | null; amount?: number | null }>;
+}): number {
+  return Math.max(0, input.totalPaise - computeReceived(input));
 }
 
 /**
- * Whether a discount of the given size is consistent with the advance already
- * paid. If the new total would be smaller than what the customer has already
- * sent, the studio needs to refund first.
+ * Legacy helper — balance after advance only (no installments).
+ * Prefer computeOutstanding when installments exist.
  */
+export function computeBalance(
+  totalPaise: number,
+  advancePaid: number,
+): number {
+  return Math.max(0, totalPaise - advancePaid);
+}
+
 export function discountConsistentWithAdvance(
   newTotalPaise: number,
-  advancePaidPaise: number,
+  advancePaid: number,
 ): boolean {
-  return newTotalPaise >= advancePaidPaise;
+  return newTotalPaise >= advancePaid;
+}
+
+/** Parse YYYY-MM-DD as local calendar date (avoids UTC off-by-one). */
+export function parseLocalDayKey(dayKey: string): Date {
+  const [y, m, d] = dayKey.split('-').map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1, 12, 0, 0, 0);
+}
+
+/** YYYY-MM-DD from a Date in local time. */
+export function toLocalDayKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Local noon Timestamp helper for date-only fields. */
+export function localNoon(y: number, mZeroBased: number, d: number): Date {
+  return new Date(y, mZeroBased, d, 12, 0, 0, 0);
 }

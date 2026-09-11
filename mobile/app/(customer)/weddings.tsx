@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -11,27 +11,23 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import {
-  collection,
-  query,
-  where,
-  orderBy,
-  getDocs,
-  limit,
-} from 'firebase/firestore';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
-import { db } from '../../lib/firebase';
-import { useAuth } from '../../hooks/useAuth';
+import {
+  useCustomerSummary,
+  type WeddingSummary,
+} from '../../hooks/useCustomerSummary';
 import {
   COLORS,
   FONTS,
+  TAP_MIN,
+  TYPE,
   formatDate,
   WEDDING_STATUS_LABELS,
 } from '../../constants';
+import { HelpCard } from '../../components/ui';
 import type { WeddingDocument, WeddingStatus } from '../../types';
-import { log } from '@/lib/log';
 
 function daysFrom(date: Date | null): number | null {
   if (!date) return null;
@@ -43,66 +39,30 @@ function isPast(w: WeddingDocument): boolean {
   return w.status === 'delivered' || w.status === 'completed';
 }
 
-interface Stats {
-  paidPct: number;
-  eventsLine: string;
-  deliverables: number;
-}
-
-function statsFor(w: WeddingDocument): Stats {
-  const total = w.quotation?.totalAmount ?? 0;
-  const paid =
-    (w.advance?.status === 'paid' ? w.advance.paidAmount ?? 0 : 0) +
-    /* installments are tracked separately, treat 0 here as a placeholder */ 0;
-  const paidPct = total > 0 ? Math.round((paid / total) * 100) : 0;
-  const eventsLine = w.advance?.status === 'paid' ? 'Active' : 'Awaiting team';
-  return { paidPct, eventsLine, deliverables: 0 };
-}
-
 export default function WeddingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { data, isLoading, isError, refetch } = useCustomerSummary();
 
-  const [weddings, setWeddings] = useState<WeddingDocument[]>([]);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const fetchWeddings = useCallback(async () => {
-    if (!user) return;
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
     try {
-      setLoadError(null);
-      const snap = await getDocs(
-        query(
-          collection(db, 'weddings'),
-          where('customerId', '==', user.uid),
-          orderBy('createdAt', 'desc'),
-          limit(50),
-        ),
-      );
-      setWeddings(
-        snap.docs.map(
-          (d) => ({ id: d.id, ...d.data() } as WeddingDocument),
-        ),
-      );
-    } catch (err) {
-      log.warn('fetch weddings failed', err);
-      setLoadError('Could not load your weddings. Pull down to retry.');
+      await refetch();
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
-  }, [user]);
+  }, [refetch]);
 
-  useEffect(() => {
-    fetchWeddings();
-  }, [fetchWeddings]);
+  const weddings = data?.weddings ?? [];
+  const active = weddings.filter((w) => !isPast(w.wedding));
+  const past = weddings.filter((w) => isPast(w.wedding));
+  const loadError = isError
+    ? 'Could not load your weddings. Pull down to try again.'
+    : null;
 
-  const active = weddings.filter((w) => !isPast(w));
-  const past = weddings.filter((w) => isPast(w));
-
-  if (loading) {
+  if (isLoading) {
     return (
       <View style={[styles.container, styles.center]}>
         <ActivityIndicator color={COLORS.accent} />
@@ -127,22 +87,16 @@ export default function WeddingsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              fetchWeddings();
-            }}
+            onRefresh={onRefresh}
             tintColor={COLORS.accent}
           />
         }
       >
         <View style={styles.headerBlock}>
-          <Text style={styles.eyebrow}>Your weddings</Text>
-          <Text style={styles.serifHero}>
-            Your journey,{'\n'}
-            <Text style={styles.serifAccent}>archived.</Text>
-          </Text>
+          <Text style={styles.serifHero}>My weddings</Text>
           <Text style={styles.lede}>
-            Every inquiry, quotation, and event in one place.
+            Your price, your payments, your events and your photos — all in one
+            place.
           </Text>
         </View>
 
@@ -155,13 +109,13 @@ export default function WeddingsScreen() {
             onCreate={() => router.push('/(customer)/wedding-inquiry')}
           />
         ) : (
-          <View style={styles.cardsBlock}>
+          <View style={[styles.cardsBlock, { gap: 12 }]}>
             {active.map((w) => (
               <WeddingCard
-                key={w.id}
-                wedding={w}
+                key={w.wedding.id}
+                summary={w}
                 onPress={() =>
-                  router.push(`/(customer)/wedding/${w.id}` as never)
+                  router.push(`/(customer)/wedding/${w.wedding.id}` as never)
                 }
               />
             ))}
@@ -170,14 +124,14 @@ export default function WeddingsScreen() {
 
         {past.length > 0 ? (
           <View style={[styles.cardsBlock, { marginTop: 22 }]}>
-            <Text style={styles.sectionEyebrow}>Archive</Text>
+            <Text style={styles.sectionEyebrow}>Finished weddings</Text>
             <View style={{ marginTop: 10, gap: 10 }}>
               {past.map((w) => (
                 <PastWeddingRow
-                  key={w.id}
-                  wedding={w}
+                  key={w.wedding.id}
+                  wedding={w.wedding}
                   onPress={() =>
-                    router.push(`/(customer)/wedding/${w.id}` as never)
+                    router.push(`/(customer)/wedding/${w.wedding.id}` as never)
                   }
                 />
               ))}
@@ -204,6 +158,8 @@ export default function WeddingsScreen() {
             </View>
           </View>
         ) : null}
+
+        <HelpCard context="my wedding booking" style={styles.helpBlock} />
       </ScrollView>
     </View>
   );
@@ -227,16 +183,16 @@ function EmptyWeddings({ onCreate }: { onCreate: () => void }) {
         style={styles.emptyCard}
       >
         <View style={styles.emptyHeart}>
-          <Ionicons name="heart" size={16} color={COLORS.accent} />
+          <Ionicons name="heart" size={22} color={COLORS.accent} />
         </View>
-        <Text style={styles.emptyTitle}>Start your wedding journey</Text>
+        <Text style={styles.emptyTitle}>Tell us about your wedding</Text>
         <Text style={styles.emptySub}>
-          Tell us your dates, we&apos;ll send a tailored quotation within 24
-          hours.
+          Share your dates and which events you want covered. We will send you a
+          price within one day. You do not pay anything now.
         </Text>
         <View style={styles.emptyCta}>
-          <Text style={styles.emptyCtaText}>Get a quotation</Text>
-          <Ionicons name="arrow-forward" size={13} color="#1a1408" />
+          <Text style={styles.emptyCtaText}>Start</Text>
+          <Ionicons name="arrow-forward" size={18} color="#1a1408" />
         </View>
       </TouchableOpacity>
     </View>
@@ -244,15 +200,15 @@ function EmptyWeddings({ onCreate }: { onCreate: () => void }) {
 }
 
 function WeddingCard({
-  wedding,
+  summary,
   onPress,
 }: {
-  wedding: WeddingDocument;
+  summary: WeddingSummary;
   onPress: () => void;
 }) {
+  const { wedding, money, eventsTotal, eventsDone, step } = summary;
   const date = wedding.weddingDate?.toDate?.() ?? null;
   const days = daysFrom(date);
-  const stats = statsFor(wedding);
   const statusLabel = WEDDING_STATUS_LABELS[wedding.status as WeddingStatus];
 
   return (
@@ -260,8 +216,9 @@ function WeddingCard({
       activeOpacity={0.92}
       onPress={onPress}
       style={styles.card}
+      accessibilityRole="button"
+      accessibilityLabel={`${wedding.brideName} and ${wedding.groomName}. ${step.title}`}
     >
-      {/* radial accent */}
       <View pointerEvents="none" style={styles.cardRadial} />
 
       <View style={styles.cardHead}>
@@ -273,24 +230,33 @@ function WeddingCard({
             {wedding.groomName}
           </Text>
           <Text style={styles.cardMeta}>
-            {date ? formatDate(date) : 'Date TBD'}
-            {days != null && days > 0 ? ` · ${days} days away` : ''}
+            {date ? formatDate(date) : 'Date not fixed yet'}
+            {days != null && days > 0 ? ` · ${days} days to go` : ''}
           </Text>
         </View>
         <View style={styles.heartRound}>
-          <Ionicons name="heart" size={15} color={COLORS.accent} />
+          <Ionicons name="heart" size={18} color={COLORS.accent} />
         </View>
       </View>
 
+      <Text style={styles.cardStep} numberOfLines={2}>
+        {step.title}
+      </Text>
+
       <View style={styles.statsRow}>
-        <Stat label="Paid" value={`${stats.paidPct}%`} />
-        <Stat label="Status" value={stats.eventsLine} />
-        <Stat label="Files" value={String(stats.deliverables)} />
+        <Stat
+          label="Paid"
+          value={money.totalPaise > 0 ? `${money.paidPct}%` : '—'}
+        />
+        <Stat
+          label="Events done"
+          value={eventsTotal != null ? `${eventsDone}/${eventsTotal}` : '—'}
+        />
       </View>
 
       <View style={styles.openBtn}>
-        <Text style={styles.openBtnText}>Open dashboard</Text>
-        <Ionicons name="arrow-forward" size={13} color="#1a1408" />
+        <Text style={styles.openBtnText}>Open my wedding</Text>
+        <Ionicons name="arrow-forward" size={18} color="#1a1408" />
       </View>
     </TouchableOpacity>
   );
@@ -354,19 +320,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
   },
   eyebrow: {
-    fontSize: 10,
+    fontSize: TYPE.label,
     fontFamily: FONTS.bodySemiBold,
-    letterSpacing: 1.4,
+    letterSpacing: 1.2,
     textTransform: 'uppercase',
     color: COLORS.textSecondary,
   },
   serifHero: {
-    fontFamily: FONTS.serif,
-    fontSize: 30,
+    fontFamily: FONTS.heading,
+    fontSize: TYPE.hero,
     color: COLORS.textPrimary,
-    letterSpacing: -0.5,
-    lineHeight: 34,
-    marginTop: 6,
+    letterSpacing: -0.4,
   },
   serifAccent: {
     color: COLORS.accent,
@@ -374,16 +338,16 @@ const styles = StyleSheet.create({
   },
   lede: {
     marginTop: 10,
-    fontSize: 12.5,
+    fontSize: TYPE.body,
     color: COLORS.textSecondary,
-    lineHeight: 19,
+    lineHeight: 23,
     fontFamily: FONTS.body,
   },
   error: {
     marginHorizontal: 22,
     marginTop: 16,
     color: COLORS.error,
-    fontSize: 12,
+    fontSize: TYPE.bodySm,
   },
 
   cardsBlock: {
@@ -416,21 +380,28 @@ const styles = StyleSheet.create({
   },
   couple: {
     fontFamily: FONTS.serif,
-    fontSize: 22,
+    fontSize: 25,
     color: COLORS.textPrimary,
     marginTop: 6,
     fontWeight: '500',
   },
   cardMeta: {
-    fontSize: 11,
+    fontSize: TYPE.bodySm,
     color: COLORS.textSecondary,
-    marginTop: 4,
+    marginTop: 5,
     fontFamily: FONTS.body,
   },
+  cardStep: {
+    marginTop: 14,
+    fontSize: TYPE.body,
+    lineHeight: 22,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.accent,
+  },
   heartRound: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: COLORS.bg,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
@@ -447,32 +418,30 @@ const styles = StyleSheet.create({
   },
   statValue: {
     fontFamily: FONTS.headingMedium,
-    fontSize: 16,
+    fontSize: TYPE.title,
     color: COLORS.textPrimary,
   },
   statLabel: {
-    fontSize: 9.5,
+    fontSize: TYPE.caption,
     color: COLORS.textSecondary,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
     fontFamily: FONTS.body,
-    marginTop: 2,
+    marginTop: 3,
   },
 
   openBtn: {
-    marginTop: 14,
+    marginTop: 16,
     backgroundColor: COLORS.accent,
-    borderRadius: 11,
-    paddingVertical: 11,
+    borderRadius: 12,
+    minHeight: TAP_MIN,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 9,
   },
   openBtnText: {
     color: '#1a1408',
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 12.5,
+    fontFamily: FONTS.headingMedium,
+    fontSize: TYPE.button,
   },
 
   emptyCard: {
@@ -484,9 +453,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyHeart: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: 'rgba(201,168,76,0.10)',
     borderWidth: 1,
     borderColor: 'rgba(201,168,76,0.28)',
@@ -496,37 +465,39 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontFamily: FONTS.headingMedium,
-    fontSize: 16,
+    fontSize: TYPE.section,
     color: COLORS.textPrimary,
+    textAlign: 'center',
   },
   emptySub: {
-    marginTop: 8,
-    fontSize: 12.5,
+    marginTop: 10,
+    fontSize: TYPE.body,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 23,
     fontFamily: FONTS.body,
   },
   emptyCta: {
-    marginTop: 18,
+    marginTop: 20,
+    alignSelf: 'stretch',
+    minHeight: TAP_MIN,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
+    gap: 9,
     backgroundColor: COLORS.accent,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderRadius: 11,
+    borderRadius: 12,
   },
   emptyCtaText: {
     color: '#1a1408',
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 12.5,
+    fontFamily: FONTS.headingMedium,
+    fontSize: TYPE.button,
   },
 
   sectionEyebrow: {
-    fontSize: 10,
+    fontSize: TYPE.label,
     fontFamily: FONTS.bodySemiBold,
-    letterSpacing: 1.4,
+    letterSpacing: 1.2,
     textTransform: 'uppercase',
     color: COLORS.textTertiary,
   },
@@ -541,7 +512,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   pastRowTitle: {
-    fontSize: 13,
+    fontSize: TYPE.bodyLg,
     fontFamily: FONTS.bodyMedium,
     color: COLORS.textPrimary,
   },
@@ -565,14 +536,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pastTitle: {
-    fontSize: 12.5,
+    fontSize: TYPE.body,
     fontFamily: FONTS.bodyMedium,
     color: COLORS.textPrimary,
   },
   pastSub: {
-    fontSize: 10.5,
+    fontSize: TYPE.caption,
     color: COLORS.textSecondary,
-    marginTop: 2,
+    marginTop: 3,
     fontFamily: FONTS.body,
+  },
+  helpBlock: {
+    marginHorizontal: 20,
+    marginTop: 28,
   },
 });

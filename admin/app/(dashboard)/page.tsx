@@ -1,11 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { collection, query, getDocs, orderBy, limit } from 'firebase/firestore';
-import { clientDb } from '@/lib/firebase-client';
-import { useAdminAuthUid } from '@/hooks/useAdminAuthUid';
-import { reviveTimestamps } from '@/lib/revive-timestamps';
+import { adminGet } from '@/lib/admin-fetch';
 import { Plus } from 'lucide-react';
 import {
   BarChart,
@@ -15,7 +12,9 @@ import {
 } from 'recharts';
 import Link from 'next/link';
 import AdminTopbar from '@/components/ui/AdminTopbar';
+import ChangeRequestInbox from '@/components/ChangeRequestInbox';
 import { Panel, PanelHeader } from '@/components/ui/AdminPanel';
+import { buildArLedger, groupInstallments, toDate, type LooseInstallment, type LooseJob } from '@/lib/finance-analytics';
 import type {
   BookingStatus,
   PaymentStatus,
@@ -36,9 +35,39 @@ interface DashboardBooking {
   assignedPhotographerId: string | null;
   price: number | null;
   paymentStatus: PaymentStatus;
+  quotation?: { totalAmount?: number | null } | null;
+  advance?: {
+    status?: string | null;
+    paidAmount?: number | null;
+    amount?: number | null;
+    paidAt?: { toDate: () => Date } | null;
+  } | null;
   eventLocation: string | null;
   createdAt: { toDate: () => Date } | null;
   updatedAt: { toDate: () => Date } | null;
+}
+
+interface DashEvent {
+  id: string;
+  weddingId: string;
+  customLabel?: string | null;
+  eventType?: string;
+  location?: string | null;
+  status?: string;
+  startTime?: string | null;
+  eventDate?: { toDate: () => Date } | null;
+  brideName?: string | null;
+  groomName?: string | null;
+  brideSide?: {
+    teamLeadId?: string | null;
+    photographerIds?: string[];
+    videographerIds?: string[];
+  };
+  groomSide?: {
+    teamLeadId?: string | null;
+    photographerIds?: string[];
+    videographerIds?: string[];
+  };
 }
 
 function formatINRShort(paise: number): string {
@@ -161,38 +190,42 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { value
   return null;
 }
 
+function when(value: unknown, fallback?: Date): Date {
+  return toDate(value) ?? fallback ?? new Date(0);
+}
+
 export default function DashboardPage() {
-  const authUid = useAdminAuthUid();
-  const ready = authUid != null;
-
-  const { data: bookings = [], isLoading } = useQuery<DashboardBooking[]>({
-    queryKey: ['admin-dashboard-bookings'],
-    enabled: ready,
+  const { data, isLoading } = useQuery({
+    queryKey: ['admin-dashboard-snapshot', 'v2'],
     queryFn: async () => {
-      const snap = await getDocs(
-        query(collection(clientDb, 'bookings'), orderBy('createdAt', 'desc'), limit(500)),
-      );
-      return snap.docs.map((d) => ({ id: d.id, ...d.data() } as DashboardBooking));
-    },
-    refetchInterval: 60_000,
-  });
-
-  const { data: weddings = [], isLoading: weddingsLoading } = useQuery<WeddingDocument[]>({
-    queryKey: ['admin-dashboard-weddings'],
-    enabled: ready,
-    queryFn: async () => {
-      const res = await fetch('/api/admin/weddings', { credentials: 'include' });
+      const res = await adminGet('/api/admin/dashboard-snapshot');
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error || `Failed to load weddings (${res.status})`);
+        throw new Error(
+          (body as { error?: string }).error ||
+            `Failed to load dashboard (${res.status})`,
+        );
       }
-      const json = (await res.json()) as { weddings: unknown[] };
-      return reviveTimestamps(json.weddings) as WeddingDocument[];
+      return (await res.json()) as {
+        bookings: DashboardBooking[];
+        weddings: WeddingDocument[];
+        installments: LooseInstallment[];
+        events: DashEvent[];
+      };
     },
     refetchInterval: 60_000,
   });
 
-  const loading = authUid === undefined || (ready && (isLoading || weddingsLoading));
+  const bookings = data?.bookings ?? [];
+  const weddings = data?.weddings ?? [];
+  const installments = data?.installments ?? [];
+  const dashEvents = data?.events ?? [];
+
+  const [scheduleRange, setScheduleRange] = useState<'today' | 'week' | 'month'>(
+    'today',
+  );
+
+  const loading = isLoading;
   const now = new Date();
   const monthStart = startOfMonth(now);
 
@@ -208,42 +241,58 @@ export default function DashboardPage() {
   const newInquiries = weddings.filter((w) => w.status === 'inquiry').length;
   const pendingQuotations = weddings.filter((w) => w.status === 'quotation_sent').length;
   const totalBookingsThisMonth = bookings.filter(
-    (b) => (b.createdAt?.toDate() ?? new Date(0)) >= monthStart,
+    (b) => when(b.createdAt) >= monthStart,
   ).length;
   const confirmedThisMonth = bookings.filter(
-    (b) =>
-      b.status === 'confirmed' &&
-      (b.createdAt?.toDate() ?? new Date(0)) >= monthStart,
+    (b) => b.status === 'confirmed' && when(b.createdAt) >= monthStart,
   ).length;
   const pendingThisMonth = bookings.filter(
-    (b) =>
-      b.status === 'pending' &&
-      (b.createdAt?.toDate() ?? new Date(0)) >= monthStart,
+    (b) => b.status === 'pending' && when(b.createdAt) >= monthStart,
   ).length;
 
   const bookingRevThisMonth = bookings
-    .filter(
-      (b) =>
-        b.paymentStatus === 'paid' &&
-        (b.price ?? 0) > 0 &&
-        (b.updatedAt?.toDate() ?? new Date(0)) >= monthStart,
-    )
-    .reduce((s, b) => s + (b.price ?? 0), 0);
+    .filter((b) => when(b.updatedAt) >= monthStart)
+    .reduce((s, b) => {
+      const paid =
+        b.advance?.status === 'paid' ? (b.advance.paidAmount ?? 0) : 0;
+      // Balance fully paid: treat remaining contract as collected this month
+      // only when paymentStatus is paid (legacy single-balance flow).
+      const balance =
+        b.paymentStatus === 'paid'
+          ? Math.max(0, (b.price ?? b.quotation?.totalAmount ?? 0) - paid)
+          : 0;
+      return s + paid + balance;
+    }, 0);
   const weddingRevThisMonth = weddings
     .filter(
       (w) =>
-        w.advance.status === 'paid' &&
-        (w.advance.paidAt?.toDate?.() ?? new Date(0)) >= monthStart,
+        w.advance?.status === 'paid' && when(w.advance?.paidAt) >= monthStart,
     )
     .reduce((s, w) => s + (w.advance.paidAmount ?? 0), 0);
   const totalRevThisMonth = bookingRevThisMonth + weddingRevThisMonth;
 
   const advancePending = weddings.filter((w) => w.status === 'advance_pending');
-  const outstandingAmount =
-    advancePending.reduce((s, w) => s + (w.advance.amount ?? 0), 0) +
-    bookings
-      .filter((b) => b.paymentStatus === 'requested')
-      .reduce((s, b) => s + (b.price ?? 0), 0);
+
+  const outstandingAmount = buildArLedger(
+    [
+      ...bookings.map(
+        (b) =>
+          ({
+            ...b,
+            kind: 'booking' as const,
+          }) as LooseJob,
+      ),
+      ...weddings.map(
+        (w) =>
+          ({
+            ...w,
+            kind: 'wedding' as const,
+            customerName: w.customerName ?? w.brideName ?? w.groomName,
+          }) as LooseJob,
+      ),
+    ],
+    groupInstallments(installments),
+  ).reduce((s, r) => s + r.outstandingPaise, 0);
 
   const assignedSet = new Set<string>();
   bookings.forEach((b) => {
@@ -270,54 +319,126 @@ export default function DashboardPage() {
   ];
   const pipelineMax = Math.max(1, ...pipeline.map((p) => p.v));
 
-  // Today's schedule
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const todayEnd = new Date(todayStart);
-  todayEnd.setDate(todayEnd.getDate() + 1);
-  const todays = bookings
-    .filter((b) => {
-      const d = b.eventDate?.toDate();
-      return !!d && d >= todayStart && d < todayEnd;
-    })
-    .sort(
-      (a, b) =>
-        (a.eventDate?.toDate().getTime() ?? 0) - (b.eventDate?.toDate().getTime() ?? 0),
-    );
+  // Schedule: Today / next 7 days / this calendar month
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let rangeStart = startOfToday;
+  let rangeEnd = new Date(startOfToday);
+  if (scheduleRange === 'week') {
+    rangeEnd.setDate(rangeEnd.getDate() + 7);
+  } else if (scheduleRange === 'month') {
+    rangeStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    rangeEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  } else {
+    rangeEnd.setDate(rangeEnd.getDate() + 1);
+  }
 
-  // Group schedule by hour like the design
-  type ScheduleRow = {
-    hh: string;
-    items: { id: string; title: string; loc: string; live: boolean; crew: number }[];
+  type ScheduleItem = {
+    id: string;
+    href: string;
+    title: string;
+    loc: string;
+    live: boolean;
+    crew: number;
+    when: Date;
   };
-  const scheduleHours: ScheduleRow[] = [];
-  const seenHours = new Set<string>();
-  todays.forEach((b) => {
-    const d = b.eventDate?.toDate();
-    if (!d) return;
-    const hh = `${String(d.getHours()).padStart(2, '0')}:00`;
-    let row = scheduleHours.find((r) => r.hh === hh);
-    if (!row) {
-      row = { hh, items: [] };
-      scheduleHours.push(row);
-      seenHours.add(hh);
-    }
-    row.items.push({
-      id: b.id,
+
+  function rosterCount(ev: DashEvent): number {
+    const ids = [
+      ev.brideSide?.teamLeadId,
+      ev.groomSide?.teamLeadId,
+      ...(ev.brideSide?.photographerIds ?? []),
+      ...(ev.brideSide?.videographerIds ?? []),
+      ...(ev.groomSide?.photographerIds ?? []),
+      ...(ev.groomSide?.videographerIds ?? []),
+    ].filter(Boolean);
+    return new Set(ids).size;
+  }
+
+  const scheduleItems: ScheduleItem[] = [];
+  bookings.forEach((b) => {
+    const d = toDate(b.eventDate);
+    if (!d || d < rangeStart || d >= rangeEnd) return;
+    scheduleItems.push({
+      id: `b-${b.id}`,
+      href: `/bookings?open=${b.id}`,
       title: `${b.serviceType} · ${b.customerName ?? '—'}`,
       loc: b.eventLocation ?? '—',
       live: b.status === 'in_progress',
       crew: b.assignedPhotographerId ? 1 : 0,
+      when: d,
     });
   });
-  // pad with a couple of empty hour slots between events to feel like a calendar
-  if (scheduleHours.length === 0) {
-    [9, 12, 15, 18].forEach((h) => {
-      scheduleHours.push({
-        hh: `${String(h).padStart(2, '0')}:00`,
-        items: [],
+  dashEvents.forEach((ev) => {
+    const d = toDate(ev.eventDate);
+    if (!d || d < rangeStart || d >= rangeEnd) return;
+    const couple =
+      ev.brideName && ev.groomName
+        ? `${ev.brideName} & ${ev.groomName}`
+        : 'Wedding';
+    const label = ev.customLabel || ev.eventType || 'Event';
+    const when = new Date(d);
+    if (ev.startTime && /^\d{2}:\d{2}$/.test(ev.startTime)) {
+      const [hh, mm] = ev.startTime.split(':').map(Number);
+      when.setHours(hh, mm, 0, 0);
+    }
+    scheduleItems.push({
+      id: `e-${ev.weddingId}-${ev.id}`,
+      href: `/weddings?open=${ev.weddingId}`,
+      title: `${label} · ${couple}`,
+      loc: ev.location ?? '—',
+      live: ev.status === 'in_progress',
+      crew: rosterCount(ev),
+      when,
+    });
+  });
+  scheduleItems.sort((a, b) => a.when.getTime() - b.when.getTime());
+
+  type ScheduleRow = {
+    hh: string;
+    items: ScheduleItem[];
+  };
+  const scheduleHours: ScheduleRow[] = [];
+  if (scheduleRange === 'today') {
+    scheduleItems.forEach((item) => {
+      const hh = `${String(item.when.getHours()).padStart(2, '0')}:00`;
+      let row = scheduleHours.find((r) => r.hh === hh);
+      if (!row) {
+        row = { hh, items: [] };
+        scheduleHours.push(row);
+      }
+      row.items.push(item);
+    });
+    if (scheduleHours.length === 0) {
+      [9, 12, 15, 18].forEach((h) => {
+        scheduleHours.push({
+          hh: `${String(h).padStart(2, '0')}:00`,
+          items: [],
+        });
       });
+    }
+  } else {
+    const byDay = new Map<string, ScheduleItem[]>();
+    scheduleItems.forEach((item) => {
+      const key = item.when.toLocaleDateString('en-IN', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      });
+      const list = byDay.get(key) ?? [];
+      list.push(item);
+      byDay.set(key, list);
+    });
+    byDay.forEach((items, label) => {
+      scheduleHours.push({ hh: label, items });
     });
   }
+
+  const scheduleTitle =
+    scheduleRange === 'today'
+      ? "Today's schedule"
+      : scheduleRange === 'week'
+        ? "This week's schedule"
+        : "This month's schedule";
 
   // Alerts panel
   type Alert = {
@@ -338,7 +459,7 @@ export default function DashboardPage() {
         tone: 'red',
         title: 'Payment overdue',
         detail: `${b.customerName} · ${formatINR(b.price ?? 0)}`,
-        ago: timeAgo(b.updatedAt?.toDate() ?? new Date()),
+        ago: timeAgo(when(b.updatedAt, new Date())),
         href: `/bookings?open=${b.id}`,
       });
     });
@@ -353,7 +474,7 @@ export default function DashboardPage() {
         detail: `${b.customerName} · ${b.serviceType}${
           b.price ? ` · ${formatINR(b.price)}` : ''
         }`,
-        ago: timeAgo(b.createdAt?.toDate() ?? new Date()),
+        ago: timeAgo(when(b.createdAt, new Date())),
         href: `/bookings?open=${b.id}`,
       });
     });
@@ -366,7 +487,7 @@ export default function DashboardPage() {
         tone: 'warn',
         title: 'Awaiting quotation',
         detail: `${w.brideName} & ${w.groomName}`,
-        ago: timeAgo(w.updatedAt?.toDate?.() ?? new Date()),
+        ago: timeAgo(when(w.updatedAt, new Date())),
         href: `/weddings?open=${w.id}`,
       });
     });
@@ -382,13 +503,13 @@ export default function DashboardPage() {
     const bookingRev = bookings
       .filter((b) => {
         if (b.paymentStatus !== 'paid' || !b.updatedAt) return false;
-        const u = b.updatedAt.toDate();
+        const u = when(b.updatedAt);
         return u >= start && u < end;
       })
       .reduce((s, b) => s + (b.price ?? 0), 0);
     const weddingRev = weddings
       .filter((w) => {
-        const p = w.advance.paidAt?.toDate?.();
+        const p = toDate(w.advance?.paidAt);
         return p && p >= start && p < end;
       })
       .reduce((s, w) => s + (w.advance.paidAmount ?? 0), 0);
@@ -427,6 +548,10 @@ export default function DashboardPage() {
           <DashboardSkeleton />
         ) : (
           <>
+            <div className="mb-[14px]">
+              <ChangeRequestInbox />
+            </div>
+
             {/* Stats row — 4 columns matching design */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-[14px]">
               <StatTile
@@ -470,24 +595,33 @@ export default function DashboardPage() {
             >
               <Panel>
                 <PanelHeader
-                  title="Today's schedule"
-                  sub={`${todays.length} ${todays.length === 1 ? 'event' : 'events'} · ${
-                    todays.filter((b) => b.assignedPhotographerId).length
-                  } crew assigned`}
+                  title={scheduleTitle}
+                  sub={`${scheduleItems.length} ${scheduleItems.length === 1 ? 'event' : 'events'} · ${
+                    scheduleItems.filter((b) => b.crew > 0).length
+                  } with crew`}
                   right={
                     <div className="flex gap-[4px]">
-                      {['Today', 'Week', 'Month'].map((t, i) => (
-                        <span
-                          key={t}
-                          className="text-[11px] font-medium px-[10px] py-[5px] rounded-[6px]"
-                          style={{
-                            background: i === 0 ? 'rgba(201,168,76,0.10)' : 'transparent',
-                            color: i === 0 ? '#C9A84C' : '#8A8A95',
-                          }}
-                        >
-                          {t}
-                        </span>
-                      ))}
+                      {(['today', 'week', 'month'] as const).map((key) => {
+                        const label =
+                          key === 'today' ? 'Today' : key === 'week' ? 'Week' : 'Month';
+                        const active = scheduleRange === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setScheduleRange(key)}
+                            className="text-[11px] font-medium px-[10px] py-[5px] rounded-[6px]"
+                            style={{
+                              background: active
+                                ? 'rgba(201,168,76,0.10)'
+                                : 'transparent',
+                              color: active ? '#C9A84C' : '#8A8A95',
+                            }}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
                     </div>
                   }
                 />
@@ -495,7 +629,8 @@ export default function DashboardPage() {
                   <div
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: '50px 1fr',
+                      gridTemplateColumns:
+                        scheduleRange === 'today' ? '50px 1fr' : '92px 1fr',
                       columnGap: 12,
                     }}
                   >
@@ -518,7 +653,7 @@ export default function DashboardPage() {
                           {row.items.map((e) => (
                             <Link
                               key={e.id}
-                              href={`/bookings?open=${e.id}`}
+                              href={e.href}
                               className="flex items-center gap-[12px] mb-[4px] transition-colors"
                               style={{
                                 padding: '8px 10px',
@@ -561,6 +696,11 @@ export default function DashboardPage() {
                       </React.Fragment>
                     ))}
                   </div>
+                  {scheduleItems.length === 0 && scheduleRange !== 'today' ? (
+                    <p className="text-[12px] text-[#8A8A95] text-center py-6">
+                      Nothing scheduled in this range.
+                    </p>
+                  ) : null}
                 </div>
               </Panel>
 

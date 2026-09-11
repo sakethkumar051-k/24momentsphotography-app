@@ -22,7 +22,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { db } from '../../lib/firebase';
+import { locationError, phoneError } from '../../lib/validators';
 import { useAuth } from '../../hooks/useAuth';
+import { callFn } from '../../lib/callFn';
 import { ScreenHeader, GoldButton, GlassView, ServiceTypeIcon } from '../../components/ui';
 import { COLORS, FONTS, SERVICE_TYPE_LABELS } from '../../constants';
 import type { ServiceType } from '../../types';
@@ -108,6 +110,19 @@ export default function BookScreen() {
   const handleSubmit = async () => {
     if (loading) return;
     if (!userDoc?.uid || !serviceType || !eventDate || !eventTime || !location) return;
+    const locErr = locationError(location, 5);
+    if (locErr) {
+      Alert.alert('Check the location', locErr);
+      return;
+    }
+    const pErr = phoneError(userDoc.phone || '');
+    if (pErr) {
+      Alert.alert(
+        'Update your phone number',
+        'Add a valid 10-digit mobile on your profile before booking, so the studio can reach you.',
+      );
+      return;
+    }
 
     setLoading(true);
     try {
@@ -165,6 +180,11 @@ export default function BookScreen() {
       };
 
       const docRef = await addDoc(collection(db, 'bookings'), bookingData);
+      try {
+        await callFn('notifyBookingCreated', { bookingId: docRef.id });
+      } catch {
+        /* booking is saved; studio ping is best-effort */
+      }
 
       resetBookingFields();
       setServiceType(null);

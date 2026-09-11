@@ -46,7 +46,19 @@ export const POST = defineFn(
       await notifyAllAdmins(
         `Assignment ${input.status === 'done' ? 'completed' : 'blocked'}`,
         `${assignment.assigneeName ?? 'Crew'} — ${assignment.title}`,
-        { type: 'event_assigned', assignmentId: input.assignmentId },
+        {
+          type: 'work_status',
+          assignmentId: input.assignmentId,
+          ...(assignment.bookingId
+            ? { bookingId: String(assignment.bookingId) }
+            : {}),
+          ...(assignment.weddingId
+            ? {
+                weddingId: String(assignment.weddingId),
+                eventId: String(assignment.weddingEventId ?? assignment.eventId ?? ''),
+              }
+            : {}),
+        },
       );
     }
 

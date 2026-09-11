@@ -105,18 +105,17 @@ LEAKED_KEYS=$(
   || fail "$LEAKED_KEYS leaked Firebase API keys — move to env vars"
 
 # Maps API key placeholder
-if grep -q 'YOUR_IOS_GOOGLE_MAPS_API_KEY' mobile/ios/Team24Moments/Info.plist 2>/dev/null; then
-  warn "Maps API key placeholder still in Info.plist — see SECURITY.md §3"
+if grep -q 'YOUR_IOS_GOOGLE_MAPS_API_KEY' mobile/app.json mobile/app.config.js 2>/dev/null; then
+  fail "Maps API key placeholder still in app config"
 else
-  ok "Maps API key replaced"
+  ok "Maps API key comes from EXPO_PUBLIC_GOOGLE_MAPS_API_KEY (app.config.js)"
 fi
 
-# Android signing config (debug-key for release is bad)
-if grep -E 'release\s*\{' -A 5 mobile/android/app/build.gradle 2>/dev/null \
-   | grep -q 'signingConfig signingConfigs.debug'; then
-  warn "Android release uses debug keystore — see SECURITY.md §2"
+# Android signing: EAS remote credentials (android/ is gitignored / prebuild)
+if [[ -f mobile/eas.json ]] && grep -q 'credentialsSource.: .remote' mobile/eas.json; then
+  ok "EAS production uses remote Android/iOS credentials"
 else
-  ok "Android release signing config OK"
+  warn "mobile/eas.json missing remote credentials — Play may reject a debug-signed APK"
 fi
 
 # ─── 5. Production build (skipped in --fast) ─────────────

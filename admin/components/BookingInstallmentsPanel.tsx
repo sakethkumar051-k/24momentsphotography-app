@@ -1,15 +1,10 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
-import {
-  collection,
-  query,
-  where,
-  orderBy,
-  onSnapshot,
-} from 'firebase/firestore';
+import { useState, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { callFn } from '@/lib/call-fn';
-import { clientDb } from '@/lib/firebase-client';
+import { adminGet } from '@/lib/admin-fetch';
+import { reviveTimestamps } from '@/lib/revive-timestamps';
 import type { InstallmentDocument } from '@/types';
 import {
   Loader2,
@@ -47,33 +42,18 @@ export function BookingInstallmentsPanel({
   advancePaidPaise,
   onToast,
 }: Props) {
-  const [installments, setInstallments] = useState<InstallmentDocument[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { data: installments = [], isLoading: loading } = useQuery({
+    queryKey: ['admin-installments'],
+    queryFn: async () => {
+      const res = await adminGet('/api/admin/installments');
+      if (!res.ok) return [] as InstallmentDocument[];
+      const json = (await res.json()) as { installments?: InstallmentDocument[] };
+      return reviveTimestamps(json.installments ?? []) as InstallmentDocument[];
+    },
+    select: (rows) => rows.filter((i) => i.bookingId === bookingId),
+  });
   const [showForm, setShowForm] = useState(false);
-
-  useEffect(() => {
-    const q = query(
-      collection(clientDb, 'installments'),
-      where('bookingId', '==', bookingId),
-      orderBy('installmentNumber', 'asc'),
-    );
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        setInstallments(
-          snap.docs.map(
-            (d) => ({ id: d.id, ...d.data() } as InstallmentDocument),
-          ),
-        );
-        setLoading(false);
-      },
-      (err) => {
-        console.warn('booking installments listener', err);
-        setLoading(false);
-      },
-    );
-    return () => unsub();
-  }, [bookingId]);
 
   const summary = useMemo(() => {
     const paid = installments
@@ -170,6 +150,7 @@ export function BookingInstallmentsPanel({
           onSaved={() => {
             onToast('Installment scheduled', 'success');
             setShowForm(false);
+            void queryClient.invalidateQueries({ queryKey: ['admin-installments'] });
           }}
           onError={(m) => onToast(m, 'error')}
         />

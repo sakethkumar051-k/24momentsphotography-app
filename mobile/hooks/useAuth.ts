@@ -1,12 +1,12 @@
-import { auth, db } from '../lib/firebase';
-import { isExpoGo } from '../lib/expoRuntime';
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { Alert } from 'react-native';
-import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
-import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { doc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { useRouter, useSegments } from 'expo-router';
 import type { UserDocument } from '../types';
 import { log } from '@/lib/log';
+import { auth, db } from '../lib/firebase';
+import { isExpoGo } from '../lib/expoRuntime';
+import { signOutAndClearPush } from '../lib/session';
 
 export interface AuthState {
   user: User | null;
@@ -29,6 +29,8 @@ export function useAuth(): AuthState {
   // overwrite newer state.
   const generationRef = useRef(0);
   const fcmUnsubRef = useRef<(() => void) | null>(null);
+  const fcmUidRef = useRef<string | null>(null);
+  const userUnsubRef = useRef<(() => void) | null>(null);
 
   const updateFcmToken = useCallback(async (uid: string, token: string) => {
     try {
@@ -74,92 +76,93 @@ export function useAuth(): AuthState {
   );
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       const generation = ++generationRef.current;
+      if (userUnsubRef.current) {
+        userUnsubRef.current();
+        userUnsubRef.current = null;
+      }
 
       if (!firebaseUser) {
         if (fcmUnsubRef.current) {
           fcmUnsubRef.current();
           fcmUnsubRef.current = null;
         }
+        fcmUidRef.current = null;
         setState({ user: null, userDoc: null, loading: false, error: null });
         return;
       }
 
-      try {
-        const userDocRef = doc(db, 'users', firebaseUser.uid);
-        const userSnap = await getDoc(userDocRef);
+      userUnsubRef.current = onSnapshot(
+        doc(db, 'users', firebaseUser.uid),
+        (userSnap) => {
+          if (generation !== generationRef.current) return;
 
-        // The auth state may have changed while we were awaiting Firestore;
-        // discard stale results so we never paint old data over new state.
-        if (generation !== generationRef.current) return;
+          if (!userSnap.exists()) {
+            void signOutAndClearPush();
+            setState({
+              user: null,
+              userDoc: null,
+              loading: false,
+              error: 'Account not found. Please contact support.',
+            });
+            return;
+          }
 
-        if (!userSnap.exists()) {
-          await signOut(auth);
+          const userData = {
+            ...(userSnap.data() as UserDocument),
+            uid: firebaseUser.uid,
+          };
+
+          if (!userData.isActive) {
+            void signOutAndClearPush();
+            setState({
+              user: null,
+              userDoc: null,
+              loading: false,
+              error:
+                'Your account has been deactivated. Please contact the studio.',
+            });
+            return;
+          }
+
+          setState({
+            user: firebaseUser,
+            userDoc: userData,
+            loading: false,
+            error: null,
+          });
+
+          // Token registration is per-login, not per profile field change.
+          if (fcmUidRef.current !== firebaseUser.uid) {
+            fcmUidRef.current = firebaseUser.uid;
+            setupFcm(firebaseUser.uid, () => generation !== generationRef.current);
+          }
+        },
+        (err) => {
+          if (generation !== generationRef.current) return;
+          log.warn('useAuth load error', err);
           setState({
             user: null,
             userDoc: null,
             loading: false,
-            error: 'Account not found. Please contact support.',
+            error: 'Failed to load account data.',
           });
-          return;
-        }
-
-        const userData = userSnap.data() as UserDocument;
-
-        if (!userData.isActive) {
-          await signOut(auth);
-          setState({
-            user: null,
-            userDoc: null,
-            loading: false,
-            error:
-              'Your account has been deactivated. Please contact the studio.',
-          });
-          return;
-        }
-
-        if (userData.role === 'admin') {
-          await signOut(auth);
-          Alert.alert(
-            'Access Denied',
-            'Admin accounts cannot sign in on the mobile app. Please use the admin dashboard.',
-          );
-          setState({
-            user: null,
-            userDoc: null,
-            loading: false,
-            error: 'Admin accounts are not supported on mobile.',
-          });
-          return;
-        }
-
-        setState({
-          user: firebaseUser,
-          userDoc: userData,
-          loading: false,
-          error: null,
-        });
-
-        setupFcm(firebaseUser.uid, () => generation !== generationRef.current);
-      } catch (err) {
-        if (generation !== generationRef.current) return;
-        log.warn('useAuth load error', err);
-        setState({
-          user: null,
-          userDoc: null,
-          loading: false,
-          error: 'Failed to load account data.',
-        });
-      }
+        },
+      );
     });
 
     return () => {
       generationRef.current++;
+      if (userUnsubRef.current) {
+        userUnsubRef.current();
+        userUnsubRef.current = null;
+      }
       if (fcmUnsubRef.current) {
         fcmUnsubRef.current();
         fcmUnsubRef.current = null;
       }
+      fcmUidRef.current = null;
       unsubscribe();
     };
   }, [setupFcm]);
@@ -170,6 +173,7 @@ export function useAuth(): AuthState {
     const inAuthGroup = segments[0] === '(auth)';
     const inPhotographerGroup = segments[0] === '(photographer)';
     const inCustomerGroup = segments[0] === '(customer)';
+    const inAdminGroup = segments[0] === '(admin)';
 
     if (!state.user && !inAuthGroup) {
       router.replace('/(auth)/login');
@@ -177,13 +181,13 @@ export function useAuth(): AuthState {
     }
 
     if (state.user && state.userDoc) {
+      const role = state.userDoc.role;
       const teamRoles = ['photographer', 'videographer', 'team_lead', 'editor'];
-      if (
-        teamRoles.includes(state.userDoc.role) &&
-        !inPhotographerGroup
-      ) {
+      if (role === 'admin' && !inAdminGroup) {
+        router.replace('/(admin)');
+      } else if (teamRoles.includes(role) && !inPhotographerGroup) {
         router.replace('/(photographer)');
-      } else if (state.userDoc.role === 'customer' && !inCustomerGroup) {
+      } else if (role === 'customer' && !inCustomerGroup) {
         router.replace('/(customer)');
       }
     }

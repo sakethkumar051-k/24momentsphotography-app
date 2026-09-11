@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { COLORS, FONTS, RADIUS } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS } from '../../constants';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -89,7 +89,13 @@ export default function OutlineButton({
               style={styles.icon}
             />
           )}
-          <Text style={[styles.text, textStyle]}>{title}</Text>
+          <Text
+            style={[styles.text, textStyle]}
+            numberOfLines={2}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+          >
+            {title}
+          </Text>
         </View>
       )}
     </AnimatedPressable>
@@ -102,7 +108,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(201,168,76,0.38)',
     borderWidth: 1,
     borderRadius: RADIUS.md,
-    height: 52,
+    minHeight: 52,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },

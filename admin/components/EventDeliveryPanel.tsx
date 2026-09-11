@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { clientDb } from '@/lib/firebase-client';
 import { useAdminAuthUid } from '@/hooks/useAdminAuthUid';
+import MediaUploader from '@/components/MediaUploader';
 import type { DeliveryDocument } from '@/types';
 import {
   ImagePlus,
@@ -233,6 +234,10 @@ function DeliveryEditor({
   const [videoUrlsText, setVideoUrlsText] = useState(
     delivery?.videoUrls?.join('\n') ?? '',
   );
+  const [r2Keys, setR2Keys] = useState<string[]>(delivery?.r2Keys ?? []);
+  const [uploadedBytes, setUploadedBytes] = useState(
+    delivery?.totalSizeBytes ?? 0,
+  );
   const [saving, setSaving] = useState(false);
 
   function parseUrls(text: string): string[] {
@@ -254,9 +259,11 @@ function DeliveryEditor({
       if (delivery) {
         await updateDoc(doc(clientDb, 'deliveries', delivery.id), {
           photoUrls,
+          thumbnailUrls: photoUrls,
           videoUrls,
+          r2Keys,
           photoCount: photoUrls.length,
-          // We don't track sizes here since URLs are pre-uploaded.
+          totalSizeBytes: uploadedBytes,
         });
       } else {
         await addDoc(collection(clientDb, 'deliveries'), {
@@ -267,9 +274,9 @@ function DeliveryEditor({
           photoUrls,
           thumbnailUrls: photoUrls,
           videoUrls,
-          r2Keys: [],
+          r2Keys,
           photoCount: photoUrls.length,
-          totalSizeBytes: 0,
+          totalSizeBytes: uploadedBytes,
           released: false,
           uploadedAt: serverTimestamp(),
           releasedAt: null,
@@ -303,33 +310,64 @@ function DeliveryEditor({
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-5 space-y-3">
-          <p className="text-[11px] text-gray-500">
-            Paste one URL per line. Upload photos to R2 first; this panel just
-            stores the URLs the customer will see.
-          </p>
-          <div>
-            <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
-              Photo URLs
-            </label>
-            <textarea
-              value={photoUrlsText}
-              onChange={(e) => setPhotoUrlsText(e.target.value)}
-              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-xs font-mono text-white placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[140px]"
-              placeholder="https://…/photo1.jpg&#10;https://…/photo2.jpg"
-            />
+        <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+          <MediaUploader
+            keyPrefix={`deliveries/${weddingId}/${eventId}`}
+            onUploaded={({ photoUrls, videoUrls, keys, totalBytes }) => {
+              setR2Keys((prev) => [...prev, ...keys]);
+              setUploadedBytes((prev) => prev + totalBytes);
+              // Append rather than replace: a wedding is usually uploaded in
+              // several batches across a few days.
+              if (photoUrls.length > 0) {
+                setPhotoUrlsText((prev) =>
+                  [...parseUrls(prev), ...photoUrls].join('\n'),
+                );
+              }
+              if (videoUrls.length > 0) {
+                setVideoUrlsText((prev) =>
+                  [...parseUrls(prev), ...videoUrls].join('\n'),
+                );
+              }
+            }}
+          />
+
+          <div className="flex items-center justify-between text-[11.5px] px-[10px] py-[8px] rounded-lg bg-white/[0.02] border border-white/[0.06]">
+            <span className="text-[#8A8A95]">Ready to save</span>
+            <span className="text-[#F5F2EA] tabular-nums">
+              {parseUrls(photoUrlsText).length} photos ·{' '}
+              {parseUrls(videoUrlsText).length} videos
+            </span>
           </div>
-          <div>
-            <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
-              Video URLs (optional)
-            </label>
-            <textarea
-              value={videoUrlsText}
-              onChange={(e) => setVideoUrlsText(e.target.value)}
-              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-xs font-mono text-white placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[80px]"
-              placeholder="https://…/film.mp4"
-            />
-          </div>
+
+          <details className="group">
+            <summary className="cursor-pointer text-[11px] text-[#55555F] hover:text-gray-300">
+              Or paste URLs manually
+            </summary>
+            <div className="space-y-3 mt-3">
+              <div>
+                <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
+                  Photo URLs — one per line
+                </label>
+                <textarea
+                  value={photoUrlsText}
+                  onChange={(e) => setPhotoUrlsText(e.target.value)}
+                  className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-xs font-mono text-white placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[120px]"
+                  placeholder="https://…/photo1.jpg&#10;https://…/photo2.jpg"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
+                  Video URLs — one per line
+                </label>
+                <textarea
+                  value={videoUrlsText}
+                  onChange={(e) => setVideoUrlsText(e.target.value)}
+                  className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-xs font-mono text-white placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[70px]"
+                  placeholder="https://…/film.mp4"
+                />
+              </div>
+            </div>
+          </details>
         </div>
         <div className="flex justify-end gap-2 px-5 py-4 border-t border-[#2A2A3A]">
           <button onClick={onClose} className="btn-ghost py-2 px-4 text-sm">

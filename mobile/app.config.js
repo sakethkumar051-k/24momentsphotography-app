@@ -1,0 +1,68 @@
+const appJson = require('./app.json');
+
+/**
+ * Injects env-backed Maps keys at prebuild time so Info.plist / AndroidManifest
+ * never need a committed placeholder. Set EXPO_PUBLIC_GOOGLE_MAPS_API_KEY in
+ * .env (dev) or EAS secrets (release).
+ *
+ * Native Firebase config files are gitignored. Local prebuild uses the paths
+ * in app.json. EAS production should supply file secrets:
+ *   eas secret:create --scope project --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json
+ *   eas secret:create --scope project --name GOOGLE_SERVICES_PLIST --type file --value ./GoogleService-Info.plist
+ * The env var then contains the path EAS wrote the file to.
+ *
+ * EAS Update URL is `https://u.expo.dev/<projectId>`. After `eas login`,
+ * run `npx eas-cli@latest init` and `npx eas-cli@latest update:configure`
+ * from mobile/ so extra.eas.projectId is written. Do not invent a project id.
+ * Builds without a project id still work; OTA will not until that id exists.
+ */
+module.exports = () => {
+  const mapsKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '';
+  const expo = appJson.expo;
+  const projectId =
+    process.env.EAS_PROJECT_ID || expo.extra?.eas?.projectId || '';
+  const androidGoogleServices =
+    process.env.GOOGLE_SERVICES_JSON ||
+    expo.android?.googleServicesFile ||
+    './google-services.json';
+  const iosGoogleServices =
+    process.env.GOOGLE_SERVICES_PLIST ||
+    expo.ios?.googleServicesFile ||
+    './GoogleService-Info.plist';
+  return {
+    expo: {
+      ...expo,
+      runtimeVersion: expo.runtimeVersion || { policy: 'appVersion' },
+      updates: {
+        ...(expo.updates || {}),
+        enabled: true,
+        checkAutomatically: 'ON_LOAD',
+        fallbackToCacheTimeout: 0,
+        ...(projectId ? { url: `https://u.expo.dev/${projectId}` } : {}),
+      },
+      extra: {
+        ...expo.extra,
+        eas: {
+          ...(expo.extra?.eas || {}),
+          ...(projectId ? { projectId } : {}),
+        },
+      },
+      ios: {
+        ...expo.ios,
+        googleServicesFile: iosGoogleServices,
+        config: {
+          ...(expo.ios.config || {}),
+          googleMapsApiKey: mapsKey,
+        },
+      },
+      android: {
+        ...expo.android,
+        googleServicesFile: androidGoogleServices,
+        config: {
+          ...(expo.android.config || {}),
+          googleMaps: { apiKey: mapsKey },
+        },
+      },
+    },
+  };
+};

@@ -20,13 +20,10 @@
       "bundleIdentifier": "com.team24moments.app",
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "We need your location to track job progress and provide accurate work logs.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "We need your location to track job progress while on assignment.",
-        "NSPhotoLibraryUsageDescription": "Save delivered photos to your camera roll.",
-        "NSPhotoLibraryAddUsageDescription": "Save delivered photos to your camera roll.",
-        "NSCameraUsageDescription": "Take profile photos.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocationWhenInUseUsageDescription": "Team24Moments uses your location only while a photographer or videographer is on an assigned shoot, so the studio can confirm arrival at the venue and keep an accurate on-site work log. Location is never used for advertising or customer tracking.",
+        "NSPhotoLibraryAddUsageDescription": "Team24Moments saves photographs from your completed photography session to your library so you can keep the files the studio delivered.",
         "UIBackgroundModes": [
-          "location",
           "remote-notification"
         ]
       }
@@ -37,43 +34,57 @@
         "backgroundColor": "#1A1A2E"
       },
       "package": "com.team24moments.app",
+      "googleServicesFile": "./google-services.json",
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_BACKGROUND_LOCATION",
-        "CAMERA",
-        "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE",
-        "READ_MEDIA_IMAGES",
         "RECEIVE_BOOT_COMPLETED",
         "VIBRATE",
         "POST_NOTIFICATIONS"
       ],
-      "config": {
-        "googleMaps": {
-          "apiKey": "YOUR_ANDROID_GOOGLE_MAPS_API_KEY"
-        }
-      }
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO"
+      ]
     },
     "plugins": [
+      "expo-notifications",
       "@react-native-firebase/app",
       "@react-native-firebase/auth",
       "@react-native-firebase/messaging",
+      "@react-native-firebase/crashlytics",
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow Team24Moments to use your location for job tracking."
+          "locationWhenInUsePermission": "Team24Moments uses your location only while a photographer or videographer is on an assigned shoot, so the studio can confirm arrival at the venue and keep an accurate on-site work log. Location is never used for advertising or customer tracking.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "Allow Team24Moments to save delivered photos to your gallery.",
-          "savePhotosPermission": "Allow Team24Moments to save delivered photos to your gallery."
+          "photosPermission": false,
+          "savePhotosPermission": "Team24Moments saves photographs from your completed photography session to your library so you can keep the files the studio delivered.",
+          "isAccessMediaLocationEnabled": false
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-updates"
     ],
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "extra": {
       "router": {
         "origin": false

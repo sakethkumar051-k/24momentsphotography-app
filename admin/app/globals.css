@@ -153,6 +153,26 @@
     focus:border-gold/50 focus:ring-2 focus:ring-gold/20;
   }
 
+  /* Denser form controls used by the flat-panel pages. */
+  .input-field {
+    @apply bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3.5 py-2.5 text-sm text-white
+    placeholder:text-gray-600 outline-none transition-all
+    focus:border-gold/50 focus:ring-2 focus:ring-gold/20
+    disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply rounded-lg font-semibold text-[#1a1408] bg-gold
+    hover:bg-gold-hover active:scale-[0.98] transition-all duration-150
+    disabled:hover:bg-gold disabled:active:scale-100;
+  }
+
+  .btn-subtle {
+    @apply rounded-lg font-medium text-[#F5F2EA] bg-white/[0.04]
+    border border-white/[0.08] hover:bg-white/[0.08] hover:border-white/[0.14]
+    active:scale-[0.98] transition-all duration-150;
+  }
+
   .btn-gold {
     @apply px-6 py-3 rounded-lg font-semibold text-navy
     bg-gradient-to-r from-gold to-gold-hover

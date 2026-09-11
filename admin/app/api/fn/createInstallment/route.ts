@@ -3,7 +3,6 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase-admin';
 import { defineFn, FnError } from '@/lib/api-fn';
 import { sendPushNotification } from '@/lib/notifications';
-import { createPaymentOrderUniversal } from '@/lib/payment-gateway';
 
 const Schema = z.object({
   weddingId: z.string().min(1),
@@ -25,9 +24,6 @@ export const POST = defineFn(
       );
     }
 
-    // Cap the request at the remaining balance (mirrors the booking-side
-    // sibling) so an admin typo can't invoice the customer for more than the
-    // contract owes.
     const total = wedding.quotation?.totalAmount ?? null;
     if (total == null) {
       throw new FnError('Wedding has no quotation total set', 409);
@@ -57,10 +53,6 @@ export const POST = defineFn(
     }
 
     const installmentRef = adminDb.collection('installments').doc();
-    const order = await createPaymentOrderUniversal({
-      amount: input.amount,
-      receipt: `installment_${installmentRef.id}`,
-    });
 
     await installmentRef.set({
       weddingId: input.weddingId,
@@ -72,7 +64,7 @@ export const POST = defineFn(
         ? Timestamp.fromDate(new Date(input.dueDate))
         : null,
       status: 'requested',
-      razorpayOrderId: order.id,
+      razorpayOrderId: null,
       razorpayPaymentId: null,
       paidAt: null,
       createdAt: FieldValue.serverTimestamp(),
@@ -86,8 +78,8 @@ export const POST = defineFn(
     const rupees = (input.amount / 100).toLocaleString('en-IN');
     await sendPushNotification(
       wedding.customerId,
-      `Installment ${input.installmentNumber} requested`,
-      `₹${rupees} is now due`,
+      `Installment ${input.installmentNumber} is due`,
+      `₹${rupees} is due in cash at the studio.`,
       {
         type: 'installment_requested',
         weddingId: input.weddingId,
@@ -95,7 +87,7 @@ export const POST = defineFn(
       },
     );
 
-    return { installmentId: installmentRef.id, orderId: order.id };
+    return { installmentId: installmentRef.id };
   },
   { schema: Schema, requireRole: 'admin' },
 );

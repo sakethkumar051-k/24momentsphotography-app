@@ -10,12 +10,25 @@ export function formatCurrency(paise: number): string {
   return `₹${rupees.toLocaleString('en-IN')}`;
 }
 
-export function formatDate(date: Date | { toDate: () => Date } | string): string {
-  const d = typeof date === 'string'
-    ? new Date(date)
-    : date instanceof Date
-      ? date
-      : date.toDate();
+function coerceDate(
+  date: Date | { toDate?: () => Date; seconds?: number } | string | null | undefined,
+): Date | null {
+  if (!date) return null;
+  if (typeof date === 'string') {
+    const d = new Date(date);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  if (date instanceof Date) return date;
+  if (typeof date.toDate === 'function') return date.toDate();
+  if (typeof date.seconds === 'number') return new Date(date.seconds * 1000);
+  return null;
+}
+
+export function formatDate(
+  date: Date | { toDate?: () => Date; seconds?: number } | string | null | undefined,
+): string {
+  const d = coerceDate(date);
+  if (!d) return '—';
   return d.toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
@@ -23,12 +36,11 @@ export function formatDate(date: Date | { toDate: () => Date } | string): string
   });
 }
 
-export function formatDateTime(date: Date | { toDate: () => Date } | string): string {
-  const d = typeof date === 'string'
-    ? new Date(date)
-    : date instanceof Date
-      ? date
-      : date.toDate();
+export function formatDateTime(
+  date: Date | { toDate?: () => Date; seconds?: number } | string | null | undefined,
+): string {
+  const d = coerceDate(date);
+  if (!d) return '—';
   return d.toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
@@ -38,7 +50,8 @@ export function formatDateTime(date: Date | { toDate: () => Date } | string): st
   });
 }
 
-export function shortId(id: string): string {
+export function shortId(id: string | null | undefined): string {
+  if (!id) return '—';
   return id.slice(0, 8).toUpperCase();
 }
 

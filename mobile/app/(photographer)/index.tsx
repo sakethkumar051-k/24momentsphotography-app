@@ -29,6 +29,8 @@ import { COLORS, FONTS, SERVICE_TYPE_LABELS, formatDate, formatTime } from '../.
 import type {
   BookingDocument,
   WeddingEventDocument,
+  WorkAssignmentDocument,
+  WorkAssignmentStatus,
 } from '../../types';
 import {
   WEDDING_EVENT_FULL_LABELS,
@@ -45,6 +47,94 @@ interface AssignedEvent extends WeddingEventDocument {
   couple: string;
   myRole: AssignedRole;
   mySide: JobSide;
+}
+
+const EDIT_QUEUE_STATUSES: WorkAssignmentStatus[] = [
+  'pending',
+  'in_progress',
+  'blocked',
+];
+
+const EDIT_STATUS_LABEL: Record<WorkAssignmentStatus, string> = {
+  pending: 'Pending',
+  in_progress: 'In progress',
+  done: 'Done',
+  blocked: 'Blocked',
+};
+
+const EDIT_STATUS_COLOR: Record<WorkAssignmentStatus, string> = {
+  pending: '#8A8A9A',
+  in_progress: '#F59E0B',
+  done: '#10B981',
+  blocked: '#EF4444',
+};
+
+async function fetchEditorQueue(uid: string): Promise<{
+  active: WorkAssignmentDocument[];
+  recentDone: WorkAssignmentDocument[];
+}> {
+  let active: WorkAssignmentDocument[] = [];
+  try {
+    const activeSnap = await getDocs(
+      query(
+        collection(db, 'workAssignments'),
+        where('assigneeUid', '==', uid),
+        where('status', 'in', EDIT_QUEUE_STATUSES),
+        limit(50),
+      ),
+    );
+    active = activeSnap.docs.map(
+      (d) => ({ id: d.id, ...d.data() } as WorkAssignmentDocument),
+    );
+  } catch (err) {
+    log.warn('editor active queue query failed, falling back', err);
+    const snap = await getDocs(
+      query(
+        collection(db, 'workAssignments'),
+        where('assigneeUid', '==', uid),
+        limit(80),
+      ),
+    );
+    active = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() } as WorkAssignmentDocument))
+      .filter((a) => EDIT_QUEUE_STATUSES.includes(a.status));
+  }
+  active.sort((a, b) => {
+    const aT = a.workDate?.toDate?.()?.getTime() ?? 0;
+    const bT = b.workDate?.toDate?.()?.getTime() ?? 0;
+    return aT - bT;
+  });
+
+  let recentDone: WorkAssignmentDocument[] = [];
+  try {
+    const doneSnap = await getDocs(
+      query(
+        collection(db, 'workAssignments'),
+        where('assigneeUid', '==', uid),
+        where('status', '==', 'done'),
+        limit(8),
+      ),
+    );
+    recentDone = doneSnap.docs.map(
+      (d) => ({ id: d.id, ...d.data() } as WorkAssignmentDocument),
+    );
+    recentDone.sort((a, b) => {
+      const aT =
+        a.completedAt?.toDate?.()?.getTime() ??
+        a.updatedAt?.toDate?.()?.getTime() ??
+        0;
+      const bT =
+        b.completedAt?.toDate?.()?.getTime() ??
+        b.updatedAt?.toDate?.()?.getTime() ??
+        0;
+      return bT - aT;
+    });
+    recentDone = recentDone.slice(0, 5);
+  } catch (err) {
+    log.warn('editor recent done query failed', err);
+  }
+
+  return { active, recentDone };
 }
 
 async function fetchAssignedEvents(uid: string): Promise<AssignedEvent[]> {
@@ -127,6 +217,18 @@ function ActiveJobTimer({ startTime }: { startTime: Date }) {
 export default function PhotographerJobsScreen() {
   const { userDoc } = useAuth();
   const router = useRouter();
+  const isEditor = userDoc?.role === 'editor';
+
+  const {
+    data: editQueue,
+    isLoading: editLoading,
+    isRefetching: editRefetching,
+    refetch: refetchEdit,
+  } = useQuery({
+    queryKey: ['editor-edit-queue', userDoc?.uid],
+    queryFn: () => fetchEditorQueue(userDoc!.uid),
+    enabled: !!userDoc?.uid && isEditor,
+  });
 
   const {
     data: bookings,
@@ -154,13 +256,13 @@ export default function PhotographerJobsScreen() {
       });
       return docs;
     },
-    enabled: !!userDoc?.uid,
+    enabled: !!userDoc?.uid && !isEditor,
   });
 
   const { data: weddingEvents, refetch: refetchWedding } = useQuery({
     queryKey: ['assigned-wedding-events', userDoc?.uid],
     queryFn: () => fetchAssignedEvents(userDoc!.uid),
-    enabled: !!userDoc?.uid,
+    enabled: !!userDoc?.uid && !isEditor,
   });
 
   const upcomingWeddingEvents = (weddingEvents ?? []).filter((e) => {
@@ -172,6 +274,7 @@ export default function PhotographerJobsScreen() {
 
   const pulseScale = useRef(new Animated.Value(1)).current;
   useEffect(() => {
+    if (isEditor) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseScale, {
@@ -188,9 +291,143 @@ export default function PhotographerJobsScreen() {
     );
     loop.start();
     return () => loop.stop();
-  }, [pulseScale]);
+  }, [pulseScale, isEditor]);
 
   const todayStr = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+  if (isEditor) {
+    if (editLoading) {
+      return (
+        <SafeAreaView style={styles.container}>
+          <View style={styles.header}>
+            <Text style={styles.headerTitle}>Edit queue</Text>
+            <Text style={styles.headerSubtitle}>Today is {todayStr}</Text>
+          </View>
+          <View style={{ paddingHorizontal: 20 }}>
+            {[1, 2, 3].map((k) => (
+              <View key={k} style={{ marginBottom: 12 }}>
+                <LoadingSkeleton width="100%" height={100} borderRadius={16} />
+              </View>
+            ))}
+          </View>
+        </SafeAreaView>
+      );
+    }
+
+    const active = editQueue?.active ?? [];
+    const recentDone = editQueue?.recentDone ?? [];
+
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Edit queue</Text>
+          <Text style={styles.headerSubtitle}>Today is {todayStr}</Text>
+        </View>
+
+        <FlatList
+          data={active}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={editRefetching}
+              onRefresh={() => refetchEdit()}
+              tintColor={COLORS.accent}
+            />
+          }
+          renderItem={({ item, index }) => {
+            const workDate = item.workDate?.toDate?.() ?? null;
+            return (
+              <StaggerFadeIn delay={index * 70} duration={400} offsetY={14}>
+                <TouchableOpacity
+                  style={styles.card}
+                  activeOpacity={0.85}
+                  onPress={() => router.push('/(photographer)/assignments')}
+                >
+                  <View style={styles.cardHeader}>
+                    <Text style={[styles.cardTitle, { flex: 1 }]} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <View
+                      style={{
+                        backgroundColor: `${EDIT_STATUS_COLOR[item.status]}22`,
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        borderRadius: 6,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: EDIT_STATUS_COLOR[item.status],
+                          fontSize: 10,
+                          letterSpacing: 0.5,
+                          fontFamily: FONTS.bodySemiBold,
+                        }}
+                      >
+                        {EDIT_STATUS_LABEL[item.status]}
+                      </Text>
+                    </View>
+                  </View>
+                  {item.parentLabel ? (
+                    <Text style={styles.editParent} numberOfLines={1}>
+                      {item.parentLabel}
+                    </Text>
+                  ) : null}
+                  <View style={[styles.detailRow, { marginTop: 8 }]}>
+                    <Ionicons name="calendar" size={14} color="#8A8A9A" />
+                    <Text style={styles.detailText}>
+                      {workDate ? formatDate(workDate) : 'No date set'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              </StaggerFadeIn>
+            );
+          }}
+          ListEmptyComponent={
+            <View style={{ marginTop: 48 }}>
+              <EmptyState
+                title="Queue is clear"
+                subtitle="New edit assignments from the studio will show up here"
+                icon="color-wand-outline"
+              />
+            </View>
+          }
+          ListFooterComponent={
+            recentDone.length > 0 ? (
+              <View style={{ marginTop: 20 }}>
+                <Text style={styles.sectionLabel}>COMPLETED RECENTLY</Text>
+                {recentDone.map((item) => {
+                  const workDate = item.workDate?.toDate?.() ?? null;
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={[styles.card, styles.recentCard]}
+                      activeOpacity={0.85}
+                      onPress={() => router.push('/(photographer)/assignments')}
+                    >
+                      <View style={styles.cardHeader}>
+                        <Text
+                          style={[styles.cardTitle, { flex: 1, fontSize: 15 }]}
+                          numberOfLines={1}
+                        >
+                          {item.title}
+                        </Text>
+                        <Ionicons name="checkmark-circle" size={16} color="#10B981" />
+                      </View>
+                      {workDate ? (
+                        <Text style={styles.editParent}>{formatDate(workDate)}</Text>
+                      ) : null}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ) : null
+          }
+        />
+      </SafeAreaView>
+    );
+  }
 
   if (isLoading) {
     return (
@@ -632,5 +869,22 @@ const styles = StyleSheet.create({
   completeJobBtn: {
     height: 44,
     borderColor: '#10B981',
+  },
+  sectionLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    letterSpacing: 1.5,
+    marginBottom: 8,
+    fontFamily: FONTS.bodySemiBold,
+  },
+  editParent: {
+    fontSize: 13,
+    fontFamily: FONTS.body,
+    color: '#8A8A9A',
+    marginTop: 2,
+  },
+  recentCard: {
+    opacity: 0.85,
+    paddingVertical: 14,
   },
 });

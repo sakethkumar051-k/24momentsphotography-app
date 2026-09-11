@@ -94,6 +94,34 @@ export const FONTS = {
   serifBold: 'Newsreader_600SemiBold',
 };
 
+/**
+ * Type scale with accessible floors. Our customers are often 45+, reading
+ * outdoors on a mid-range phone, and are not confident readers of English.
+ * Nothing the customer must read is allowed below `caption` (12.5), and
+ * anything they must act on sits at `body` (15.5) or larger.
+ */
+export const TYPE = {
+  hero: 30,
+  title: 22,
+  section: 18,
+  bodyLg: 17,
+  body: 15.5,
+  bodySm: 14,
+  caption: 12.5,
+  /** Uppercase eyebrows / stat labels. Never used for instructions. */
+  label: 12,
+  button: 16.5,
+};
+
+/** Minimum tap target. Below this, shaky hands miss. */
+export const TAP_MIN = 52;
+
+/**
+ * Cap dynamic type so labels and buttons on iPhone SE still fit. Body copy
+ * can grow further because those screens use wrapping ScrollViews.
+ */
+export const MAX_FONT_SCALE = 1.35;
+
 export const SPACING = {
   xs: 4,
   sm: 8,
@@ -129,8 +157,21 @@ export const SHADOWS = {
   },
 };
 
+/**
+ * Fallbacks for the "call the studio" escape hatch. The live values come from
+ * the `settings/studio` doc the admin edits; these keep the button working if
+ * that doc has not been created yet.
+ */
+export const STUDIO_FALLBACK = {
+  name: '24 Moments',
+  phone: process.env.EXPO_PUBLIC_STUDIO_PHONE ?? '',
+  whatsapp: process.env.EXPO_PUBLIC_STUDIO_WHATSAPP ?? '',
+  hours: 'Every day, 9 AM to 8 PM',
+};
+
 export const ASYNC_STORAGE_KEYS = {
   notifications: 'team24_notifications',
+  notificationFlags: 'team24_notification_flags',
   activeWorkLogId: 'team24_active_worklog',
   activeBookingId: 'team24_active_booking',
 };
@@ -178,6 +219,7 @@ export const STATUS_COLORS: Record<BookingStatus, string> = {
   completed: '#6366F1',
   delivered: '#8B5CF6',
   declined: '#EF4444',
+  cancelled: '#6B7280',
 };
 
 export const STATUS_LABELS: Record<BookingStatus, string> = {
@@ -187,6 +229,7 @@ export const STATUS_LABELS: Record<BookingStatus, string> = {
   completed: 'Completed',
   delivered: 'Delivered',
   declined: 'Declined',
+  cancelled: 'Cancelled',
 };
 
 export const PAYMENT_STATUS_COLORS: Record<PaymentStatus, string> = {
@@ -216,6 +259,7 @@ export const STATUS_STEP_MAP: Record<BookingStatus, number> = {
   completed: 4,
   delivered: 5,
   declined: 0,
+  cancelled: 0,
 };
 
 export const TIMELINE_STEPS = [
@@ -256,9 +300,11 @@ export function formatDateTime(date: Date): string {
   return `${formatDate(date)} at ${formatTime(date)}`;
 }
 
-export function timeAgo(dateString: string): string {
-  const now = new Date();
+export function timeAgo(dateString: string | null | undefined): string {
+  if (!dateString) return '';
   const date = new Date(dateString);
+  if (Number.isNaN(date.getTime())) return '';
+  const now = new Date();
   const diffMs = now.getTime() - date.getTime();
   const diffMins = Math.floor(diffMs / 60000);
   const diffHours = Math.floor(diffMs / 3600000);
@@ -305,6 +351,7 @@ export const WEDDING_STATUS_LABELS: Record<WeddingStatus, string> = {
   active: 'Active',
   completed: 'Completed',
   delivered: 'Delivered',
+  cancelled: 'Cancelled',
 };
 
 export const WEDDING_STATUS_COLORS: Record<WeddingStatus, string> = {
@@ -315,6 +362,7 @@ export const WEDDING_STATUS_COLORS: Record<WeddingStatus, string> = {
   active: '#10B981',
   completed: '#6366F1',
   delivered: '#8B5CF6',
+  cancelled: '#6B7280',
 };
 
 export const WEDDING_EVENT_STATUS_LABELS: Record<WeddingEventStatus, string> = {

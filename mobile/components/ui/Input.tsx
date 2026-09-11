@@ -6,7 +6,7 @@ import {
   StyleSheet,
   KeyboardTypeOptions,
 } from 'react-native';
-import { COLORS, FONTS, RADIUS, SPACING } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS, SPACING } from '../../constants';
 
 interface InputProps {
   label: string;
@@ -54,6 +54,7 @@ export default function Input({
           editable={editable}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
           style={[
             styles.input,
             multiline && styles.multiline,
@@ -87,7 +88,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     fontSize: 15,
     fontFamily: FONTS.body,
-    height: 52,
+    minHeight: 52,
   },
   multiline: {
     height: 'auto' as unknown as number,

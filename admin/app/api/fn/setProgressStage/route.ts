@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase-admin';
 import { defineFn, FnError } from '@/lib/api-fn';
-import { sendPushNotification } from '@/lib/notifications';
+import { sendPushNotification, notifyAllAdmins } from '@/lib/notifications';
 
 const STAGE_VALUES = [
   'preparing',
@@ -100,15 +100,21 @@ export const POST = defineFn(
     };
 
     if (input.target === 'booking') {
-      // Bookings: admin only.
+      // Admin OR the assigned photographer/videographer on the booking.
       const callerSnap = await adminDb.collection('users').doc(ctx.uid).get();
       const role = ctx.role ?? callerSnap.data()?.role;
-      if (role !== 'admin') {
-        throw new FnError('Admin only', 403);
-      }
       const ref = adminDb.collection('bookings').doc(input.bookingId);
       const snap = await ref.get();
       if (!snap.exists) throw new FnError('Booking not found', 404);
+      const booking = snap.data()!;
+      const isAdmin = role === 'admin';
+      const isAssigned = booking.assignedPhotographerId === ctx.uid;
+      if (!isAdmin && !isAssigned) {
+        throw new FnError(
+          'Only admin or the assigned photographer can update booking progress',
+          403,
+        );
+      }
       await ref.update({
         progress: {
           stage: input.stage,
@@ -118,12 +124,19 @@ export const POST = defineFn(
         ...deriveBookingStatus(input.stage),
         updatedAt: FieldValue.serverTimestamp(),
       });
-      const customerId = snap.data()?.customerId;
+      const customerId = booking.customerId;
       if (customerId) {
         await sendPushNotification(
           customerId,
           'Booking update',
           STAGE_LABELS[input.stage],
+          { type: 'booking_status', bookingId: input.bookingId },
+        );
+      }
+      if (!isAdmin) {
+        await notifyAllAdmins(
+          'Stage updated',
+          `${booking.customerName ?? 'Booking'}: ${STAGE_LABELS[input.stage]}`,
           { type: 'booking_status', bookingId: input.bookingId },
         );
       }
@@ -184,6 +197,19 @@ export const POST = defineFn(
         customerId,
         `${eventLabel}`,
         STAGE_LABELS[input.stage],
+        {
+          type: 'event_progress',
+          weddingId: input.weddingId,
+          eventId: input.eventId,
+        },
+      );
+    }
+    if (!isAdmin) {
+      const eventLabel =
+        eventData.customLabel || eventData.eventType || 'Event';
+      await notifyAllAdmins(
+        'Stage updated',
+        `${eventLabel}: ${STAGE_LABELS[input.stage]}`,
         {
           type: 'event_progress',
           weddingId: input.weddingId,

@@ -191,8 +191,8 @@ export default function BookingConfirmedScreen() {
                 <Text style={styles.stepNumber}>3</Text>
               </View>
               <View style={styles.stepTextContainer}>
-                <Text style={styles.stepHeading}>Payment requested</Text>
-                <Text style={styles.stepDescription}>Secure in-app payment via Razorpay</Text>
+                <Text style={styles.stepHeading}>Pay the studio in cash</Text>
+                <Text style={styles.stepDescription}>There is no online payment in the app</Text>
               </View>
             </View>
           </StaggerFadeIn>

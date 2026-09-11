@@ -77,7 +77,7 @@ export default function WeddingSubmittedScreen() {
           {[
             'Studio prepares a custom quotation for you',
             'You review and accept the quotation',
-            'Pay the advance to unlock your wedding dashboard',
+            'Pay the advance to confirm your wedding photography coverage',
           ].map((line, i) => (
             <View key={i} style={styles.stepRow}>
               <View style={styles.stepDot}>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,8 +7,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
-  Linking,
-  Platform,
   Modal,
   TextInput,
   RefreshControl,
@@ -29,16 +27,9 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { callFn } from '../../../../lib/callFn';
+import { openStudioPdf } from '../../../../lib/studio-pdf';
 
 import { db } from '../../../../lib/firebase';
-import { isExpoGo } from '../../../../lib/expoRuntime';
-import {
-  isTestOrderId,
-  confirmTestOrder,
-  isPayUOrderId,
-  payuCheckoutUrl,
-  openExternalUrl,
-} from '../../../../lib/testGateway';
 import { useAuth } from '../../../../hooks/useAuth';
 import {
   COLORS,
@@ -56,12 +47,14 @@ import {
   GoldButton,
   OutlineButton,
   GlassView,
+  HelpCard,
 } from '../../../../components/ui';
 import { LinearGradient } from 'expo-linear-gradient';
 import LiveProgressTimeline from '../../../../components/LiveProgressTimeline';
 import CrewContactReveal from '../../../../components/CrewContactReveal';
 import LifecycleIndicator from '../../../../components/LifecycleIndicator';
 import FeedbackForm from '../../../../components/FeedbackForm';
+import ChangeRequestCard from '../../../../components/ChangeRequestCard';
 import EventDeliveriesView from '../../../../components/EventDeliveriesView';
 import type {
   WeddingDocument,
@@ -81,10 +74,10 @@ export default function WeddingDetailScreen() {
   const [installments, setInstallments] = useState<InstallmentDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [acceptingQuote, setAcceptingQuote] = useState(false);
-  const [payingAdvance, setPayingAdvance] = useState(false);
   const [changeRequestVisible, setChangeRequestVisible] = useState(false);
   const [changeRequestText, setChangeRequestText] = useState('');
   const [sendingRequest, setSendingRequest] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -113,65 +106,73 @@ export default function WeddingDetailScreen() {
     };
   }, [id, router]);
 
-  // Fetch events (customer may read once advance paid per rules)
-  useEffect(() => {
-    if (!id || !wedding) return;
-    if (wedding.advance.status !== 'paid') {
-      // Still try to load event metadata for preview; rules block most, so
-      // we just show placeholder count from what we know.
+  // Events and installments are one-shot reads (the wedding doc itself is
+  // live). Kept in a callable so pull-to-refresh can actually refetch them
+  // rather than just spinning.
+  const advancePaid = wedding?.advance.status === 'paid';
+
+  const loadDetails = useCallback(async () => {
+    if (!id) return;
+    if (!advancePaid) {
+      // Rules keep the events subcollection closed until the advance settles.
       setEvents([]);
+      setInstallments([]);
       return;
     }
-    let cancelled = false;
-    (async () => {
-      try {
-        const snap = await getDocs(
-          query(
-            collection(db, 'weddings', id, 'events'),
-            orderBy('eventDate', 'asc'),
-          ),
-        );
-        if (cancelled) return;
-        setEvents(
-          snap.docs.map(
-            (d) => ({ id: d.id, ...d.data() } as WeddingEventDocument),
-          ),
-        );
-      } catch (err) {
-        log.warn('fetch events failed', err);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [id, wedding?.advance.status, wedding]);
+    const [eventsResult, installmentsResult] = await Promise.allSettled([
+      getDocs(
+        query(
+          collection(db, 'weddings', id, 'events'),
+          orderBy('eventDate', 'asc'),
+        ),
+      ),
+      getDocs(
+        query(
+          collection(db, 'installments'),
+          where('weddingId', '==', id),
+          orderBy('installmentNumber', 'asc'),
+        ),
+      ),
+    ]);
+
+    if (eventsResult.status === 'fulfilled') {
+      setEvents(
+        eventsResult.value.docs.map(
+          (d) => ({ id: d.id, ...d.data() } as WeddingEventDocument),
+        ),
+      );
+    } else {
+      log.warn('fetch events failed', eventsResult.reason);
+    }
+
+    if (installmentsResult.status === 'fulfilled') {
+      setInstallments(
+        installmentsResult.value.docs.map(
+          (d) => ({ id: d.id, ...d.data() } as InstallmentDocument),
+        ),
+      );
+    } else {
+      log.warn('fetch installments failed', installmentsResult.reason);
+    }
+  }, [id, advancePaid]);
 
   useEffect(() => {
-    if (!id || !wedding || wedding.advance.status !== 'paid') return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const snap = await getDocs(
-          query(
-            collection(db, 'installments'),
-            where('weddingId', '==', id),
-            orderBy('installmentNumber', 'asc'),
-          ),
-        );
-        if (cancelled) return;
-        setInstallments(
-          snap.docs.map(
-            (d) => ({ id: d.id, ...d.data() } as InstallmentDocument),
-          ),
-        );
-      } catch (err) {
-        log.warn('fetch installments failed', err);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [id, wedding?.advance.status, wedding]);
+    void loadDetails();
+  }, [loadDetails]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      Haptics.selectionAsync();
+    } catch {
+      /* noop */
+    }
+    try {
+      await loadDetails();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadDetails]);
 
   if (loading || !wedding) {
     return (
@@ -217,86 +218,6 @@ export default function WeddingDetailScreen() {
     }
   }
 
-  function payAdvance() {
-    if (!wedding || !wedding.advance.amount || !wedding.advance.razorpayOrderId) {
-      Alert.alert('Not ready', 'Advance is not ready yet. Please try later.');
-      return;
-    }
-    if (isTestOrderId(wedding.advance.razorpayOrderId)) {
-      setPayingAdvance(true);
-      confirmTestOrder(wedding.advance.razorpayOrderId)
-        .then(() =>
-          Alert.alert(
-            'Test payment recorded',
-            'No real Razorpay creds are configured. Dashboard unlocking.',
-          ),
-        )
-        .catch((err: unknown) => {
-          const e = err as { message?: string };
-          Alert.alert('Test pay failed', e?.message || 'Could not confirm');
-        })
-        .finally(() => setPayingAdvance(false));
-      return;
-    }
-    if (isPayUOrderId(wedding.advance.razorpayOrderId)) {
-      openExternalUrl(payuCheckoutUrl(wedding.advance.razorpayOrderId)).catch(
-        (err: unknown) => {
-          const e = err as { message?: string };
-          Alert.alert('Could not open PayU', e?.message || 'Try again.');
-        },
-      );
-      return;
-    }
-    setPayingAdvance(true);
-    try {
-      const webBase = process.env.EXPO_PUBLIC_PAYMENT_WEB_URL;
-      const razorpayKey = process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID;
-      const useWeb = Platform.OS === 'ios' || isExpoGo() || !razorpayKey;
-      if (useWeb) {
-        if (!webBase) {
-          Alert.alert(
-            'Payment link unavailable',
-            'Please contact the studio — the hosted checkout URL is not configured.',
-          );
-          return;
-        }
-        Linking.openURL(`${webBase}/wedding/${wedding.id}/advance`);
-        return;
-      }
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const RazorpayCheckout = require('react-native-razorpay').default;
-      RazorpayCheckout.open({
-        key: razorpayKey,
-        amount: wedding.advance.amount,
-        currency: 'INR',
-        order_id: wedding.advance.razorpayOrderId,
-        name: '24 Moments Photography',
-        description: `Wedding advance — ${wedding.brideName} & ${wedding.groomName}`,
-        prefill: {
-          name: wedding.customerName,
-          contact: wedding.customerPhone,
-        },
-        theme: { color: COLORS.accent },
-      })
-        .then(() =>
-          Alert.alert(
-            'Payment submitted',
-            'Your payment is being confirmed and should update shortly.',
-          ),
-        )
-        .catch((error: { description?: string; code?: number | string }) => {
-          if (error?.code !== 2) {
-            Alert.alert(
-              'Payment not completed',
-              error?.description || 'The payment was not completed.',
-            );
-          }
-        });
-    } finally {
-      setPayingAdvance(false);
-    }
-  }
-
   return (
     <SafeAreaView style={styles.container}>
       <ScreenHeader
@@ -307,14 +228,8 @@ export default function WeddingDetailScreen() {
         contentContainerStyle={styles.scroll}
         refreshControl={
           <RefreshControl
-            refreshing={false}
-            onRefresh={() => {
-              try {
-                Haptics.selectionAsync();
-              } catch {
-                /* noop */
-              }
-            }}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
             tintColor={COLORS.accent}
           />
         }
@@ -334,8 +249,6 @@ export default function WeddingDetailScreen() {
             onAcceptQuote={acceptQuotation}
             acceptingQuote={acceptingQuote}
             onRequestChanges={() => setChangeRequestVisible(true)}
-            onPayAdvance={payAdvance}
-            payingAdvance={payingAdvance}
           />
         )}
 
@@ -344,68 +257,23 @@ export default function WeddingDetailScreen() {
             wedding={wedding}
             events={events}
             installments={installments}
-            onPayInstallment={(inst) => {
-              if (inst.razorpayOrderId && isTestOrderId(inst.razorpayOrderId)) {
-                confirmTestOrder(inst.razorpayOrderId)
-                  .then(() =>
-                    Alert.alert(
-                      'Test payment recorded',
-                      'Installment marked as paid (test mode).',
-                    ),
-                  )
-                  .catch((err: unknown) => {
-                    const e = err as { message?: string };
-                    Alert.alert(
-                      'Test pay failed',
-                      e?.message || 'Could not confirm',
-                    );
-                  });
-                return;
-              }
-              if (inst.razorpayOrderId && isPayUOrderId(inst.razorpayOrderId)) {
-                openExternalUrl(payuCheckoutUrl(inst.razorpayOrderId)).catch(
-                  (err: unknown) => {
-                    const e = err as { message?: string };
-                    Alert.alert(
-                      'Could not open PayU',
-                      e?.message || 'Try again.',
-                    );
-                  },
-                );
-                return;
-              }
-              const webBase = process.env.EXPO_PUBLIC_PAYMENT_WEB_URL;
-              if (Platform.OS === 'ios' || isExpoGo() || !process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID) {
-                if (!webBase) {
-                  Alert.alert(
-                    'Payment link unavailable',
-                    'Hosted checkout URL not configured',
-                  );
-                  return;
-                }
-                Linking.openURL(
-                  `${webBase}/wedding/${wedding.id}/installment/${inst.id}`,
-                );
-                return;
-              }
-              // eslint-disable-next-line @typescript-eslint/no-require-imports
-              const RazorpayCheckout = require('react-native-razorpay').default;
-              RazorpayCheckout.open({
-                key: process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID,
-                amount: inst.amount,
-                currency: 'INR',
-                order_id: inst.razorpayOrderId,
-                name: '24 Moments Photography',
-                description: `Installment ${inst.installmentNumber}`,
-                prefill: {
-                  name: wedding.customerName,
-                  contact: wedding.customerPhone,
-                },
-                theme: { color: COLORS.accent },
-              }).catch(() => {});
-            }}
           />
         )}
+
+        <ChangeRequestCard
+          parentType="wedding"
+          parentId={wedding.id}
+          visible={
+            !(['completed', 'delivered', 'cancelled'] as string[]).includes(
+              wedding.status,
+            )
+          }
+        />
+
+        <HelpCard
+          context={`the wedding of ${wedding.brideName} and ${wedding.groomName}`}
+          style={styles.helpBlock}
+        />
       </ScrollView>
 
       {/* Change request modal */}
@@ -585,10 +453,11 @@ function StatusBanner({ status }: { status: WeddingDocument['status'] }) {
     inquiry: 'Inquiry submitted. We\'ll send a custom quotation within 24 hours.',
     quotation_sent: 'Your quotation is ready — review and accept below.',
     quotation_accepted: 'Quotation accepted. We\'ll share advance details shortly.',
-    advance_pending: 'Pay the advance to unlock your full dashboard.',
-    active: 'Dashboard unlocked — everything below is yours.',
+    advance_pending: 'Pay the photography coverage advance in cash at the studio to confirm your wedding date.',
+    active: 'Date confirmed. Event details and crew for each function are below.',
     completed: 'All events complete. Deliverables are in progress.',
     delivered: 'Everything delivered. Thank you!',
+    cancelled: 'This booking is cancelled. Call us if this is a mistake.',
   };
 
   return (
@@ -612,15 +481,11 @@ function LockedView({
   onAcceptQuote,
   acceptingQuote,
   onRequestChanges,
-  onPayAdvance,
-  payingAdvance,
 }: {
   wedding: WeddingDocument;
   onAcceptQuote: () => void;
   acceptingQuote: boolean;
   onRequestChanges: () => void;
-  onPayAdvance: () => void;
-  payingAdvance: boolean;
 }) {
   return (
     <>
@@ -665,22 +530,16 @@ function LockedView({
             {formatPrice(wedding.advance.amount)}
           </Text>
           <Text style={styles.quoteVersion}>
-            Secures your wedding date and unlocks the full dashboard
+            Bring this amount in cash to the studio to confirm your dates
           </Text>
-          <GoldButton
-            title="Pay Advance"
-            onPress={onPayAdvance}
-            loading={payingAdvance}
-            icon="lock-open"
-          />
           <View style={styles.lockHint}>
             <Ionicons
-              name="shield-checkmark"
+              name="cash-outline"
               size={12}
               color={COLORS.textSecondary}
             />
             <Text style={styles.lockHintText}>
-              Secure payment • Powered by Razorpay
+              Pay the studio in cash. There is no online payment in the app.
             </Text>
           </View>
         </View>
@@ -696,7 +555,7 @@ function LockedView({
             color={COLORS.textSecondary}
           />
           <Text style={styles.lockedLabel}>
-            Team and event details unlock after advance payment
+            Team and event details appear after the studio records your cash advance
           </Text>
         </View>
       </View>
@@ -708,7 +567,7 @@ function LockedView({
           {[
             'Separate team per event',
             'Bride and groom side coverage',
-            'Live dashboard tracking',
+            'Live shoot-day progress',
             'Photo & video deliverables',
           ].map((t) => (
             <View key={t} style={styles.valueRow}>
@@ -722,16 +581,33 @@ function LockedView({
   );
 }
 
+function pickDefaultExpandedEventId(
+  events: WeddingEventDocument[],
+): string | null {
+  if (events.length === 0) return null;
+  const live = events.find((e) => e.status === 'in_progress');
+  if (live) return live.id;
+  const now = Date.now();
+  const upcoming = events.find((e) => {
+    const d = e.eventDate?.toDate?.();
+    return d != null && d.getTime() >= now;
+  });
+  if (upcoming) return upcoming.id;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const d = events[i].eventDate?.toDate?.();
+    if (d && d.getTime() < now) return events[i].id;
+  }
+  return events[0].id;
+}
+
 function UnlockedView({
   wedding,
   events,
   installments,
-  onPayInstallment,
 }: {
   wedding: WeddingDocument;
   events: WeddingEventDocument[];
   installments: InstallmentDocument[];
-  onPayInstallment: (inst: InstallmentDocument) => void;
 }) {
   const total = wedding.quotation.totalAmount ?? 0;
   const paidAdvance = wedding.advance.paidAmount ?? 0;
@@ -740,6 +616,29 @@ function UnlockedView({
     .reduce((acc, i) => acc + i.amount, 0);
   const paid = paidAdvance + paidInstallments;
   const remaining = Math.max(0, total - paid);
+
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
+    const id = pickDefaultExpandedEventId(events);
+    return id ? new Set([id]) : new Set();
+  });
+  const [receiptLoading, setReceiptLoading] = useState(false);
+  const seededExpand = useRef(events.length > 0);
+
+  useEffect(() => {
+    if (seededExpand.current || events.length === 0) return;
+    const id = pickDefaultExpandedEventId(events);
+    if (id) setExpandedIds(new Set([id]));
+    seededExpand.current = true;
+  }, [events]);
+
+  function toggleEvent(id: string) {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   return (
     <>
@@ -802,13 +701,7 @@ function UnlockedView({
                     Paid
                   </Text>
                 ) : inst.status === 'requested' ? (
-                  <TouchableOpacity
-                    onPress={() => onPayInstallment(inst)}
-                    style={styles.payBtn}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.payBtnText}>Pay now</Text>
-                  </TouchableOpacity>
+                  <Text style={styles.instStatus}>Pay in cash</Text>
                 ) : (
                   <Text style={styles.instStatus}>Pending</Text>
                 )}
@@ -829,6 +722,8 @@ function UnlockedView({
               key={ev.id}
               event={ev}
               customerId={wedding.customerId}
+              expanded={expandedIds.has(ev.id)}
+              onToggle={() => toggleEvent(ev.id)}
             />
           ))
         )}
@@ -880,6 +775,27 @@ function UnlockedView({
 
       {/* Studio chat */}
       <View style={styles.card}>
+        <Text style={styles.sectionLabel}>RECEIPTS</Text>
+        <Text style={styles.mutedNote}>
+          Payment receipts for this wedding.
+        </Text>
+        <View style={{ height: 10 }} />
+        <OutlineButton
+          title="Download receipts PDF"
+          icon="download-outline"
+          loading={receiptLoading}
+          onPress={async () => {
+            setReceiptLoading(true);
+            await openStudioPdf('receipt', {
+              parentType: 'wedding',
+              parentId: wedding.id,
+            });
+            setReceiptLoading(false);
+          }}
+        />
+      </View>
+
+      <View style={styles.card}>
         <Text style={styles.sectionLabel}>MESSAGE THE STUDIO</Text>
         <Text style={styles.mutedNote}>
           Questions, changes, or coordination — we&apos;re one message away.
@@ -902,9 +818,13 @@ function UnlockedView({
 function EventCard({
   event,
   customerId,
+  expanded,
+  onToggle,
 }: {
   event: WeddingEventDocument;
   customerId: string;
+  expanded: boolean;
+  onToggle: () => void;
 }) {
   const [side, setSide] = useState<WeddingSide>('bride');
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
@@ -945,140 +865,166 @@ function EventCard({
 
   return (
     <View style={styles.eventCard}>
-      <View style={styles.eventHead}>
-        <Ionicons name={iconName} size={18} color={COLORS.accent} />
-        <Text style={styles.eventName}>
-          {event.customLabel || WEDDING_EVENT_FULL_LABELS[event.eventType]}
-        </Text>
-        <Text style={styles.eventStatusPill}>
-          {WEDDING_EVENT_STATUS_LABELS[event.status]}
-        </Text>
-      </View>
-      <Text style={styles.eventMeta}>
-        {date ? formatDate(date) : '—'} • {event.startTime}–{event.endTime}
-      </Text>
-      <Text style={styles.eventMeta}>{event.location}</Text>
-
-      {event.status === 'in_progress' && (
-        <View style={styles.liveRow}>
-          <View style={styles.livePulse} />
-          <Text style={styles.liveText}>LIVE — your team is on location</Text>
-        </View>
-      )}
-
-      <View style={styles.sideTabs}>
-        {(['bride', 'groom'] as const).map((s) => {
-          const active = side === s;
-          return (
-            <TouchableOpacity
-              key={s}
-              onPress={() => setSide(s)}
-              style={[styles.sideTab, active && styles.sideTabActive]}
-            >
-              <Text style={[styles.sideTabText, active && styles.sideTabTextActive]}>
-                {s === 'bride' ? 'Bride Side' : 'Groom Side'}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {sideData.teamLeadId == null &&
-      sideData.photographerIds.length === 0 &&
-      sideData.videographerIds.length === 0 ? (
-        <Text style={styles.mutedNote}>
-          Team will be revealed 48 hours before the event
-        </Text>
-      ) : (
-        <View>
-          {sideData.teamLeadId && (
-            <TeamRow
-              role="Team Lead"
-              name={sideData.teamLeadName || 'Team Lead'}
-              accent
-            />
-          )}
-          {sideData.photographerIds.map((uid, i) => (
-            <TeamRow
-              key={`p-${uid}`}
-              role="Photographer"
-              name={sideData.photographerNames[i] || 'Photographer'}
-            />
-          ))}
-          {sideData.videographerIds.map((uid, i) => (
-            <TeamRow
-              key={`v-${uid}`}
-              role="Videographer"
-              name={sideData.videographerNames[i] || 'Videographer'}
-            />
-          ))}
-        </View>
-      )}
-
-      {event.progress && (
-        <View style={styles.eventProgressBlock}>
-          <Text style={styles.eventProgressLabel}>LIVE TRACKING</Text>
-          <LiveProgressTimeline progress={event.progress} />
-        </View>
-      )}
-
-      {(sideData.teamLeadId ||
-        sideData.photographerIds.length > 0 ||
-        sideData.videographerIds.length > 0) && (
-        <View style={styles.eventProgressBlock}>
-          <Text style={styles.eventProgressLabel}>CREW CONTACT</Text>
-          <CrewContactReveal
-            target={{
-              kind: 'weddingEvent',
-              weddingId: event.weddingId,
-              eventId: event.id,
-            }}
-          />
-        </View>
-      )}
-
-      <EventDeliveriesView parentId={`${event.weddingId}__${event.id}`} />
-
-      {(event.album || event.diskDelivery) && (
-        <View style={styles.eventProgressBlock}>
-          <Text style={styles.eventProgressLabel}>POST-EVENT TRACKING</Text>
-          {event.diskDelivery && (
-            <LifecycleIndicator
-              track="diskDelivery"
-              lifecycle={event.diskDelivery}
-            />
-          )}
-          {event.album && event.diskDelivery && (
-            <View style={{ height: 16 }} />
-          )}
-          {event.album && (
-            <LifecycleIndicator track="album" lifecycle={event.album} />
-          )}
-        </View>
-      )}
-
-      {showFeedback && (
-        <View style={styles.eventProgressBlock}>
-          <Text style={styles.eventProgressLabel}>FEEDBACK</Text>
-          <FeedbackForm
-            target={{
-              kind: 'weddingEvent',
-              weddingId: event.weddingId,
-              eventId: event.id,
-            }}
-            customerId={customerId}
-            showAlbum={event.album?.stage === 'delivered'}
-            showDelivery={event.diskDelivery?.stage === 'delivered_to_customer'}
-            onSubmitted={() => setFeedbackSubmitted(true)}
-          />
-        </View>
-      )}
-
-      {feedbackSubmitted && (
-        <View style={styles.eventProgressBlock}>
-          <Text style={styles.feedbackThanks}>
-            ✓ Thanks for your feedback!
+      <TouchableOpacity
+        onPress={onToggle}
+        activeOpacity={0.75}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        style={styles.eventToggle}
+      >
+        <View style={styles.eventHead}>
+          <Ionicons name={iconName} size={18} color={COLORS.accent} />
+          <Text style={styles.eventName} numberOfLines={1}>
+            {event.customLabel || WEDDING_EVENT_FULL_LABELS[event.eventType]}
           </Text>
+          <Text style={styles.eventStatusPill}>
+            {WEDDING_EVENT_STATUS_LABELS[event.status]}
+          </Text>
+          <Ionicons
+            name={expanded ? 'chevron-up' : 'chevron-down'}
+            size={18}
+            color={COLORS.textSecondary}
+          />
+        </View>
+        <Text style={styles.eventMeta}>
+          {date ? formatDate(date) : '—'} • {event.startTime}–{event.endTime}
+        </Text>
+        <Text style={styles.eventMeta} numberOfLines={1}>
+          {event.location}
+        </Text>
+      </TouchableOpacity>
+
+      {expanded && (
+        <View style={styles.eventBody}>
+          {event.status === 'in_progress' && (
+            <View style={styles.liveRow}>
+              <View style={styles.livePulse} />
+              <Text style={styles.liveText}>LIVE — your team is on location</Text>
+            </View>
+          )}
+
+          <View style={styles.sideTabs}>
+            {(['bride', 'groom'] as const).map((s) => {
+              const active = side === s;
+              return (
+                <TouchableOpacity
+                  key={s}
+                  onPress={() => setSide(s)}
+                  style={[styles.sideTab, active && styles.sideTabActive]}
+                >
+                  <Text
+                    style={[
+                      styles.sideTabText,
+                      active && styles.sideTabTextActive,
+                    ]}
+                  >
+                    {s === 'bride' ? 'Bride Side' : 'Groom Side'}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {sideData.teamLeadId == null &&
+          sideData.photographerIds.length === 0 &&
+          sideData.videographerIds.length === 0 ? (
+            <Text style={styles.mutedNote}>
+              Team will be revealed 48 hours before the event
+            </Text>
+          ) : (
+            <View>
+              {sideData.teamLeadId && (
+                <TeamRow
+                  role="Team Lead"
+                  name={sideData.teamLeadName || 'Team Lead'}
+                  accent
+                />
+              )}
+              {sideData.photographerIds.map((uid, i) => (
+                <TeamRow
+                  key={`p-${uid}`}
+                  role="Photographer"
+                  name={sideData.photographerNames[i] || 'Photographer'}
+                />
+              ))}
+              {sideData.videographerIds.map((uid, i) => (
+                <TeamRow
+                  key={`v-${uid}`}
+                  role="Videographer"
+                  name={sideData.videographerNames[i] || 'Videographer'}
+                />
+              ))}
+            </View>
+          )}
+
+          {event.progress && (
+            <View style={styles.eventProgressBlock}>
+              <Text style={styles.eventProgressLabel}>LIVE TRACKING</Text>
+              <LiveProgressTimeline progress={event.progress} />
+            </View>
+          )}
+
+          {(sideData.teamLeadId ||
+            sideData.photographerIds.length > 0 ||
+            sideData.videographerIds.length > 0) && (
+            <View style={styles.eventProgressBlock}>
+              <Text style={styles.eventProgressLabel}>CREW CONTACT</Text>
+              <CrewContactReveal
+                target={{
+                  kind: 'weddingEvent',
+                  weddingId: event.weddingId,
+                  eventId: event.id,
+                }}
+              />
+            </View>
+          )}
+
+          <EventDeliveriesView parentId={`${event.weddingId}__${event.id}`} />
+
+          {(event.album || event.diskDelivery) && (
+            <View style={styles.eventProgressBlock}>
+              <Text style={styles.eventProgressLabel}>POST-EVENT TRACKING</Text>
+              {event.diskDelivery && (
+                <LifecycleIndicator
+                  track="diskDelivery"
+                  lifecycle={event.diskDelivery}
+                />
+              )}
+              {event.album && event.diskDelivery && (
+                <View style={{ height: 16 }} />
+              )}
+              {event.album && (
+                <LifecycleIndicator track="album" lifecycle={event.album} />
+              )}
+            </View>
+          )}
+
+          {showFeedback && (
+            <View style={styles.eventProgressBlock}>
+              <Text style={styles.eventProgressLabel}>FEEDBACK</Text>
+              <FeedbackForm
+                target={{
+                  kind: 'weddingEvent',
+                  weddingId: event.weddingId,
+                  eventId: event.id,
+                }}
+                customerId={customerId}
+                showAlbum={event.album?.stage === 'delivered'}
+                showDelivery={
+                  event.diskDelivery?.stage === 'delivered_to_customer'
+                }
+                onSubmitted={() => setFeedbackSubmitted(true)}
+              />
+            </View>
+          )}
+
+          {feedbackSubmitted && (
+            <View style={styles.eventProgressBlock}>
+              <Text style={styles.feedbackThanks}>
+                ✓ Thanks for your feedback!
+              </Text>
+            </View>
+          )}
         </View>
       )}
     </View>
@@ -1130,6 +1076,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   scroll: { padding: 20, paddingBottom: 60 },
+  helpBlock: { marginTop: 24 },
 
   hero: {
     marginBottom: 16,
@@ -1433,6 +1380,15 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 14,
     marginBottom: 10,
+  },
+  eventToggle: {
+    marginBottom: 0,
+  },
+  eventBody: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.08)',
   },
   eventHead: {
     flexDirection: 'row',

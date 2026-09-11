@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Bell, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
+import NotificationBell from '@/components/NotificationBell';
 
 /**
  * Top bar that mirrors the design's `AdminTopbar`:
@@ -12,13 +13,11 @@ export default function AdminTopbar({
   title,
   sub,
   actions,
-  unread = 0,
   onSearchClick,
 }: {
   title: string;
   sub?: string;
   actions?: React.ReactNode;
-  unread?: number;
   onSearchClick?: () => void;
 }) {
   function triggerCommandPalette() {
@@ -64,17 +63,7 @@ export default function AdminTopbar({
         </span>
       </button>
 
-      {/* Bell */}
-      <button
-        type="button"
-        className="relative w-[32px] h-[32px] rounded-[8px] bg-white/[0.03] border border-white/[0.06] flex items-center justify-center"
-        aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
-      >
-        <Bell className="w-[14px] h-[14px] text-[#8A8A95]" />
-        {unread > 0 && (
-          <span className="absolute top-[7px] right-[7px] w-[6px] h-[6px] rounded-full bg-gold" />
-        )}
-      </button>
+      <NotificationBell />
 
       {actions}
     </div>

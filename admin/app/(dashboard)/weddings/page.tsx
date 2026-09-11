@@ -13,7 +13,6 @@ import {
   orderBy,
   query,
   where,
-  addDoc,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -33,8 +32,12 @@ import type {
 import { StageStepper } from '@/components/StageStepper';
 import { WorkAssignmentsPanel } from '@/components/WorkAssignmentsPanel';
 import { StorageRecordPanel } from '@/components/StorageRecordPanel';
+import { WeddingGearPanel } from '@/components/WeddingGearPanel';
 import { LifecycleStepper } from '@/components/LifecycleStepper';
 import { EventDeliveryPanel } from '@/components/EventDeliveryPanel';
+import EventCrewChat from '@/components/EventCrewChat';
+import PackagePicker from '@/components/PackagePicker';
+import RecordPaymentDialog from '@/components/RecordPaymentDialog';
 import {
   Heart,
   Search,
@@ -67,6 +70,7 @@ const WEDDING_STATUS_LABELS: Record<WeddingStatus, string> = {
   active: 'Active',
   completed: 'Completed',
   delivered: 'Delivered',
+  cancelled: 'Cancelled',
 };
 
 const WEDDING_STATUS_COLORS: Record<WeddingStatus, string> = {
@@ -77,6 +81,7 @@ const WEDDING_STATUS_COLORS: Record<WeddingStatus, string> = {
   active: 'bg-emerald-500/20 text-emerald-400',
   completed: 'bg-indigo-500/20 text-indigo-400',
   delivered: 'bg-purple-500/20 text-purple-400',
+  cancelled: 'bg-gray-500/20 text-gray-400',
 };
 
 // Design-aligned stage tone: muted, premium dot+pill colors
@@ -394,7 +399,8 @@ export default function WeddingsAdminPage() {
               const stageTone = weddingStageTone(w.status);
               const date = w.weddingDate?.toDate?.();
               const total = w.quotation.totalAmount ?? 0;
-              const paid = w.advance.paidAmount ?? 0;
+              const paid =
+                w.advance?.status === 'paid' ? (w.advance.paidAmount ?? 0) : 0;
               const paidPct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
               return (
                 <div
@@ -1262,6 +1268,26 @@ function ContactRow({
 
 // ── Events ─────────────────────────────────────────────────
 
+/** Prefer live → next upcoming → most recent past → first. */
+function pickDefaultExpandedEventId(
+  events: WeddingEventDocument[],
+): string | null {
+  if (events.length === 0) return null;
+  const live = events.find((e) => e.status === 'in_progress');
+  if (live) return live.id;
+  const now = Date.now();
+  const upcoming = events.find((e) => {
+    const d = e.eventDate?.toDate?.();
+    return d != null && d.getTime() >= now;
+  });
+  if (upcoming) return upcoming.id;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const d = events[i].eventDate?.toDate?.();
+    if (d && d.getTime() < now) return events[i].id;
+  }
+  return events[0].id;
+}
+
 function EventsTab({
   weddingId,
   onToast,
@@ -1275,6 +1301,13 @@ function EventsTab({
   const [editor, setEditor] = useState<'new' | WeddingEventDocument | null>(
     null,
   );
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  const seededExpand = useRef(false);
+
+  useEffect(() => {
+    seededExpand.current = false;
+    setExpandedIds(new Set());
+  }, [weddingId]);
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -1283,12 +1316,16 @@ function EventsTab({
         orderBy('eventDate', 'asc'),
       ),
       (snap) => {
-        setEvents(
-          snap.docs.map(
-            (d) => ({ id: d.id, ...d.data() } as WeddingEventDocument),
-          ),
+        const next = snap.docs.map(
+          (d) => ({ id: d.id, ...d.data() } as WeddingEventDocument),
         );
+        setEvents(next);
         setLoading(false);
+        if (!seededExpand.current && next.length > 0) {
+          const id = pickDefaultExpandedEventId(next);
+          if (id) setExpandedIds(new Set([id]));
+          seededExpand.current = true;
+        }
       },
       (err) => {
         console.warn('events listener', err);
@@ -1297,6 +1334,15 @@ function EventsTab({
     );
     return () => unsub();
   }, [weddingId]);
+
+  function toggleEvent(id: string) {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   // Stats
   const total = events.length;
@@ -1389,6 +1435,8 @@ function EventsTab({
                 key={ev.id}
                 weddingId={weddingId}
                 event={ev}
+                expanded={expandedIds.has(ev.id)}
+                onToggle={() => toggleEvent(ev.id)}
                 onEdit={() => setEditor(ev)}
                 onToast={onToast}
               />
@@ -1458,22 +1506,28 @@ function EventStat({
 function EventDetail({
   weddingId,
   event,
+  expanded,
+  onToggle,
   onEdit,
   onToast,
 }: {
   weddingId: string;
   event: WeddingEventDocument;
+  expanded: boolean;
+  onToggle: () => void;
   onEdit: () => void;
   onToast: (m: string, t: 'success' | 'error') => void;
 }) {
   const [teamModal, setTeamModal] = useState<null | 'bride' | 'groom'>(null);
   const [deleting, setDeleting] = useState(false);
   const date = event.eventDate?.toDate?.();
+  const title =
+    event.customLabel || EVENT_LABELS[event.eventType] || event.eventType;
 
   async function handleDelete() {
     if (
       !window.confirm(
-        `Delete ${event.customLabel || EVENT_LABELS[event.eventType] || 'this event'}?\n\nThis cannot be undone.`,
+        `Delete ${title}?\n\nThis cannot be undone.`,
       )
     )
       return;
@@ -1490,21 +1544,39 @@ function EventDetail({
   }
 
   return (
-    <div className="bg-[#12121A]/60 rounded-xl p-4 border border-[#2A2A3A]/60">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h4 className="text-sm font-semibold text-white truncate">
-            {event.customLabel || EVENT_LABELS[event.eventType] || event.eventType}
-          </h4>
-          <p className="text-xs text-gray-500 mt-0.5">
-            {date ? formatDate(date) : '—'} · {event.startTime}–{event.endTime}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
+    <div className="bg-[#12121A]/60 rounded-xl border border-[#2A2A3A]/60 overflow-hidden">
+      {/* Collapsed / expanded header */}
+      <div className="flex items-start gap-2 p-4">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="min-w-0 flex-1 flex items-start gap-2.5 text-left group"
+          aria-expanded={expanded}
+        >
+          <ChevronDown
+            className={cn(
+              'w-4 h-4 mt-0.5 shrink-0 text-gray-500 transition-transform duration-200 group-hover:text-gold',
+              expanded ? 'rotate-0' : '-rotate-90',
+            )}
+          />
+          <div className="min-w-0 flex-1">
+            <h4 className="text-sm font-semibold text-white truncate">
+              {title}
+            </h4>
+            <p className="text-xs text-gray-500 mt-0.5">
+              {date ? formatDate(date) : '—'} · {event.startTime}–{event.endTime}
+            </p>
+            <p className="text-xs text-gray-500 mt-0.5 truncate">
+              <MapPin className="inline w-3 h-3" /> {event.location}
+            </p>
+          </div>
+        </button>
+        <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
           <span className="badge bg-gold/10 text-gold text-[10px]">
             {event.status.replace('_', ' ')}
           </span>
           <button
+            type="button"
             onClick={onEdit}
             className="p-1.5 rounded-md hover:bg-white/5 text-gray-400 hover:text-gold transition-colors"
             title="Edit event"
@@ -1512,6 +1584,7 @@ function EventDetail({
             <Pencil className="w-3.5 h-3.5" />
           </button>
           <button
+            type="button"
             onClick={handleDelete}
             disabled={deleting}
             className="p-1.5 rounded-md hover:bg-white/5 text-gray-400 hover:text-red-400 transition-colors disabled:opacity-40"
@@ -1521,118 +1594,125 @@ function EventDetail({
           </button>
         </div>
       </div>
-      <p className="text-xs text-gray-500 mt-1">
-        <MapPin className="inline w-3 h-3" /> {event.location}
-      </p>
 
-      {(['bride', 'groom'] as const).map((side) => {
-        const data = side === 'bride' ? event.brideSide : event.groomSide;
-        return (
-          <div
-            key={side}
-            className="mt-3 border-t border-[#2A2A3A] pt-3 space-y-1.5"
-          >
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] uppercase tracking-wider text-gold">
-                {side === 'bride' ? 'Bride Side' : 'Groom Side'}
-              </p>
-              <button
-                onClick={() => setTeamModal(side)}
-                className="text-[11px] text-gold hover:text-gold-light underline"
+      {expanded && (
+        <div className="px-4 pb-4">
+          {(['bride', 'groom'] as const).map((side) => {
+            const data = side === 'bride' ? event.brideSide : event.groomSide;
+            return (
+              <div
+                key={side}
+                className="mt-1 border-t border-[#2A2A3A] pt-3 space-y-1.5"
               >
-                Assign team
-              </button>
-            </div>
-            <div className="text-xs text-gray-400 space-y-0.5">
-              <p>
-                Lead:{' '}
-                {data.teamLeadName || (
-                  <span className="text-gray-600 italic">Not assigned</span>
-                )}
-              </p>
-              <p>
-                Photographers:{' '}
-                {data.photographerNames.length
-                  ? data.photographerNames.join(', ')
-                  : 'None'}
-              </p>
-              <p>
-                Videographers:{' '}
-                {data.videographerNames.length
-                  ? data.videographerNames.join(', ')
-                  : 'None'}
-              </p>
-            </div>
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] uppercase tracking-wider text-gold">
+                    {side === 'bride' ? 'Bride Side' : 'Groom Side'}
+                  </p>
+                  <button
+                    onClick={() => setTeamModal(side)}
+                    className="text-[11px] text-gold hover:text-gold-light underline"
+                  >
+                    Assign team
+                  </button>
+                </div>
+                <div className="text-xs text-gray-400 space-y-0.5">
+                  <p>
+                    Lead:{' '}
+                    {data.teamLeadName || (
+                      <span className="text-gray-600 italic">Not assigned</span>
+                    )}
+                  </p>
+                  <p>
+                    Photographers:{' '}
+                    {data.photographerNames.length
+                      ? data.photographerNames.join(', ')
+                      : 'None'}
+                  </p>
+                  <p>
+                    Videographers:{' '}
+                    {data.videographerNames.length
+                      ? data.videographerNames.join(', ')
+                      : 'None'}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+
+          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+            <EventCrewChat weddingId={weddingId} eventId={event.id} />
           </div>
-        );
-      })}
 
-      {/* Live tracking stage stepper */}
-      <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-        <p className="text-[11px] uppercase tracking-wider text-gold mb-2">
-          Live Tracking
-        </p>
-        <StageStepper
-          progress={event.progress}
-          target={{
-            kind: 'weddingEvent',
-            weddingId,
-            eventId: event.id,
-          }}
-          onToast={onToast}
-        />
-      </div>
+          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+            <p className="text-[11px] uppercase tracking-wider text-gold mb-2">
+              Live Tracking
+            </p>
+            <StageStepper
+              progress={event.progress}
+              target={{
+                kind: 'weddingEvent',
+                weddingId,
+                eventId: event.id,
+              }}
+              onToast={onToast}
+            />
+          </div>
 
-      {/* Work assignments */}
-      <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-        <WorkAssignmentsPanel
-          target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
-          onToast={onToast}
-        />
-      </div>
+          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+            <WorkAssignmentsPanel
+              target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
+              onToast={onToast}
+            />
+          </div>
 
-      {/* Storage records (hard disks for this event) */}
-      <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-        <StorageRecordPanel
-          target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
-          onToast={onToast}
-        />
-      </div>
+          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+            <StorageRecordPanel
+              target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
+              onToast={onToast}
+            />
+          </div>
 
-      {/* Deliverables (photos / videos) */}
-      <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-        <EventDeliveryPanel
-          weddingId={weddingId}
-          eventId={event.id}
-          onToast={onToast}
-        />
-      </div>
+          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+            <WeddingGearPanel
+              weddingId={weddingId}
+              eventId={event.id}
+              onToast={onToast}
+            />
+          </div>
 
-      {/* Album lifecycle */}
-      <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-        <p className="text-[11px] uppercase tracking-wider text-gold mb-2">
-          Album
-        </p>
-        <LifecycleStepper
-          track="album"
-          lifecycle={event.album as never}
-          target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
-          onToast={onToast}
-        />
-      </div>
+          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+            <EventDeliveryPanel
+              weddingId={weddingId}
+              eventId={event.id}
+              onToast={onToast}
+            />
+          </div>
 
-      {/* Disk delivery lifecycle */}
-      <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-        <p className="text-[11px] uppercase tracking-wider text-gold mb-2">
-          Disk Delivery
-        </p>
-        <LifecycleStepper
-          track="diskDelivery"
-          lifecycle={event.diskDelivery as never}
-          target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
-          onToast={onToast}
-        />
-      </div>
+          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+            <p className="text-[11px] uppercase tracking-wider text-gold mb-2">
+              Album
+            </p>
+            <LifecycleStepper
+              track="album"
+              lifecycle={event.album as never}
+              target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
+              onToast={onToast}
+            />
+          </div>
+
+          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
+            <p className="text-[11px] uppercase tracking-wider text-gold mb-2">
+              Disk Delivery
+            </p>
+            <LifecycleStepper
+              track="diskDelivery"
+              lifecycle={event.diskDelivery as never}
+              target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
+              onToast={onToast}
+            />
+          </div>
+        </div>
+      )}
 
       {teamModal && (
         <TeamAssignModal
@@ -2038,9 +2118,33 @@ function QuotationTab({
           title="Line items"
           sub="Per-event pricing (₹)"
           right={
-            <span className="text-[11px]" style={{ color: '#8A8A95' }}>
-              {events.length} {events.length === 1 ? 'event' : 'events'}
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-[11px]" style={{ color: '#8A8A95' }}>
+                {events.length} {events.length === 1 ? 'event' : 'events'}
+              </span>
+              {events.length > 0 && status !== 'accepted' && (
+                <PackagePicker
+                  kind="wedding"
+                  onPick={(pkg) => {
+                    // Line items fill the event rows in order; anything left over
+                    // stays blank so the admin can see what still needs a price.
+                    setPrices((prev) => {
+                      const next = { ...prev };
+                      events.forEach((e, i) => {
+                        const item = pkg.lineItems[i];
+                        if (item) next[e.id] = String(item.amount / 100);
+                      });
+                      return next;
+                    });
+                    if (!notes.trim() && pkg.description) setNotes(pkg.description);
+                    onToast(
+                      `Filled from "${pkg.name}" — check each event and edit if needed`,
+                      'success',
+                    );
+                  }}
+                />
+              )}
+            </div>
           }
         >
           {events.length === 0 ? (
@@ -2443,6 +2547,7 @@ function PaymentsTab({
   const [settingAdvance, setSettingAdvance] = useState(false);
   const [installments, setInstallments] = useState<InstallmentDocument[]>([]);
   const [showInstForm, setShowInstForm] = useState(false);
+  const [showRecord, setShowRecord] = useState(false);
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -2475,7 +2580,7 @@ function PaymentsTab({
         weddingId: wedding.id,
         advanceAmount: paise,
       });
-      onToast('Advance requested — customer notified', 'success');
+      onToast('Cash advance set — customer notified', 'success');
       setAdvanceRupees('');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed', 'error');
@@ -2630,7 +2735,7 @@ function PaymentsTab({
             {wedding.advance.status === 'not_requested' &&
               (wedding.status !== 'quotation_accepted' ? (
                 <p className="text-[11.5px] italic" style={{ color: '#8A8A95' }}>
-                  Customer must accept the quotation before you can request an
+                  Customer must accept the quotation before you can set a cash
                   advance.
                 </p>
               ) : (
@@ -2670,7 +2775,7 @@ function PaymentsTab({
                       borderRadius: 8,
                     }}
                   >
-                    {settingAdvance ? 'Setting…' : 'Request advance'}
+                    {settingAdvance ? 'Setting…' : 'Set cash due'}
                   </button>
                 </div>
               ))}
@@ -2691,7 +2796,7 @@ function PaymentsTab({
                     className="text-[12px] font-medium"
                     style={{ color: '#D89D5C' }}
                   >
-                    Waiting for customer payment
+                    Waiting for cash at the studio
                   </div>
                   <div className="text-[10.5px] mt-[2px]" style={{ color: '#8A8A95' }}>
                     {formatRupees(wedding.advance.amount)} due
@@ -2858,31 +2963,41 @@ function PaymentsTab({
         <div className="space-y-[14px]" style={{ position: 'sticky', top: 0 }}>
           <WPanel title="Quick actions">
             <div className="flex flex-col gap-[6px]">
-              {[
-                'Send payment reminder',
-                'Generate invoice',
-                'Record manual payment',
-                'Edit milestone schedule',
-                'Download receipts (PDF)',
-              ].map((label) => (
-                <button
-                  key={label}
-                  type="button"
-                  className="flex items-center justify-between text-left"
-                  style={{
-                    padding: '10px 12px',
-                    background: 'rgba(255,255,255,0.02)',
-                    border: '1px solid rgba(255,255,255,0.06)',
-                    borderRadius: 8,
-                    fontSize: 11.5,
-                    color: '#F5F2EA',
-                    fontWeight: 500,
-                  }}
-                >
-                  {label}
-                  <span style={{ color: '#55555F', fontSize: 14 }}>›</span>
-                </button>
-              ))}
+              <button
+                type="button"
+                onClick={() => setShowRecord(true)}
+                className="flex items-center justify-between text-left"
+                style={{
+                  padding: '10px 12px',
+                  background: 'rgba(255,255,255,0.02)',
+                  border: '1px solid rgba(255,255,255,0.06)',
+                  borderRadius: 8,
+                  fontSize: 11.5,
+                  color: '#F5F2EA',
+                  fontWeight: 500,
+                }}
+              >
+                Record cash received
+                <span style={{ color: '#55555F', fontSize: 14 }}>›</span>
+              </button>
+              <a
+                href={`/api/documents/receipts?parentType=wedding&parentId=${wedding.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-between text-left"
+                style={{
+                  padding: '10px 12px',
+                  background: 'rgba(255,255,255,0.02)',
+                  border: '1px solid rgba(255,255,255,0.06)',
+                  borderRadius: 8,
+                  fontSize: 11.5,
+                  color: '#F5F2EA',
+                  fontWeight: 500,
+                }}
+              >
+                Download receipts (PDF)
+                <span style={{ color: '#55555F', fontSize: 14 }}>›</span>
+              </a>
             </div>
           </WPanel>
 
@@ -2909,6 +3024,18 @@ function PaymentsTab({
           </WPanel>
         </div>
       </div>
+      {showRecord && (
+        <RecordPaymentDialog
+          parentType="wedding"
+          parentId={wedding.id}
+          advanceOpen={wedding.advance?.status !== 'paid'}
+          advanceAmountPaise={wedding.advance?.amount ?? null}
+          onClose={() => setShowRecord(false)}
+          onRecorded={() => {
+            /* snapshot listener on the wedding keeps this tab current */
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -3385,16 +3512,11 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
     setError(null);
     setSending(true);
     try {
-      await addDoc(
-        collection(clientDb, 'weddings', wedding.id, 'messages'),
-        {
-          senderId: adminUid,
-          senderRole: 'admin',
-          senderName: 'Studio',
-          text: text.trim(),
-          sentAt: serverTimestamp(),
-        },
-      );
+      await callFn('sendStudioMessage', {
+        parentType: 'wedding',
+        parentId: wedding.id,
+        text: text.trim(),
+      });
       setText('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not send');
@@ -3462,6 +3584,8 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
               style={{ color: '#8A8A95' }}
             >
               {messages.length} {messages.length === 1 ? 'message' : 'messages'}
+              {' · '}
+              notifies the couple on their phone
             </div>
           </div>
           <span

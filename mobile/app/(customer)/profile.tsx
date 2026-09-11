@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -14,12 +14,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { StaggerFadeIn } from '../../components/auth/AuthEntrance';
 import { doc, updateDoc, serverTimestamp, collection, query, where, getCountFromServer } from 'firebase/firestore';
-import { sendPasswordResetEmail, signOut } from 'firebase/auth';
+import { sendPasswordResetEmail } from 'firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 
 import { auth, db } from '../../lib/firebase';
+import { signOutAndClearPush } from '../../lib/session';
+import { nameError, normalizeIndianMobile, phoneError } from '../../lib/validators';
 import { useAuth } from '../../hooks/useAuth';
 import { Card, GoldButton, OutlineButton } from '../../components/ui';
 import { COLORS, FONTS, ASYNC_STORAGE_KEYS } from '../../constants';
@@ -28,13 +30,18 @@ import { log } from '@/lib/log';
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, userDoc } = useAuth();
-  const queryClient = useQueryClient();
 
   // Edit State
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(userDoc?.name || '');
   const [phone, setPhone] = useState(userDoc?.phone || '');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (editing) return;
+    setName(userDoc?.name || '');
+    setPhone(userDoc?.phone || '');
+  }, [editing, userDoc?.name, userDoc?.phone]);
 
   // Fetch Booking Count using the safe non-ordered query parameter
   const { data: totalBookings = 0 } = useQuery({
@@ -59,19 +66,21 @@ export default function ProfileScreen() {
   };
 
   const handleSave = async () => {
-    if (!user || !name.trim() || !phone.trim()) {
-      Alert.alert('Error', 'Name and phone are required.');
+    if (!user) return;
+    const nErr = nameError(name);
+    const pErr = phoneError(phone);
+    if (nErr || pErr) {
+      Alert.alert('Check your details', nErr || pErr || '');
       return;
     }
     setSaving(true);
     try {
       await updateDoc(doc(db, 'users', user.uid), {
         name: name.trim(),
-        phone: phone.trim(),
+        phone: normalizeIndianMobile(phone),
         updatedAt: serverTimestamp(),
       });
       setEditing(false);
-      // Invalidate auth user cache if strictly defined, or let useAuth hook dynamically reflect onSnapshot
       Alert.alert('Success', 'Profile updated successfully.');
     } catch {
       Alert.alert('Error', 'Failed to update profile.');
@@ -100,7 +109,7 @@ export default function ProfileScreen() {
           try {
             await AsyncStorage.removeItem(ASYNC_STORAGE_KEYS.notifications);
             await AsyncStorage.clear();
-            await signOut(auth);
+            await signOutAndClearPush();
             router.replace('/(auth)/login');
           } catch (e) {
             log.info('Error logging out', e);
@@ -160,11 +169,33 @@ export default function ProfileScreen() {
   };
 
   const handleNotificationsPress = () => {
-    Alert.alert('Coming Soon', 'Notification preferences will be available in the next major update!');
+    Alert.alert(
+      'Notifications',
+      'We send you a message when your price is ready, when a payment is due, and when your photos are ready. You can turn these on or off in your phone settings.',
+      [
+        { text: 'Close', style: 'cancel' },
+        {
+          text: 'Open phone settings',
+          onPress: () => {
+            Linking.openSettings().catch(() =>
+              Alert.alert(
+                'Could not open settings',
+                'Please open your phone Settings app and find 24 Moments.',
+              ),
+            );
+          },
+        },
+      ],
+    );
   };
 
   const openURL = (url: string) => {
-    Linking.openURL(url).catch(() => Alert.alert('Error', 'Could not open URL automatically'));
+    Linking.openURL(url).catch(() =>
+      Alert.alert(
+        'Could not open',
+        'Please try again from your browser, or contact the studio.',
+      ),
+    );
   };
 
   return (
