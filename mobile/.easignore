@@ -1,0 +1,18 @@
+# Used by EAS instead of .gitignore. google-services.json is uploaded to
+# the build machine so Gradle can find it. It stays gitignored.
+node_modules
+.expo
+dist
+android
+ios
+.env
+.env.*
+*.log
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.mobileprovision
+GoogleService-Info.plist
+.DS_Store

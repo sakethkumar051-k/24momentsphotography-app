@@ -28,9 +28,11 @@ ui-debug.log
 *.keystore
 *.jks
 
-# Firebase service files
-google-services.json
+# Firebase service files. Android client config is public identifiers and
+# must be in git so EAS can upload it. Keep the iOS plist local/EAS-only.
 GoogleService-Info.plist
+google-services.json
+!mobile/google-services.json
 
 # IDE
 .vscode/

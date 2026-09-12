@@ -1,4 +1,17 @@
+const fs = require('fs');
+const path = require('path');
 const appJson = require('./app.json');
+
+function firstExistingFile(...candidates) {
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const abs = path.isAbsolute(candidate)
+      ? candidate
+      : path.join(__dirname, candidate);
+    if (fs.existsSync(abs)) return abs;
+  }
+  return candidates.find(Boolean) || '';
+}
 
 /**
  * Injects env-backed Maps keys at prebuild time so Info.plist / AndroidManifest
@@ -21,14 +34,16 @@ module.exports = () => {
   const expo = appJson.expo;
   const projectId =
     process.env.EAS_PROJECT_ID || expo.extra?.eas?.projectId || '';
-  const androidGoogleServices =
-    process.env.GOOGLE_SERVICES_JSON ||
-    expo.android?.googleServicesFile ||
-    './google-services.json';
-  const iosGoogleServices =
-    process.env.GOOGLE_SERVICES_PLIST ||
-    expo.ios?.googleServicesFile ||
-    './GoogleService-Info.plist';
+  const androidGoogleServices = firstExistingFile(
+    process.env.GOOGLE_SERVICES_JSON,
+    expo.android?.googleServicesFile,
+    './google-services.json',
+  );
+  const iosGoogleServices = firstExistingFile(
+    process.env.GOOGLE_SERVICES_PLIST,
+    expo.ios?.googleServicesFile,
+    './GoogleService-Info.plist',
+  );
   return {
     expo: {
       ...expo,

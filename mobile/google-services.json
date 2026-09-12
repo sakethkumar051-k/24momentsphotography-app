@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "273517723986",
+    "project_id": "moments-app-621be",
+    "storage_bucket": "moments-app-621be.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:273517723986:android:303f618fcb6df7983dba8b",
+        "android_client_info": {
+          "package_name": "com.team24moments.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDoklSJ-gA-NsJzWY2pqASjKmsBlsTjfo0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

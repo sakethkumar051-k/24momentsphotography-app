@@ -75,7 +75,8 @@
         }
       ],
       "expo-font",
-      "expo-updates"
+      "expo-updates",
+      "expo-web-browser"
     ],
     "runtimeVersion": {
       "policy": "appVersion"
@@ -88,6 +89,9 @@
     "extra": {
       "router": {
         "origin": false
+      },
+      "eas": {
+        "projectId": "2588bb3d-8eed-467e-8ccc-69b9b0af37c8"
       }
     }
   }
