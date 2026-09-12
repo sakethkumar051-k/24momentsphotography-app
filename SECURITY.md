@@ -80,8 +80,8 @@ via `mobile/app.config.js`. Do not commit a real key.
 
 Both stores require public URLs. Hosted at:
 
-- `https://24moments.in/privacy`
-- `https://24moments.in/terms`
+- `https://admin.team24momentsphotography.in/privacy`
+- `https://admin.team24momentsphotography.in/terms`
 
 Reference these in:
 - `mobile/app/(customer)/profile.tsx` (Privacy + Terms rows)

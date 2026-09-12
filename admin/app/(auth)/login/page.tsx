@@ -121,7 +121,7 @@ export default function LoginPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@team24moments.com"
+                placeholder="studio@team24momentsphotography.in"
                 required
                 className="input-base pl-11"
               />
@@ -158,6 +158,11 @@ export default function LoginPage() {
 
         <p className="text-center text-xs text-gray-600 mt-8">
           Team 24 Moments Photography &copy; {new Date().getFullYear()}
+        </p>
+        <p className="text-center text-xs text-gray-600 mt-3 space-x-3">
+          <a href="/privacy" className="hover:text-gold">Privacy</a>
+          <span>·</span>
+          <a href="/terms" className="hover:text-gold">Terms</a>
         </p>
       </div>
     </div>

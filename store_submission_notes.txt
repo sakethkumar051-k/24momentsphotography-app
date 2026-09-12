@@ -33,9 +33,9 @@ purchases or digital content.
 
 2. PRIVACY POLICY URL
 ---------------------
-https://24moments.in/privacy
+https://admin.team24momentsphotography.in/privacy
 
-Terms of Service: https://24moments.in/terms
+Terms of Service: https://admin.team24momentsphotography.in/terms
 
 Use this Privacy Policy URL in App Store Connect and Google Play Console.
 The same link is shown in the app under Profile → Privacy Policy.
@@ -121,7 +121,7 @@ ITSAppUsesNonExemptEncryption is false. The app uses only HTTPS / TLS
       CONFIRM_FIRESTORE_WIPE is not required for --reviewer.
       node --env-file=admin/.env.local admin/scripts/wipe-and-seed.mjs --reviewer
 [ ] Host the admin Next.js app and set `ADMIN_PUBLIC_URL` + `EXPO_PUBLIC_API_BASE_URL`
-    to that https origin (not ngrok). Confirm https://admin.team24moments.com loads.
+    to that https origin (not ngrok). Confirm https://admin.team24momentsphotography.in loads.
 [x] EAS Update (OTA): `expo-updates`, runtimeVersion = app version, channels
     `preview` / `production`. After `eas login` in mobile/:
       npx eas-cli@latest init
@@ -129,7 +129,7 @@ ITSAppUsesNonExemptEncryption is false. The app uses only HTTPS / TLS
     Then JS hotfixes (no new native code):
       cd mobile && npm run update:production -- --message "describe the fix"
     Native/permission/SDK changes still need `eas build` + store review.
-[ ] Confirm https://24moments.in/privacy and /terms load in a browser.
+[ ] Confirm https://admin.team24momentsphotography.in/privacy and /terms load in a browser.
     App Store Connect will reject a dead Privacy Policy URL.
 [ ] In Play Console, declare Photo and Video permission use as:
     “Save delivered photographs from a completed photography session.”

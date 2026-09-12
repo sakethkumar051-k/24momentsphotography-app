@@ -29,7 +29,7 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://admin.team24moments.com",
+        "EXPO_PUBLIC_API_BASE_URL": "https://admin.team24momentsphotography.in",
         "EXPO_PUBLIC_DEEP_LINK_SCHEME": "team24moments"
       }
     }

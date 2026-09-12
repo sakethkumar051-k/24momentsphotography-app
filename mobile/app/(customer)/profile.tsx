@@ -24,7 +24,7 @@ import { signOutAndClearPush } from '../../lib/session';
 import { nameError, normalizeIndianMobile, phoneError } from '../../lib/validators';
 import { useAuth } from '../../hooks/useAuth';
 import { Card, GoldButton, OutlineButton } from '../../components/ui';
-import { COLORS, FONTS, ASYNC_STORAGE_KEYS } from '../../constants';
+import { COLORS, FONTS, ASYNC_STORAGE_KEYS, LEGAL_URLS } from '../../constants';
 import { log } from '@/lib/log';
 
 export default function ProfileScreen() {
@@ -352,7 +352,7 @@ export default function ProfileScreen() {
           <TouchableOpacity 
             style={styles.listModuleRow} 
             activeOpacity={0.7} 
-            onPress={() => openURL('https://24moments.in/privacy')}
+            onPress={() => openURL(LEGAL_URLS.privacy)}
           >
             <Text style={styles.listModuleLabel}>Privacy Policy</Text>
             <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />
@@ -361,7 +361,7 @@ export default function ProfileScreen() {
           <TouchableOpacity 
             style={styles.listModuleRow} 
             activeOpacity={0.7} 
-            onPress={() => openURL('https://24moments.in/terms')}
+            onPress={() => openURL(LEGAL_URLS.terms)}
           >
             <Text style={styles.listModuleLabel}>Terms of Service</Text>
             <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />

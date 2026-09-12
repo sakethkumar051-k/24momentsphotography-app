@@ -169,6 +169,11 @@ export const STUDIO_FALLBACK = {
   hours: 'Every day, 9 AM to 8 PM',
 };
 
+export const LEGAL_URLS = {
+  privacy: 'https://admin.team24momentsphotography.in/privacy',
+  terms: 'https://admin.team24momentsphotography.in/terms',
+};
+
 export const ASYNC_STORAGE_KEYS = {
   notifications: 'team24_notifications',
   notificationFlags: 'team24_notification_flags',
