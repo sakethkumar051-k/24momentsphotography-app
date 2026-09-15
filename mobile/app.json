@@ -83,8 +83,8 @@
     },
     "updates": {
       "enabled": true,
-      "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0
+      "checkAutomatically": "NEVER",
+      "fallbackToCacheTimeout": 4000
     },
     "extra": {
       "router": {

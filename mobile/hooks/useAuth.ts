@@ -76,6 +76,14 @@ export function useAuth(): AuthState {
   );
 
   useEffect(() => {
+    const failSafe = setTimeout(() => {
+      setState((prev) =>
+        prev.loading
+          ? { ...prev, loading: false, error: prev.error }
+          : prev,
+      );
+    }, 10000);
+
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       const generation = ++generationRef.current;
       if (userUnsubRef.current) {
@@ -153,6 +161,7 @@ export function useAuth(): AuthState {
     });
 
     return () => {
+      clearTimeout(failSafe);
       generationRef.current++;
       if (userUnsubRef.current) {
         userUnsubRef.current();

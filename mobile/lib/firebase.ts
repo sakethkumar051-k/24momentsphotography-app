@@ -17,8 +17,23 @@ const firebaseConfig = {
   appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
 };
 
+if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
+  console.error(
+    'Firebase web config is missing. Set EXPO_PUBLIC_FIREBASE_* in mobile/.env (dev) or eas.json (release).',
+  );
+}
+
 const app: FirebaseApp =
-  getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+  getApps().length === 0
+    ? initializeApp({
+        apiKey: firebaseConfig.apiKey || 'missing',
+        authDomain: firebaseConfig.authDomain || 'missing',
+        projectId: firebaseConfig.projectId || 'missing',
+        storageBucket: firebaseConfig.storageBucket,
+        messagingSenderId: firebaseConfig.messagingSenderId,
+        appId: firebaseConfig.appId || 'missing',
+      })
+    : getApp();
 
 // initializeAuth must be called exactly once per app. Subsequent imports must
 // fall back to getAuth — calling initializeAuth twice throws on Fast Refresh.

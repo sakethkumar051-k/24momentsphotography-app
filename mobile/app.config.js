@@ -51,8 +51,8 @@ module.exports = () => {
       updates: {
         ...(expo.updates || {}),
         enabled: true,
-        checkAutomatically: 'ON_LOAD',
-        fallbackToCacheTimeout: 0,
+        checkAutomatically: 'NEVER',
+        fallbackToCacheTimeout: 4000,
         ...(projectId ? { url: `https://u.expo.dev/${projectId}` } : {}),
       },
       extra: {

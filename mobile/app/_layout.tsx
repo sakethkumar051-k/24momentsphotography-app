@@ -326,8 +326,14 @@ export default function RootLayout() {
     Newsreader_500Medium_Italic,
     Newsreader_600SemiBold,
   });
+  const [fontWaitExpired, setFontWaitExpired] = React.useState(false);
 
-  if (!fontsLoaded) {
+  useEffect(() => {
+    const timer = setTimeout(() => setFontWaitExpired(true), 6000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (!fontsLoaded && !fontWaitExpired) {
     return <AnimatedSplash />;
   }
 
