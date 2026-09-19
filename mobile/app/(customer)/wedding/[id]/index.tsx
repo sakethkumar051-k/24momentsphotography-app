@@ -10,6 +10,7 @@ import {
   Modal,
   TextInput,
   RefreshControl,
+  Linking,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -65,11 +66,28 @@ import type {
 } from '../../../../types';
 import { ALBUM_STAGE_LABELS } from '../../../../types';
 import { log } from '@/lib/log';
+import { useScreenLayout } from '../../../../lib/layout';
+
+function openMaps(place: string) {
+  if (!place.trim()) return;
+  const q = encodeURIComponent(place.trim());
+  void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${q}`).catch(
+    () => {
+      Alert.alert('Could not open maps', place);
+    },
+  );
+}
+
+function hoursUntil(date: Date | null): number | null {
+  if (!date) return null;
+  return (date.getTime() - Date.now()) / 3_600_000;
+}
 
 export default function WeddingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuth();
+  const layout = useScreenLayout();
 
   const [wedding, setWedding] = useState<WeddingDocument | null>(null);
   const [events, setEvents] = useState<WeddingEventDocument[]>([]);
@@ -111,7 +129,7 @@ export default function WeddingDetailScreen() {
   const advancePaid = wedding?.advance.status === 'paid';
 
   useEffect(() => {
-    if (!id || !advancePaid) {
+    if (!id) {
       setEvents([]);
       return;
     }
@@ -130,7 +148,7 @@ export default function WeddingDetailScreen() {
       },
     );
     return () => unsub();
-  }, [id, advancePaid]);
+  }, [id]);
 
   useEffect(() => {
     if (!id || !advancePaid) {
@@ -182,7 +200,10 @@ export default function WeddingDetailScreen() {
       Alert.alert('Accepted', 'We\'ll send advance details next.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not accept';
-      Alert.alert('Error', msg);
+      Alert.alert(
+        'Could not reach the studio',
+        `${msg}\n\nCheck your internet and try again.`,
+      );
     } finally {
       setAcceptingQuote(false);
     }
@@ -216,7 +237,10 @@ export default function WeddingDetailScreen() {
         onBack={() => router.back()}
       />
       <ScrollView
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingHorizontal: layout.pad, paddingBottom: layout.tabClear + 24 },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -232,6 +256,7 @@ export default function WeddingDetailScreen() {
             <StatusBanner status={wedding.status} />
             <LockedView
               wedding={wedding}
+              events={events}
               onAcceptQuote={acceptQuotation}
               acceptingQuote={acceptingQuote}
               onRequestChanges={() => setChangeRequestVisible(true)}
@@ -325,19 +350,24 @@ function WeddingHero({ wedding }: { wedding: WeddingDocument }) {
       />
       <GlassView variant="accent" borderless style={StyleSheet.absoluteFill} />
       <View style={styles.heroInner}>
-        <Text style={styles.heroEyebrow}>YOUR WEDDING</Text>
-        <Text style={styles.heroCouple}>
+        <Text style={styles.heroEyebrow}>THE WEDDING</Text>
+        <Text style={styles.heroCouple} numberOfLines={2}>
           {wedding.brideName}{' '}
-          <Text style={{ color: COLORS.accent }}>&</Text>{' '}
+          <Text style={{ color: '#F5F2EA' }}>&</Text>{' '}
           {wedding.groomName}
         </Text>
         <Text style={styles.heroDate}>
           {date ? formatDate(date) : 'Date to be confirmed'}
         </Text>
-        <Text style={styles.heroLocation}>
-          <Ionicons name="location" size={11} color={COLORS.accent} />{' '}
-          {wedding.primaryLocation}
-        </Text>
+        <TouchableOpacity
+          onPress={() => openMaps(wedding.primaryLocation)}
+          accessibilityRole="button"
+          accessibilityLabel="Open venue in maps"
+        >
+          <Text style={styles.heroLocation} numberOfLines={2}>
+            {wedding.primaryLocation}
+          </Text>
+        </TouchableOpacity>
 
         {days !== null && (
           <View style={styles.heroCountdown}>
@@ -441,12 +471,12 @@ function StatusBanner({ status }: { status: WeddingDocument['status'] }) {
 
   const messages: Record<WeddingDocument['status'], string> = {
     inquiry: 'Inquiry submitted. We\'ll send a custom quotation within 24 hours.',
-    quotation_sent: 'Your quotation is ready — review and accept below.',
-    quotation_accepted: 'Quotation accepted. We\'ll share advance details shortly.',
-    advance_pending: 'Pay the photography coverage advance in cash at the studio to confirm your wedding date.',
-    active: 'Date confirmed. Event details and crew for each function are below.',
-    completed: 'All events complete. Deliverables are in progress.',
-    delivered: 'Everything delivered. Thank you!',
+    quotation_sent: 'Your price is ready — review and accept below.',
+    quotation_accepted: 'Price accepted. We will share the cash advance next.',
+    advance_pending: 'Bring the cash advance to the studio to confirm your dates.',
+    active: 'Date confirmed. Open Bride and Groom to see each team.',
+    completed: 'Functions are done. Photos and album are in progress.',
+    delivered: 'Photos, videos, and album are with you.',
     cancelled: 'This booking is cancelled. Call us if this is a mistake.',
   };
 
@@ -468,15 +498,31 @@ function StatusBanner({ status }: { status: WeddingDocument['status'] }) {
 
 function LockedView({
   wedding,
+  events,
   onAcceptQuote,
   acceptingQuote,
   onRequestChanges,
 }: {
   wedding: WeddingDocument;
+  events: WeddingEventDocument[];
   onAcceptQuote: () => void;
   acceptingQuote: boolean;
   onRequestChanges: () => void;
 }) {
+  const preview =
+    events.length > 0
+      ? events.map((e) => ({
+          key: e.id,
+          name: e.customLabel || WEDDING_EVENT_FULL_LABELS[e.eventType],
+          date: e.eventDate?.toDate?.() ?? null,
+          location: e.location,
+        }))
+      : (wedding.requestedEvents ?? []).map((e, i) => ({
+          key: `${e.eventType}-${i}`,
+          name: e.customLabel || WEDDING_EVENT_FULL_LABELS[e.eventType],
+          date: e.eventDate?.toDate?.() ?? null,
+          location: e.location,
+        }));
   return (
     <>
       {/* Quotation card */}
@@ -520,34 +566,32 @@ function LockedView({
             {formatPrice(wedding.advance.amount)}
           </Text>
           <Text style={styles.quoteVersion}>
-            Bring this amount in cash to the studio to confirm your dates
+            Bring this amount in cash to the studio to confirm your dates.
           </Text>
-          <View style={styles.lockHint}>
-            <Ionicons
-              name="cash-outline"
-              size={12}
-              color={COLORS.textSecondary}
-            />
-            <Text style={styles.lockHintText}>
-              Pay the studio in cash. There is no online payment in the app.
-            </Text>
-          </View>
         </View>
       )}
 
-      {/* Locked events preview */}
       <View style={styles.card}>
-        <Text style={styles.sectionLabel}>YOUR EVENTS</Text>
-        <View style={styles.lockedList}>
-          <Ionicons
-            name="lock-closed"
-            size={16}
-            color={COLORS.textSecondary}
-          />
+        <Text style={styles.sectionLabel}>YOUR FUNCTIONS</Text>
+        {preview.length === 0 ? (
           <Text style={styles.lockedLabel}>
-            Team and event details appear after the studio records your cash advance
+            Function names appear here once the studio saves your dates.
           </Text>
-        </View>
+        ) : (
+          preview.map((ev) => (
+            <View key={ev.key} style={styles.previewEvent}>
+              <Text style={styles.previewEventName}>{ev.name}</Text>
+              <Text style={styles.previewEventMeta}>
+                {ev.date ? formatDate(ev.date) : 'Date to be confirmed'}
+                {ev.location ? ` · ${ev.location}` : ''}
+              </Text>
+            </View>
+          ))
+        )}
+        <Text style={styles.lockedLabel}>
+          Team names appear 48 hours before each function, after cash is
+          recorded.
+        </Text>
       </View>
 
       {/* Value prop */}
@@ -685,9 +729,25 @@ function UnlockedView({
         <Text style={styles.slimCouple}>
           {wedding.brideName} & {wedding.groomName}
         </Text>
-        <Text style={styles.slimMeta}>
-          {date ? formatDate(date) : 'Date TBC'} · {wedding.primaryLocation}
-        </Text>
+        <TouchableOpacity
+          onPress={() => openMaps(wedding.primaryLocation)}
+          accessibilityRole="button"
+        >
+          <Text style={styles.slimMeta} numberOfLines={2}>
+            {date ? formatDate(date) : 'Date TBC'} · {wedding.primaryLocation}
+          </Text>
+        </TouchableOpacity>
+        {(wedding.brideSideContact || wedding.groomSideContact) && (
+          <Text style={styles.slimContacts} numberOfLines={2}>
+            {wedding.brideSideContact
+              ? `Bride family ${wedding.brideSideContact}`
+              : ''}
+            {wedding.brideSideContact && wedding.groomSideContact ? '  ·  ' : ''}
+            {wedding.groomSideContact
+              ? `Groom family ${wedding.groomSideContact}`
+              : ''}
+          </Text>
+        )}
         <View style={styles.viewAsRow}>
           <Text style={styles.viewAsHint}>Viewing as</Text>
           <View style={styles.viewAsPills}>
@@ -1072,13 +1132,32 @@ function EventCard({
           </View>
           )}
 
-          {sideData.teamLeadId == null &&
-          sideData.photographerIds.length === 0 &&
-          sideData.videographerIds.length === 0 ? (
-            <Text style={styles.mutedNote}>
-              Team will be revealed 48 hours before the event
-            </Text>
-          ) : (
+          {(() => {
+            const hrs = hoursUntil(date ?? null);
+            const crewReady = hrs != null && hrs <= 48;
+            if (!crewReady) {
+              const untilReveal = hrs != null ? Math.max(1, Math.ceil((hrs - 48) / 24)) : null;
+              return (
+                <Text style={styles.mutedNote}>
+                  {untilReveal != null
+                    ? `Team names appear in ${untilReveal} day${untilReveal === 1 ? '' : 's'} (48 hours before this function).`
+                    : 'Team names appear 48 hours before this function.'}
+                </Text>
+              );
+            }
+            if (
+              sideData.teamLeadId == null &&
+              sideData.photographerIds.length === 0 &&
+              sideData.videographerIds.length === 0
+            ) {
+              return (
+                <Text style={styles.mutedNote}>
+                  The studio has not assigned this side yet.
+                </Text>
+              );
+            }
+            return null;
+          })() || (
             <View>
               {sideData.teamLeadId && (
                 <TeamRow
@@ -1111,7 +1190,9 @@ function EventCard({
             </View>
           )}
 
-          {(sideData.teamLeadId ||
+          {hoursUntil(date ?? null) != null &&
+            (hoursUntil(date ?? null) as number) <= 48 &&
+            (sideData.teamLeadId ||
             sideData.photographerIds.length > 0 ||
             sideData.videographerIds.length > 0) && (
             <View style={styles.eventProgressBlock}>
@@ -1244,6 +1325,31 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: COLORS.textSecondary,
   },
+  slimContacts: {
+    marginTop: 8,
+    fontFamily: FONTS.body,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: COLORS.textSecondary,
+  },
+  previewEvent: {
+    paddingBottom: 12,
+    marginBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  previewEventName: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 16,
+    color: COLORS.textPrimary,
+  },
+  previewEventMeta: {
+    marginTop: 4,
+    fontFamily: FONTS.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: COLORS.textSecondary,
+  },
   viewAsRow: {
     marginTop: 12,
     gap: 8,
@@ -1255,6 +1361,7 @@ const styles = StyleSheet.create({
   },
   viewAsPills: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   viewAsPill: {
@@ -1282,16 +1389,20 @@ const styles = StyleSheet.create({
   },
   dashTabs: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     backgroundColor: COLORS.bgCard,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: 12,
     padding: 4,
     marginBottom: 14,
+    gap: 4,
   },
   dashTab: {
-    flex: 1,
+    flexGrow: 1,
+    minWidth: 64,
     minHeight: 44,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 9,
@@ -1335,16 +1446,16 @@ const styles = StyleSheet.create({
     padding: 22,
   },
   heroEyebrow: {
-    color: COLORS.accent,
+    color: '#F5F2EA',
     fontFamily: FONTS.bodySemiBold,
-    fontSize: 10,
-    letterSpacing: 1.8,
+    fontSize: 12.5,
+    letterSpacing: 1.6,
     marginBottom: 6,
   },
   heroCouple: {
-    color: '#F5F5F0',
+    color: '#F5F2EA',
     fontFamily: FONTS.heading,
-    fontSize: 28,
+    fontSize: 26,
     letterSpacing: -0.4,
     marginBottom: 6,
   },
@@ -1355,9 +1466,10 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   heroLocation: {
-    color: 'rgba(245,245,240,0.6)',
+    color: '#F5F2EA',
     fontFamily: FONTS.body,
-    fontSize: 12,
+    fontSize: 14,
+    textDecorationLine: 'underline',
   },
   heroCountdown: {
     marginTop: 16,
@@ -1369,24 +1481,25 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   heroCountdownNumber: {
-    color: COLORS.accent,
+    color: '#F5F2EA',
     fontFamily: FONTS.heading,
-    fontSize: 32,
+    fontSize: 28,
     letterSpacing: -1,
   },
   heroCountdownLabel: {
-    color: 'rgba(245,245,240,0.55)',
+    color: 'rgba(245,245,240,0.8)',
     fontFamily: FONTS.bodyMedium,
     fontSize: 13,
   },
 
   journey: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: 16,
     paddingHorizontal: 2,
+    flexWrap: 'nowrap',
   },
-  journeyStep: { alignItems: 'center', width: 56 },
+  journeyStep: { alignItems: 'center', flex: 1, minWidth: 0 },
   journeyDot: {
     width: 22,
     height: 22,
@@ -1413,9 +1526,10 @@ const styles = StyleSheet.create({
   },
   journeyLabel: {
     marginTop: 6,
-    fontSize: 10,
+    fontSize: 12.5,
     color: COLORS.textTertiary,
     fontFamily: FONTS.bodyMedium,
+    textAlign: 'center',
   },
   journeyLabelActive: { color: COLORS.textPrimary },
   journeyBar: {
@@ -1474,8 +1588,8 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontFamily: FONTS.bodySemiBold,
     color: COLORS.textSecondary,
-    letterSpacing: 1.5,
-    fontSize: 10,
+    letterSpacing: 1.2,
+    fontSize: 12.5,
     marginBottom: 12,
   },
   sectionLabelSmall: {

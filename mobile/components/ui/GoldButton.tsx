@@ -33,7 +33,7 @@ export default function GoldButton({
   disabled,
   style,
   icon,
-  size = 'lg',
+  size = 'md',
 }: GoldButtonProps) {
   const scale = useRef(new Animated.Value(1)).current;
 
@@ -65,7 +65,7 @@ export default function GoldButton({
     onPress();
   };
 
-  const minHeight = size === 'md' ? TAP_MIN : 58;
+  const minHeight = size === 'lg' ? 52 : TAP_MIN;
 
   return (
     <AnimatedPressable
@@ -75,7 +75,7 @@ export default function GoldButton({
       disabled={disabled || loading}
       style={[
         styles.btn,
-        { minHeight, transform: [{ scale }] },
+        { transform: [{ scale }] },
         (disabled || loading) && styles.disabled,
         style,
       ]}
@@ -84,34 +84,33 @@ export default function GoldButton({
         colors={['#E8C97A', '#C9A84C', '#A88830']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      {/* Top highlight */}
-      <View style={styles.highlight} pointerEvents="none" />
-
-      {loading ? (
-        <ActivityIndicator color={COLORS.bg} size="small" />
-      ) : (
-        <View style={styles.content}>
-          {icon && (
-            <Ionicons
-              name={icon}
-              size={size === 'md' ? 18 : 20}
-              color={COLORS.bg}
-            />
-          )}
-          <Text
-            style={[
-              styles.text,
-              { fontSize: size === 'md' ? TYPE.body : TYPE.button },
-            ]}
-            numberOfLines={2}
-            maxFontSizeMultiplier={MAX_FONT_SCALE}
-          >
-            {title}
-          </Text>
-        </View>
-      )}
+        style={[styles.fill, { minHeight }]}
+      >
+        <View style={styles.highlight} pointerEvents="none" />
+        {loading ? (
+          <ActivityIndicator color={COLORS.bg} size="small" />
+        ) : (
+          <View style={styles.content}>
+            {icon && (
+              <Ionicons
+                name={icon}
+                size={18}
+                color={COLORS.bg}
+              />
+            )}
+            <Text
+              style={[
+                styles.text,
+                { fontSize: size === 'lg' ? TYPE.button : TYPE.body },
+              ]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
+            >
+              {title}
+            </Text>
+          </View>
+        )}
+      </LinearGradient>
     </AnimatedPressable>
   );
 }
@@ -120,20 +119,23 @@ const styles = StyleSheet.create({
   btn: {
     borderRadius: RADIUS.md,
     overflow: 'hidden',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#C9A84C',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.28,
+        shadowRadius: 10,
+      },
+      android: { elevation: 4 },
+      default: {},
+    }),
+  },
+  fill: {
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#C9A84C',
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.35,
-        shadowRadius: 18,
-      },
-      android: { elevation: 8 },
-      default: {},
-    }),
   },
   highlight: {
     position: 'absolute',
@@ -148,7 +150,9 @@ const styles = StyleSheet.create({
   content: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
+    maxWidth: '100%',
   },
   text: {
     color: '#1A120B',

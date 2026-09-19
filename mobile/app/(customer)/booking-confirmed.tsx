@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
 
-import { GoldButton, ServiceTypeIcon } from '../../components/ui';
+import { GoldButton, OutlineButton, ServiceTypeIcon } from '../../components/ui';
 import { StaggerFadeIn } from '../../components/auth/AuthEntrance';
 import { COLORS, FONTS, SERVICE_TYPE_LABELS } from '../../constants';
 import type { ServiceType } from '../../types';
@@ -102,8 +102,12 @@ export default function BookingConfirmedScreen() {
 
   return (
     <View style={styles.container}>
-      <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
           <View style={styles.topSection}>
             <View style={styles.successIconContainer}>
               <Animated.View
@@ -202,11 +206,11 @@ export default function BookingConfirmedScreen() {
           <GoldButton
             title="View My Bookings"
             onPress={() => router.replace('/(customer)/bookings')}
-            style={{ marginBottom: 20 }}
           />
-          <Text style={styles.backText} onPress={() => router.replace('/(customer)')}>
-            Back to Home
-          </Text>
+          <OutlineButton
+            title="Back to Home"
+            onPress={() => router.replace('/(customer)')}
+          />
         </View>
       </SafeAreaView>
     </View>
@@ -220,13 +224,13 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingTop: 40,
-    paddingBottom: 40,
+    paddingTop: 28,
+    paddingBottom: 24,
   },
   topSection: {
     alignItems: 'center',
-    paddingTop: 60,
-    marginBottom: 40,
+    paddingTop: 28,
+    marginBottom: 28,
   },
   successIconContainer: {
     alignItems: 'center',
@@ -328,7 +332,7 @@ const styles = StyleSheet.create({
     color: COLORS.accent,
   },
   stepsSection: {
-    marginBottom: 20,
+    marginBottom: 8,
   },
   stepsTitle: {
     fontSize: 16,
@@ -338,7 +342,7 @@ const styles = StyleSheet.create({
   },
   stepItem: {
     flexDirection: 'row',
-    marginBottom: 24,
+    marginBottom: 16,
   },
   stepCircle: {
     width: 28,
@@ -370,14 +374,11 @@ const styles = StyleSheet.create({
   },
   bottomButtons: {
     paddingHorizontal: 20,
-    paddingBottom: 40,
-    paddingTop: 10,
-  },
-  backText: {
-    fontSize: 14,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.textSecondary,
-    textDecorationLine: 'underline',
-    textAlign: 'center',
+    paddingTop: 12,
+    paddingBottom: 8,
+    gap: 10,
+    backgroundColor: COLORS.bg,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
   },
 });

@@ -185,11 +185,37 @@ export const POST = defineFn(
       updatedAt: FieldValue.serverTimestamp(),
     });
 
-    const wedSnap = await adminDb
-      .collection('weddings')
-      .doc(input.weddingId)
-      .get();
+    const weddingRef = adminDb.collection('weddings').doc(input.weddingId);
+    const wedSnap = await weddingRef.get();
     const customerId = wedSnap.data()?.customerId;
+    const currentStatus = wedSnap.data()?.status as string | undefined;
+    if (
+      currentStatus &&
+      currentStatus !== 'cancelled' &&
+      (currentStatus === 'active' ||
+        currentStatus === 'completed' ||
+        currentStatus === 'delivered')
+    ) {
+      const allEvents = await weddingRef.collection('events').get();
+      const statuses = allEvents.docs.map((d) => d.data().status as string);
+      if (statuses.length > 0) {
+        const allDelivered = statuses.every((s) => s === 'delivered');
+        const allDone = statuses.every(
+          (s) => s === 'delivered' || s === 'completed',
+        );
+        if (allDelivered && currentStatus !== 'delivered') {
+          await weddingRef.update({
+            status: 'delivered',
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        } else if (allDone && currentStatus === 'active') {
+          await weddingRef.update({
+            status: 'completed',
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        }
+      }
+    }
     if (customerId) {
       const eventLabel =
         eventData.customLabel || eventData.eventType || 'Event';

@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { COLORS, FONTS, RADIUS, TAP_MIN, TYPE } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS, TAP_MIN, TYPE } from '../../constants';
 import { useStudioContact } from '../../hooks/useStudioContact';
 import { log } from '../../lib/log';
 
@@ -100,28 +100,42 @@ export default function HelpCard({ context, style, compact }: HelpCardProps) {
           <Pressable
             onPress={callStudio}
             style={({ pressed }) => [
+              styles.actionBtn,
               styles.primaryBtn,
               pressed && styles.pressed,
             ]}
             accessibilityRole="button"
             accessibilityLabel={`Call the studio on ${studio.phone}`}
           >
-            <Ionicons name="call" size={20} color="#1a1408" />
-            <Text style={styles.primaryBtnText}>Call us</Text>
+            <Ionicons name="call" size={16} color="#1a1408" />
+            <Text
+              style={styles.primaryBtnText}
+              numberOfLines={1}
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
+            >
+              Call us
+            </Text>
           </Pressable>
         )}
         {!!whatsapp && (
           <Pressable
             onPress={messageStudio}
             style={({ pressed }) => [
+              styles.actionBtn,
               styles.secondaryBtn,
               pressed && styles.pressed,
             ]}
             accessibilityRole="button"
             accessibilityLabel="Message the studio on WhatsApp"
           >
-            <Ionicons name="logo-whatsapp" size={20} color={COLORS.success} />
-            <Text style={styles.secondaryBtnText}>WhatsApp</Text>
+            <Ionicons name="logo-whatsapp" size={16} color={COLORS.success} />
+            <Text
+              style={styles.secondaryBtnText}
+              numberOfLines={1}
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
+            >
+              WhatsApp
+            </Text>
           </Pressable>
         )}
       </View>
@@ -145,8 +159,14 @@ function CompactButton({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Ionicons name={icon} size={18} color={COLORS.accent} />
-      <Text style={styles.compactBtnText}>{label}</Text>
+      <Ionicons name={icon} size={16} color={COLORS.accent} />
+      <Text
+        style={styles.compactBtnText}
+        numberOfLines={1}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -157,7 +177,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
     backgroundColor: COLORS.bgCard,
-    padding: 20,
+    padding: 18,
   },
   title: {
     fontFamily: FONTS.headingMedium,
@@ -179,58 +199,64 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
+    alignItems: 'stretch',
+    gap: 8,
+    marginTop: 14,
   },
-  primaryBtn: {
+  actionBtn: {
     flex: 1,
+    minWidth: 0,
     minHeight: TAP_MIN,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
+    gap: 6,
     borderRadius: RADIUS.md,
+  },
+  primaryBtn: {
     backgroundColor: COLORS.accent,
   },
   primaryBtnText: {
+    flexShrink: 1,
     fontFamily: FONTS.headingMedium,
-    fontSize: TYPE.button,
+    fontSize: TYPE.body,
     color: '#1a1408',
   },
   secondaryBtn: {
-    flex: 1,
-    minHeight: TAP_MIN,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 9,
-    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: 'rgba(62,157,124,0.4)',
     backgroundColor: COLORS.successBg,
   },
   secondaryBtnText: {
+    flexShrink: 1,
     fontFamily: FONTS.headingMedium,
-    fontSize: TYPE.button,
+    fontSize: TYPE.body,
     color: COLORS.success,
   },
   compactRow: {
     flexDirection: 'row',
-    gap: 10,
+    alignItems: 'stretch',
+    gap: 8,
   },
   compactBtn: {
     flex: 1,
-    minHeight: 48,
+    minWidth: 0,
+    minHeight: TAP_MIN,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
     backgroundColor: COLORS.bgElevated,
   },
   compactBtnText: {
+    flexShrink: 1,
     fontFamily: FONTS.bodyMedium,
     fontSize: TYPE.bodySm,
     color: COLORS.textPrimary,

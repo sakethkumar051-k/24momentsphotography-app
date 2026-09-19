@@ -37,6 +37,7 @@ import type {
   ServiceType,
 } from '../../types';
 import { log } from '@/lib/log';
+import { useScreenLayout } from '../../lib/layout';
 
 const SERVICE_ICON: Record<ServiceType, keyof typeof Ionicons.glyphMap> = {
   wedding: 'heart',
@@ -115,6 +116,7 @@ function groupByMonth(items: BookingDocument[]): MonthGroup[] {
 export default function CustomerBookingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const layout = useScreenLayout();
   const { user } = useAuth();
 
   const [bookings, setBookings] = useState<BookingDocument[]>([]);
@@ -194,7 +196,7 @@ export default function CustomerBookingsScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          paddingBottom: 140,
+          paddingBottom: layout.tabClear + 24,
           paddingTop: Math.max(insets.top + 6, 48),
         }}
         refreshControl={
@@ -357,6 +359,9 @@ function BookingRow({
         </View>
         <Text style={styles.rowSub} numberOfLines={2}>
           {booking.eventLocation || 'Location to be confirmed'}
+        </Text>
+        <Text style={styles.rowNext} numberOfLines={2}>
+          {status.label}
         </Text>
       </View>
       <StatusPill tone={status.tone} live={live}>
@@ -559,6 +564,13 @@ const styles = StyleSheet.create({
     marginTop: 4,
     lineHeight: 20,
     fontFamily: FONTS.body,
+  },
+  rowNext: {
+    marginTop: 6,
+    fontSize: TYPE.bodySm,
+    lineHeight: 20,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.textPrimary,
   },
 
   pill: {

@@ -13,6 +13,7 @@ export default function WeddingChatScreen() {
     <StudioThreadScreen
       parentType="wedding"
       parentId={param(id)}
+      familyFilter
       emptyBody="Say hello — the studio team is here to help with anything about your wedding."
     />
   );

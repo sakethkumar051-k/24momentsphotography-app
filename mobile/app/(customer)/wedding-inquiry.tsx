@@ -67,7 +67,7 @@ const EVENT_ORDER: WeddingEventType[] = [
 ];
 
 function emptyDraft(): EventDraft {
-  return { enabled: false, date: null, startTime: '14:00', endTime: '22:00', location: '' };
+  return { enabled: false, date: null, startTime: '', endTime: '', location: '' };
 }
 
 export default function WeddingInquiryScreen() {
@@ -216,6 +216,14 @@ export default function WeddingInquiryScreen() {
           ...deliverables,
         },
         notes: '',
+        requestedEvents: enabledEvents.map((key) => ({
+          eventType: key,
+          customLabel: null,
+          eventDate: events[key].date
+            ? Timestamp.fromDate(events[key].date as Date)
+            : null,
+          location: events[key].location.trim() || primaryLocation.trim(),
+        })),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -455,10 +463,19 @@ function Step1({
     <View>
       <Text style={styles.stepTitle}>Tell us about the couple</Text>
       <Text style={styles.stepSubtitle}>
-        Bride and groom families share one login. After the studio records
-        cash, both sides open the same wedding and switch Bride / Groom tabs
-        to see each team.
+        Bride and groom families share one login. After you send this, both
+        sides open the same wedding: tap Bride to see her team, Groom to see
+        his.
       </Text>
+      <View style={styles.previewBox}>
+        <Text style={styles.previewKicker}>WHAT EACH SIDE WILL SEE</Text>
+        <Text style={styles.previewLine}>
+          Bride tab — {brideName.trim() || 'bride'}&apos;s photographers
+        </Text>
+        <Text style={styles.previewLine}>
+          Groom tab — {groomName.trim() || 'groom'}&apos;s photographers
+        </Text>
+      </View>
 
       <SectionLabel text="BRIDE" />
       <LabeledInput
@@ -933,7 +950,30 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.body,
     fontSize: 13,
     color: COLORS.textSecondary,
-    marginBottom: 20,
+    marginBottom: 14,
+    lineHeight: 20,
+  },
+  previewBox: {
+    marginBottom: 18,
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bgCard,
+  },
+  previewKicker: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 12.5,
+    letterSpacing: 1,
+    color: COLORS.accent,
+    marginBottom: 8,
+  },
+  previewLine: {
+    fontFamily: FONTS.body,
+    fontSize: 14,
+    lineHeight: 21,
+    color: COLORS.textPrimary,
+    marginBottom: 4,
   },
 
   sectionLabel: {

@@ -209,8 +209,11 @@ export default function ProfileScreen() {
               <Text style={styles.avatarInitials}>{getInitials()}</Text>
             </View>
             <Text style={styles.name}>{userDoc?.name || 'Your profile'}</Text>
-            <Text style={styles.identityMeta}>
-              {[userDoc?.phone, userDoc?.email].filter(Boolean).join('  ·  ')}
+            <Text style={styles.identityMeta} numberOfLines={2}>
+              {userDoc?.phone || 'Add phone'}
+            </Text>
+            <Text style={styles.identityEmail} numberOfLines={1}>
+              {userDoc?.email}
             </Text>
           </View>
 
@@ -303,8 +306,11 @@ export default function ProfileScreen() {
 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Account</Text>
-            <MenuRow label="Change password" onPress={handlePasswordReset} />
-            <MenuRow label="Notification settings" onPress={handleNotificationsPress} />
+            <MenuRow label="Email me a reset link" onPress={handlePasswordReset} />
+            <MenuRow
+              label="Phone notification settings"
+              onPress={handleNotificationsPress}
+            />
             <MenuRow
               label="Privacy policy"
               onPress={() => openURL(LEGAL_URLS.privacy)}
@@ -455,6 +461,13 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
+  },
+  identityEmail: {
+    marginTop: 4,
+    fontFamily: FONTS.body,
+    fontSize: TYPE.bodySm,
+    color: COLORS.textTertiary,
+    textAlign: 'center',
   },
   weddingCard: {
     marginHorizontal: 20,

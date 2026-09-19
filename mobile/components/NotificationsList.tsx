@@ -89,19 +89,35 @@ export default function NotificationsList() {
   };
 
   const grouped = React.useMemo(() => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    const today: StoredNotification[] = [];
-    const earlier: StoredNotification[] = [];
+    const buckets: Record<string, StoredNotification[]> = {
+      Cash: [],
+      Wedding: [],
+      Album: [],
+      Bookings: [],
+      Messages: [],
+      Other: [],
+    };
     for (const n of notifications) {
-      const at = new Date(n.receivedAt);
-      if (!Number.isNaN(at.getTime()) && at >= startOfToday) today.push(n);
-      else earlier.push(n);
+      const type = typeof n.data?.type === 'string' ? n.data.type : '';
+      if (
+        /payment|quotation|installment|advance|discount|cash/i.test(type)
+      ) {
+        buckets.Cash.push(n);
+      } else if (/album|photos_ready|disk/i.test(type)) {
+        buckets.Album.push(n);
+      } else if (/studio_message|customer_message|change_request/i.test(type)) {
+        buckets.Messages.push(n);
+      } else if (/wedding|event_progress/i.test(type)) {
+        buckets.Wedding.push(n);
+      } else if (/booking|session|job/i.test(type)) {
+        buckets.Bookings.push(n);
+      } else {
+        buckets.Other.push(n);
+      }
     }
-    const sections: { title: string; data: StoredNotification[] }[] = [];
-    if (today.length) sections.push({ title: 'Today', data: today });
-    if (earlier.length) sections.push({ title: 'Earlier', data: earlier });
-    return sections;
+    return Object.entries(buckets)
+      .filter(([, data]) => data.length > 0)
+      .map(([title, data]) => ({ title, data }));
   }, [notifications]);
 
   type ListRow =
@@ -146,7 +162,11 @@ export default function NotificationsList() {
           )
         }
         ListHeaderComponent={ListHeader}
-        contentContainerStyle={[styles.listContent, notifications.length === 0 && { flex: 1 }]}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: 120 },
+          notifications.length === 0 && { flex: 1 },
+        ]}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>

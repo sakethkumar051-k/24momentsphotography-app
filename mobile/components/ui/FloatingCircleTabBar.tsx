@@ -140,7 +140,7 @@ export default function FloatingCircleTabBar({
 
   return (
     <View
-      style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 8) }]}
+      style={[styles.wrap, { paddingBottom: Math.max(insets.bottom - 2, 4) }]}
       onLayout={onLayout}
     >
       <View style={styles.bar}>

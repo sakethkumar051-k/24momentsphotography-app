@@ -2,8 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import { StyleSheet, Animated, Easing } from 'react-native';
 
 interface LoadingSkeletonProps {
-  width: number | string;
-  height: number | string;
+  width: number | `${number}%`;
+  height: number | `${number}%`;
   borderRadius?: number;
 }
 
@@ -40,8 +40,8 @@ export default function LoadingSkeleton({
       style={[
         styles.skeleton,
         {
-          width: width as number,
-          height: height as number,
+          width,
+          height,
           borderRadius,
           opacity,
         },

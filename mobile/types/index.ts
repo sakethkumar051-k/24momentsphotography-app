@@ -499,6 +499,13 @@ export interface WeddingDocument {
   deliverables: WeddingDeliverables;
 
   notes: string;
+  /** Function names the couple asked for — readable before cash unlocks crew. */
+  requestedEvents?: {
+    eventType: WeddingEventType;
+    customLabel?: string | null;
+    eventDate: Timestamp | null;
+    location: string;
+  }[];
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

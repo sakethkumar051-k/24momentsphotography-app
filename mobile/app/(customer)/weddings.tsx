@@ -27,6 +27,7 @@ import {
   WEDDING_STATUS_LABELS,
 } from '../../constants';
 import { HelpCard } from '../../components/ui';
+import { useScreenLayout } from '../../lib/layout';
 import type { WeddingDocument, WeddingStatus } from '../../types';
 
 function daysFrom(date: Date | null): number | null {
@@ -42,6 +43,7 @@ function isPast(w: WeddingDocument): boolean {
 export default function WeddingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const layout = useScreenLayout();
   const { data, isLoading, isError, refetch } = useCustomerSummary();
 
   const [refreshing, setRefreshing] = useState(false);
@@ -81,7 +83,7 @@ export default function WeddingsScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          paddingBottom: 140,
+          paddingBottom: layout.tabClear + 24,
           paddingTop: Math.max(insets.top + 6, 48),
         }}
         refreshControl={

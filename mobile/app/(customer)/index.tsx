@@ -7,7 +7,6 @@ import {
   Pressable,
   StatusBar,
   RefreshControl,
-  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,7 +14,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 
 import { useAuth } from '../../hooks/useAuth';
-import { useNotifications } from '../../hooks/useNotifications';
 import {
   useCustomerSummary,
   type BookingSummary,
@@ -31,7 +29,8 @@ import {
   formatDate,
   formatPrice,
 } from '../../constants';
-import { GoldButton, HelpCard } from '../../components/ui';
+import { GoldButton, HelpCard, LoadingSkeleton } from '../../components/ui';
+import { useScreenLayout } from '../../lib/layout';
 import type { ServiceType } from '../../types';
 
 const SERVICE_TYPES: ServiceType[] = [
@@ -45,12 +44,12 @@ const SERVICE_TYPES: ServiceType[] = [
 ];
 
 const SERVICE_PRICE: Record<ServiceType, string> = {
-  wedding: 'Starts at ₹1,50,000',
-  portrait: 'Starts at ₹8,000',
-  event: 'Starts at ₹15,000',
-  corporate: 'Starts at ₹12,000',
-  maternity: 'Starts at ₹10,000',
-  newborn: 'Starts at ₹10,000',
+  wedding: 'We will send a price',
+  portrait: 'We will send a price',
+  event: 'We will send a price',
+  corporate: 'We will send a price',
+  maternity: 'We will send a price',
+  newborn: 'We will send a price',
   other: 'We will send a price',
 };
 
@@ -94,8 +93,8 @@ function ctaLabelFor(action: string | null): string {
 export default function CustomerHomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const layout = useScreenLayout();
   const { userDoc } = useAuth();
-  const { unreadCount } = useNotifications();
   const { data, isLoading, refetch } = useCustomerSummary();
 
   const [refreshing, setRefreshing] = useState(false);
@@ -144,7 +143,7 @@ export default function CustomerHomeScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          paddingBottom: 150,
+          paddingBottom: layout.tabClear + 24,
           paddingTop: Math.max(insets.top + 8, 50),
         }}
         refreshControl={
@@ -158,36 +157,19 @@ export default function CustomerHomeScreen() {
         <View style={styles.topRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.greeting}>{greeting()}</Text>
-            <Text style={styles.name}>{firstName(userDoc?.name)}</Text>
+            <Text style={styles.name} numberOfLines={1}>
+              {firstName(userDoc?.name)}
+            </Text>
           </View>
-          <Pressable
-            onPress={() => router.push('/(customer)/notifications')}
-            style={({ pressed }) => [styles.bellBtn, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              unreadCount > 0
-                ? `Updates, ${unreadCount} unread`
-                : 'Updates'
-            }
-          >
-            <Ionicons
-              name="notifications-outline"
-              size={22}
-              color={COLORS.textPrimary}
-            />
-            {unreadCount > 0 && (
-              <View style={styles.bellBadge}>
-                <Text style={styles.bellBadgeText}>
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </Text>
-              </View>
-            )}
-          </Pressable>
         </View>
 
         {isLoading ? (
           <View style={styles.loadingBlock}>
-            <ActivityIndicator color={COLORS.accent} />
+            <LoadingSkeleton width="100%" height={22} borderRadius={8} />
+            <View style={{ height: 14 }} />
+            <LoadingSkeleton width="70%" height={34} borderRadius={8} />
+            <View style={{ height: 22 }} />
+            <LoadingSkeleton width="100%" height={180} borderRadius={16} />
           </View>
         ) : (
           <>

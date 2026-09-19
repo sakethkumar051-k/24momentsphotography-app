@@ -41,11 +41,13 @@ export default function StudioThreadScreen({
   parentId,
   emptyBody,
   title = 'Studio Chat',
+  familyFilter = false,
 }: {
   parentType: 'wedding' | 'booking' | 'weddingEvent';
   parentId: string;
   emptyBody: string;
   title?: string;
+  familyFilter?: boolean;
 }) {
   const router = useRouter();
   const { user, userDoc } = useAuth();
@@ -53,6 +55,7 @@ export default function StudioThreadScreen({
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [side, setSide] = useState<'all' | 'bride' | 'groom'>('all');
   const listRef = useRef<FlatList<ChatMsg>>(null);
 
   useEffect(() => {
@@ -110,10 +113,14 @@ export default function StudioThreadScreen({
     setSending(true);
     setError(null);
     try {
+      const tagged =
+        familyFilter && side !== 'all'
+          ? `[${side === 'bride' ? 'Bride' : 'Groom'}] ${msg}`
+          : msg;
       await callFn('sendStudioMessage', {
         parentType,
         parentId,
-        text: msg,
+        text: tagged,
       });
       setText('');
       try {
@@ -166,6 +173,24 @@ export default function StudioThreadScreen({
   return (
     <SafeAreaView style={styles.container}>
       <ScreenHeader title={title} onBack={() => router.back()} />
+      {familyFilter ? (
+        <View style={styles.sideRow}>
+          {(['all', 'bride', 'groom'] as const).map((s) => {
+            const on = side === s;
+            return (
+              <TouchableOpacity
+                key={s}
+                onPress={() => setSide(s)}
+                style={[styles.sideChip, on && styles.sideChipOn]}
+              >
+                <Text style={[styles.sideChipText, on && styles.sideChipTextOn]}>
+                  {s === 'all' ? 'Both' : s === 'bride' ? 'Bride' : 'Groom'}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ) : null}
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -173,7 +198,15 @@ export default function StudioThreadScreen({
       >
         <FlatList
           ref={listRef}
-          data={messages}
+          data={
+            familyFilter && side !== 'all'
+              ? messages.filter((m) =>
+                  m.text.startsWith(
+                    side === 'bride' ? '[Bride]' : '[Groom]',
+                  ),
+                )
+              : messages
+          }
           keyExtractor={(m) => m.id}
           renderItem={renderItem}
           contentContainerStyle={styles.listContent}
@@ -228,6 +261,34 @@ export default function StudioThreadScreen({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
+  sideRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+  },
+  sideChip: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bgCard,
+    justifyContent: 'center',
+  },
+  sideChipOn: {
+    borderColor: 'rgba(201,168,76,0.4)',
+    backgroundColor: 'rgba(201,168,76,0.12)',
+  },
+  sideChipText: {
+    fontFamily: FONTS.bodyMedium,
+    fontSize: 13,
+    color: COLORS.textSecondary,
+  },
+  sideChipTextOn: {
+    color: COLORS.textPrimary,
+    fontFamily: FONTS.bodySemiBold,
+  },
   listContent: { padding: 16, flexGrow: 1 },
   empty: {
     flex: 1,

@@ -95,7 +95,6 @@ export default function WeddingSubmittedScreen() {
           onPress={() => router.replace('/(customer)/weddings')}
           icon="heart"
         />
-        <View style={{ height: 10 }} />
         <OutlineButton
           title="Back to Home"
           onPress={() => router.replace('/(customer)/')}
@@ -227,5 +226,13 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
-  footer: { padding: 20, paddingBottom: 30 },
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 8,
+    gap: 10,
+    backgroundColor: '#080808',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.06)',
+  },
 });
