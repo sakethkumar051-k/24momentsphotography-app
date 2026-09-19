@@ -75,7 +75,7 @@ export default function GoldButton({
       disabled={disabled || loading}
       style={[
         styles.btn,
-        { transform: [{ scale }] },
+        { minHeight, transform: [{ scale }] },
         (disabled || loading) && styles.disabled,
         style,
       ]}
@@ -132,6 +132,7 @@ const styles = StyleSheet.create({
   },
   fill: {
     width: '100%',
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
