@@ -74,6 +74,6 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     marginTop: SPACING.xxl,
-    paddingHorizontal: SPACING.xxxl,
+    alignSelf: 'stretch',
   },
 });

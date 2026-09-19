@@ -91,7 +91,7 @@ export default function OutlineButton({
           )}
           <Text
             style={[styles.text, textStyle]}
-            numberOfLines={2}
+            numberOfLines={1}
             maxFontSizeMultiplier={MAX_FONT_SCALE}
           >
             {title}
@@ -117,7 +117,9 @@ const styles = StyleSheet.create({
   content: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
+    maxWidth: '100%',
   },
   icon: {
     marginRight: 2,
@@ -127,6 +129,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: FONTS.headingMedium,
     letterSpacing: 0.3,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   disabled: {
     opacity: 0.4,
