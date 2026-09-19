@@ -13,7 +13,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { GoldButton, ServiceTypeIcon } from '../../components/ui';
 import { StaggerFadeIn } from '../../components/auth/AuthEntrance';
-import { FONTS, SERVICE_TYPE_LABELS } from '../../constants';
+import { COLORS, FONTS, SERVICE_TYPE_LABELS } from '../../constants';
 import type { ServiceType } from '../../types';
 
 const SERVICE_TYPES_LIST: ServiceType[] = [
@@ -121,7 +121,7 @@ export default function BookingConfirmedScreen() {
                 <Svg width={40} height={40} viewBox="0 0 24 24" fill="none">
                   <AnimatedPath
                     d="M5 12l5 5L20 7"
-                    stroke="#D4AF37"
+                    stroke={COLORS.accent}
                     strokeWidth={3}
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -133,12 +133,12 @@ export default function BookingConfirmedScreen() {
             </View>
 
             <StaggerFadeIn delay={300} duration={500} offsetY={12}>
-              <Text style={styles.title}>Booking Confirmed!</Text>
+              <Text style={styles.title}>Request received</Text>
             </StaggerFadeIn>
 
             <StaggerFadeIn delay={400} duration={500} offsetY={12}>
               <Text style={styles.subtitle}>
-                We've received your request. Our team will assign a photographer and confirm within 2 hours.
+                The studio is reviewing your date. You will see the next step here — including when to bring cash.
               </Text>
             </StaggerFadeIn>
           </View>
@@ -216,7 +216,7 @@ export default function BookingConfirmedScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#080808',
+    backgroundColor: COLORS.bg,
   },
   scrollContent: {
     paddingHorizontal: 20,
@@ -240,52 +240,52 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: 'rgba(184,150,12,0.4)',
+    backgroundColor: 'rgba(201,168,76,0.35)',
   },
   circle: {
     width: 100,
     height: 100,
     borderRadius: 50,
     borderWidth: 2,
-    borderColor: '#B8960C',
-    backgroundColor: '#080808',
+    borderColor: COLORS.accent,
+    backgroundColor: COLORS.bg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   title: {
     fontSize: 26,
     fontFamily: FONTS.heading,
-    color: '#F5F5F0',
+    color: COLORS.textPrimary,
     marginBottom: 12,
     textAlign: 'center',
   },
   subtitle: {
     fontSize: 14,
     fontFamily: FONTS.body,
-    color: '#888880',
+    color: COLORS.textSecondary,
     textAlign: 'center',
     lineHeight: 22,
     maxWidth: 280,
   },
   referenceCard: {
-    backgroundColor: '#111111',
+    backgroundColor: COLORS.bgCard,
     borderRadius: 20,
     padding: 20,
     marginBottom: 32,
     borderWidth: 1,
-    borderColor: 'rgba(184,150,12,0.25)',
+    borderColor: 'rgba(201,168,76,0.28)',
   },
   referenceLabel: {
     fontSize: 10,
     fontFamily: FONTS.headingMedium,
-    color: '#888880',
+    color: COLORS.textSecondary,
     letterSpacing: 2,
     marginBottom: 6,
   },
   referenceId: {
     fontSize: 28,
     fontFamily: FONTS.heading,
-    color: '#D4AF37',
+    color: COLORS.accent,
     marginBottom: 16,
   },
   divider: {
@@ -313,7 +313,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     fontFamily: FONTS.bodyMedium,
-    color: '#F5F5F0',
+    color: COLORS.textPrimary,
   },
   infoPill: {
     backgroundColor: 'rgba(184,150,12,0.10)',
@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
   infoPillText: {
     fontSize: 12,
     fontFamily: FONTS.body,
-    color: '#D4AF37',
+    color: COLORS.accent,
   },
   stepsSection: {
     marginBottom: 20,
@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
   stepsTitle: {
     fontSize: 16,
     fontFamily: FONTS.headingMedium,
-    color: '#F5F5F0',
+    color: COLORS.textPrimary,
     marginBottom: 20,
   },
   stepItem: {
@@ -344,7 +344,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: '#B8960C',
+    backgroundColor: COLORS.accent,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 16,
@@ -352,7 +352,7 @@ const styles = StyleSheet.create({
   stepNumber: {
     fontSize: 14,
     fontFamily: FONTS.heading,
-    color: '#080808',
+    color: COLORS.bg,
   },
   stepTextContainer: {
     flex: 1,
@@ -360,13 +360,13 @@ const styles = StyleSheet.create({
   stepHeading: {
     fontSize: 15,
     fontFamily: FONTS.headingMedium,
-    color: '#F5F5F0',
+    color: COLORS.textPrimary,
     marginBottom: 4,
   },
   stepDescription: {
     fontSize: 13,
     fontFamily: FONTS.body,
-    color: '#888880',
+    color: COLORS.textSecondary,
   },
   bottomButtons: {
     paddingHorizontal: 20,
@@ -376,7 +376,7 @@ const styles = StyleSheet.create({
   backText: {
     fontSize: 14,
     fontFamily: FONTS.bodyMedium,
-    color: '#888880',
+    color: COLORS.textSecondary,
     textDecorationLine: 'underline',
     textAlign: 'center',
   },

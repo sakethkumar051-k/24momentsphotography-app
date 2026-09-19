@@ -34,10 +34,6 @@ import {
 import { GoldButton, HelpCard } from '../../components/ui';
 import type { ServiceType } from '../../types';
 
-/**
- * Wedding leads the list because it is the reason most people install the app,
- * and because burying it behind another screen made it undiscoverable.
- */
 const SERVICE_TYPES: ServiceType[] = [
   'wedding',
   'portrait',
@@ -80,6 +76,21 @@ function firstName(full?: string | null): string {
   return name || 'there';
 }
 
+function ctaLabelFor(action: string | null): string {
+  switch (action) {
+    case 'accept_quote':
+      return 'See the price';
+    case 'pay_studio_cash':
+      return 'See amount due';
+    case 'rate':
+      return 'Rate us';
+    case 'view_photos':
+      return 'See photos';
+    default:
+      return 'Open';
+  }
+}
+
 export default function CustomerHomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -88,6 +99,7 @@ export default function CustomerHomeScreen() {
   const { data, isLoading, refetch } = useCustomerSummary();
 
   const [refreshing, setRefreshing] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -119,6 +131,7 @@ export default function CustomerHomeScreen() {
   const topAction = data?.topAction ?? null;
   const activeWedding = data?.activeWedding ?? null;
   const activeBookings = data?.activeBookings ?? [];
+  const hasLiveWork = !!activeWedding || activeBookings.length > 0;
 
   return (
     <View style={styles.container}>
@@ -144,7 +157,7 @@ export default function CustomerHomeScreen() {
       >
         <View style={styles.topRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.greeting}>{greeting()},</Text>
+            <Text style={styles.greeting}>{greeting()}</Text>
             <Text style={styles.name}>{firstName(userDoc?.name)}</Text>
           </View>
           <Pressable
@@ -158,7 +171,7 @@ export default function CustomerHomeScreen() {
             }
           >
             <Ionicons
-              name="notifications"
+              name="notifications-outline"
               size={22}
               color={COLORS.textPrimary}
             />
@@ -178,7 +191,56 @@ export default function CustomerHomeScreen() {
           </View>
         ) : (
           <>
-            {topAction ? (
+            {activeWedding ? (
+              <View style={styles.block}>
+                <Text style={styles.blockLabel}>Your wedding</Text>
+                <WeddingCard
+                  summary={activeWedding}
+                  nextTitle={
+                    topAction?.href.includes('/wedding/')
+                      ? topAction.step.title
+                      : null
+                  }
+                  onPress={() =>
+                    router.push(
+                      `/(customer)/wedding/${activeWedding.wedding.id}` as never,
+                    )
+                  }
+                />
+              </View>
+            ) : (
+              <View style={styles.block}>
+                <Text style={styles.blockLabel}>Planning a wedding?</Text>
+                <Pressable
+                  onPress={() => goToBook('wedding')}
+                  style={({ pressed }) => [
+                    styles.inviteCard,
+                    pressed && styles.pressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tell us about your wedding"
+                >
+                  <Text style={styles.inviteKicker}>INQUIRY</Text>
+                  <Text style={styles.inviteTitle}>
+                    Tell us about your wedding
+                  </Text>
+                  <Text style={styles.inviteBody}>
+                    Share dates and events. We send a price within one day.
+                    Nothing to pay now.
+                  </Text>
+                  <View style={styles.inviteCta}>
+                    <Text style={styles.inviteCtaText}>Start</Text>
+                    <Ionicons
+                      name="arrow-forward"
+                      size={18}
+                      color="#1a1408"
+                    />
+                  </View>
+                </Pressable>
+              </View>
+            )}
+
+            {topAction && !activeWedding ? (
               <View style={styles.block}>
                 <Text style={styles.blockLabel}>Do this next</Text>
                 <View style={styles.actionCard}>
@@ -206,52 +268,6 @@ export default function CustomerHomeScreen() {
                 </View>
               </View>
             ) : null}
-
-            {activeWedding ? (
-              <View style={styles.block}>
-                <Text style={styles.blockLabel}>Your wedding</Text>
-                <WeddingCard
-                  summary={activeWedding}
-                  onPress={() =>
-                    router.push(
-                      `/(customer)/wedding/${activeWedding.wedding.id}` as never,
-                    )
-                  }
-                />
-              </View>
-            ) : (
-              <View style={styles.block}>
-                <Text style={styles.blockLabel}>Planning a wedding?</Text>
-                <Pressable
-                  onPress={() => goToBook('wedding')}
-                  style={({ pressed }) => [
-                    styles.inviteCard,
-                    pressed && styles.pressed,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Tell us about your wedding"
-                >
-                  <View style={styles.inviteIcon}>
-                    <Ionicons name="heart" size={22} color={COLORS.accent} />
-                  </View>
-                  <Text style={styles.inviteTitle}>
-                    Tell us about your wedding
-                  </Text>
-                  <Text style={styles.inviteBody}>
-                    Share your dates and the events you want covered. We will
-                    send you a price within one day. Nothing to pay now.
-                  </Text>
-                  <View style={styles.inviteCta}>
-                    <Text style={styles.inviteCtaText}>Start</Text>
-                    <Ionicons
-                      name="arrow-forward"
-                      size={18}
-                      color="#1a1408"
-                    />
-                  </View>
-                </Pressable>
-              </View>
-            )}
 
             {activeBookings.length > 0 ? (
               <View style={styles.block}>
@@ -285,37 +301,38 @@ export default function CustomerHomeScreen() {
               </View>
             ) : null}
 
-            <View style={styles.block}>
-              <Text style={styles.blockLabel}>Book a shoot</Text>
-              <View style={styles.grid}>
-                {SERVICE_TYPES.map((t) => (
-                  <Pressable
-                    key={t}
-                    onPress={() => goToBook(t)}
-                    style={({ pressed }) => [
-                      styles.serviceCard,
-                      pressed && styles.pressed,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Book ${SERVICE_LABELS[t]}. ${SERVICE_PRICE[t]}`}
-                  >
-                    <Ionicons
-                      name={SERVICE_ICON[t]}
-                      size={22}
-                      color={COLORS.accent}
-                    />
-                    <Text style={styles.serviceLabel}>
-                      {SERVICE_LABELS[t]}
-                    </Text>
-                    <Text style={styles.servicePrice}>{SERVICE_PRICE[t]}</Text>
-                  </Pressable>
-                ))}
+            {hasLiveWork ? (
+              <View style={styles.block}>
+                <Pressable
+                  onPress={() => setShopOpen((v) => !v)}
+                  style={({ pressed }) => [
+                    styles.shopToggle,
+                    pressed && styles.pressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: shopOpen }}
+                >
+                  <Text style={styles.shopToggleText}>Book another shoot</Text>
+                  <Ionicons
+                    name={shopOpen ? 'chevron-up' : 'chevron-down'}
+                    size={18}
+                    color={COLORS.textSecondary}
+                  />
+                </Pressable>
+                {shopOpen ? <ServiceGrid onPick={goToBook} /> : null}
               </View>
-            </View>
+            ) : (
+              <View style={styles.block}>
+                <Text style={styles.blockLabel}>Book a shoot</Text>
+                <ServiceGrid onPick={goToBook} />
+              </View>
+            )}
 
-            <View style={styles.block}>
-              <HelpCard />
-            </View>
+            {!hasLiveWork ? (
+              <View style={styles.block}>
+                <HelpCard />
+              </View>
+            ) : null}
           </>
         )}
       </ScrollView>
@@ -323,26 +340,44 @@ export default function CustomerHomeScreen() {
   );
 }
 
-function ctaLabelFor(action: string | null): string {
-  switch (action) {
-    case 'accept_quote':
-      return 'See the price';
-    case 'pay_studio_cash':
-      return 'See amount due';
-    case 'rate':
-      return 'Rate us';
-    case 'view_photos':
-      return 'See photos';
-    default:
-      return 'Open';
-  }
+function ServiceGrid({
+  onPick,
+}: {
+  onPick: (t: ServiceType) => void;
+}) {
+  return (
+    <View style={styles.grid}>
+      {SERVICE_TYPES.map((t) => (
+        <Pressable
+          key={t}
+          onPress={() => onPick(t)}
+          style={({ pressed }) => [
+            styles.serviceCard,
+            pressed && styles.pressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={`Book ${SERVICE_LABELS[t]}. ${SERVICE_PRICE[t]}`}
+        >
+          <Ionicons
+            name={SERVICE_ICON[t]}
+            size={20}
+            color={COLORS.textSecondary}
+          />
+          <Text style={styles.serviceLabel}>{SERVICE_LABELS[t]}</Text>
+          <Text style={styles.servicePrice}>{SERVICE_PRICE[t]}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
 }
 
 function WeddingCard({
   summary,
+  nextTitle,
   onPress,
 }: {
   summary: WeddingSummary;
+  nextTitle?: string | null;
   onPress: () => void;
 }) {
   const { wedding, money, eventsTotal, eventsDone } = summary;
@@ -367,6 +402,12 @@ function WeddingCard({
         {daysAway != null && daysAway > 0 ? ` · ${daysAway} days to go` : ''}
       </Text>
 
+      {nextTitle ? (
+        <Text style={styles.weddingNext} numberOfLines={2}>
+          {nextTitle}
+        </Text>
+      ) : null}
+
       <View style={styles.weddingStats}>
         <View style={styles.stat}>
           <Text style={styles.statValue}>
@@ -384,7 +425,7 @@ function WeddingCard({
       </View>
 
       <View style={styles.weddingOpen}>
-        <Text style={styles.weddingOpenText}>Open my wedding</Text>
+        <Text style={styles.weddingOpenText}>Open wedding</Text>
         <Ionicons name="arrow-forward" size={18} color="#1a1408" />
       </View>
     </Pressable>
@@ -412,7 +453,7 @@ function BookingRow({
         <Ionicons
           name={SERVICE_ICON[booking.serviceType]}
           size={20}
-          color={COLORS.accent}
+          color={COLORS.textSecondary}
         />
       </View>
       <View style={{ flex: 1 }}>
@@ -448,7 +489,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   greeting: {
-    fontFamily: FONTS.body,
+    fontFamily: FONTS.serifItalic,
     fontSize: TYPE.body,
     color: COLORS.textSecondary,
   },
@@ -457,6 +498,7 @@ const styles = StyleSheet.create({
     fontSize: TYPE.hero,
     color: COLORS.textPrimary,
     marginTop: 2,
+    letterSpacing: -0.5,
   },
   bellBtn: {
     width: TAP_MIN,
@@ -476,7 +518,7 @@ const styles = StyleSheet.create({
     height: 20,
     paddingHorizontal: 5,
     borderRadius: 10,
-    backgroundColor: '#EF4444',
+    backgroundColor: COLORS.error,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
@@ -499,8 +541,8 @@ const styles = StyleSheet.create({
   },
   blockLabel: {
     fontFamily: FONTS.bodySemiBold,
-    fontSize: TYPE.label,
-    letterSpacing: 1.2,
+    fontSize: TYPE.caption,
+    letterSpacing: 1.1,
     textTransform: 'uppercase',
     color: COLORS.textSecondary,
     marginBottom: 12,
@@ -508,17 +550,17 @@ const styles = StyleSheet.create({
 
   actionCard: {
     borderRadius: RADIUS.lg,
-    borderWidth: 1.5,
-    borderColor: 'rgba(201,168,76,0.4)',
-    backgroundColor: 'rgba(201,168,76,0.09)',
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.bgCard,
     padding: 20,
   },
   actionContext: {
     fontFamily: FONTS.bodySemiBold,
-    fontSize: TYPE.label,
+    fontSize: TYPE.caption,
     letterSpacing: 1,
     textTransform: 'uppercase',
-    color: COLORS.accent,
+    color: COLORS.textSecondary,
   },
   actionTitle: {
     marginTop: 8,
@@ -532,14 +574,13 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.body,
     fontSize: TYPE.body,
     lineHeight: 23,
-    color: COLORS.textPrimary,
-    opacity: 0.78,
+    color: COLORS.textSecondary,
   },
   actionAmount: {
     marginTop: 14,
     fontFamily: FONTS.heading,
     fontSize: 28,
-    color: COLORS.accent,
+    color: COLORS.textPrimary,
   },
 
   weddingCard: {
@@ -554,12 +595,19 @@ const styles = StyleSheet.create({
     fontSize: 26,
     color: COLORS.textPrimary,
   },
-  amp: { color: COLORS.accent },
+  amp: { color: COLORS.accent, fontFamily: FONTS.serifItalic },
   weddingDate: {
     marginTop: 6,
     fontFamily: FONTS.body,
     fontSize: TYPE.bodySm,
     color: COLORS.textSecondary,
+  },
+  weddingNext: {
+    marginTop: 12,
+    fontFamily: FONTS.bodyMedium,
+    fontSize: TYPE.body,
+    color: COLORS.textPrimary,
+    lineHeight: 22,
   },
   weddingStats: {
     flexDirection: 'row',
@@ -610,16 +658,12 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bgCard,
     padding: 20,
   },
-  inviteIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(201,168,76,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.3)',
-    marginBottom: 14,
+  inviteKicker: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: TYPE.caption,
+    letterSpacing: 1.4,
+    color: COLORS.accent,
+    marginBottom: 8,
   },
   inviteTitle: {
     fontFamily: FONTS.headingMedium,
@@ -658,6 +702,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
     backgroundColor: COLORS.bgCard,
+    minHeight: TAP_MIN,
   },
   bookingIcon: {
     width: 46,
@@ -686,7 +731,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
   },
   bookingStepUrgent: {
-    color: COLORS.accent,
+    color: COLORS.textPrimary,
   },
 
   seeAll: {
@@ -698,7 +743,25 @@ const styles = StyleSheet.create({
   seeAllText: {
     fontFamily: FONTS.bodyMedium,
     fontSize: TYPE.body,
-    color: COLORS.accent,
+    color: COLORS.textPrimary,
+  },
+
+  shopToggle: {
+    minHeight: TAP_MIN,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bgCard,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  shopToggleText: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: TYPE.body,
+    color: COLORS.textPrimary,
   },
 
   grid: {
@@ -708,7 +771,7 @@ const styles = StyleSheet.create({
   },
   serviceCard: {
     width: '48%',
-    minHeight: 120,
+    minHeight: 110,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -724,29 +787,6 @@ const styles = StyleSheet.create({
   },
   servicePrice: {
     marginTop: 4,
-    fontFamily: FONTS.body,
-    fontSize: TYPE.caption,
-    color: COLORS.textSecondary,
-  },
-  invoiceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: TAP_MIN,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.bgCard,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-  },
-  invoiceTitle: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: TYPE.bodyLg,
-    color: COLORS.textPrimary,
-  },
-  invoiceSub: {
-    marginTop: 2,
     fontFamily: FONTS.body,
     fontSize: TYPE.caption,
     color: COLORS.textSecondary,

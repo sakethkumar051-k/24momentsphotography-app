@@ -13,29 +13,43 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { StaggerFadeIn } from '../../components/auth/AuthEntrance';
-import { doc, updateDoc, serverTimestamp, collection, query, where, getCountFromServer } from 'firebase/firestore';
+import {
+  doc,
+  updateDoc,
+  serverTimestamp,
+} from 'firebase/firestore';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 
 import { auth, db } from '../../lib/firebase';
 import { signOutAndClearPush } from '../../lib/session';
 import { nameError, normalizeIndianMobile, phoneError } from '../../lib/validators';
 import { useAuth } from '../../hooks/useAuth';
-import { Card, GoldButton, OutlineButton } from '../../components/ui';
-import { COLORS, FONTS, ASYNC_STORAGE_KEYS, LEGAL_URLS } from '../../constants';
+import { useCustomerSummary } from '../../hooks/useCustomerSummary';
+import { GoldButton } from '../../components/ui';
+import {
+  COLORS,
+  FONTS,
+  ASYNC_STORAGE_KEYS,
+  LEGAL_URLS,
+  TAP_MIN,
+  TYPE,
+  formatDate,
+} from '../../constants';
 import { log } from '@/lib/log';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, userDoc } = useAuth();
+  const { data } = useCustomerSummary();
 
-  // Edit State
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(userDoc?.name || '');
   const [phone, setPhone] = useState(userDoc?.phone || '');
   const [saving, setSaving] = useState(false);
+
+  const wedding = data?.activeWedding?.wedding ?? data?.weddings[0]?.wedding ?? null;
 
   useEffect(() => {
     if (editing) return;
@@ -43,23 +57,11 @@ export default function ProfileScreen() {
     setPhone(userDoc?.phone || '');
   }, [editing, userDoc?.name, userDoc?.phone]);
 
-  // Fetch Booking Count using the safe non-ordered query parameter
-  const { data: totalBookings = 0 } = useQuery({
-    queryKey: ['customer-booking-count', userDoc?.uid],
-    queryFn: async () => {
-      if (!userDoc?.uid) return 0;
-      const q = query(collection(db, 'bookings'), where('customerId', '==', userDoc.uid));
-      const snap = await getCountFromServer(q);
-      return snap.data().count;
-    },
-    enabled: !!userDoc?.uid,
-  });
-
   const getInitials = () => {
     if (!userDoc?.name) return 'U';
     return userDoc.name
       .split(' ')
-      .map(w => w[0])
+      .map((w) => w[0])
       .join('')
       .toUpperCase()
       .slice(0, 2);
@@ -81,9 +83,9 @@ export default function ProfileScreen() {
         updatedAt: serverTimestamp(),
       });
       setEditing(false);
-      Alert.alert('Success', 'Profile updated successfully.');
+      Alert.alert('Saved', 'Your details were updated.');
     } catch {
-      Alert.alert('Error', 'Failed to update profile.');
+      Alert.alert('Could not save', 'Please try again.');
     } finally {
       setSaving(false);
     }
@@ -93,17 +95,20 @@ export default function ProfileScreen() {
     if (!userDoc?.email) return;
     try {
       await sendPasswordResetEmail(auth, userDoc.email);
-      Alert.alert('Email Sent', 'Instructions to reset your password have been securely dispatched to your inbox.');
+      Alert.alert(
+        'Email sent',
+        'A password reset link is on its way. Check inbox and spam.',
+      );
     } catch {
-      Alert.alert('Error', 'We could not send a password reset protocol at this time.');
+      Alert.alert('Could not send', 'Please try again in a moment.');
     }
   };
 
   const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+    Alert.alert('Sign out', 'Sign out of this phone?', [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Sign Out',
+        text: 'Sign out',
         style: 'destructive',
         onPress: async () => {
           try {
@@ -119,46 +124,40 @@ export default function ProfileScreen() {
     ]);
   };
 
-  // Account deletion is required by Apple App Store guideline 5.1.1(v) for
-  // any app that creates user accounts. We mark the user inactive (so the
-  // studio can preserve booking records for legal/accounting), then delete
-  // the auth identity so the user can never sign back in.
   const handleDeleteAccount = () => {
     Alert.alert(
       'Delete account',
-      'This permanently deactivates your account. Your past bookings stay with the studio for their records, but you will no longer have access to them. This action cannot be undone.',
+      'This permanently deactivates your account. Past bookings stay with the studio for their records. You will lose access. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete account',
           style: 'destructive',
           onPress: async () => {
-            const user = auth.currentUser;
-            if (!user || !userDoc) {
+            const current = auth.currentUser;
+            if (!current || !userDoc) {
               Alert.alert('Error', 'You must be signed in.');
               return;
             }
             try {
-              // 1. Mark Firestore profile as inactive + record deletion timestamp
-              await updateDoc(doc(db, 'users', user.uid), {
+              await updateDoc(doc(db, 'users', current.uid), {
                 isActive: false,
                 deletedAt: serverTimestamp(),
                 fcmToken: null,
               });
-              // 2. Delete auth identity (this signs the user out)
-              await user.delete();
+              await current.delete();
               await AsyncStorage.clear();
               router.replace('/(auth)/login');
             } catch (err: any) {
               if (err?.code === 'auth/requires-recent-login') {
                 Alert.alert(
-                  'Re-authentication required',
-                  'For your security, please sign out, sign in again, then try deleting your account.',
+                  'Sign in again',
+                  'For security, sign out, sign in, then delete the account.',
                 );
               } else {
                 Alert.alert(
                   'Could not delete account',
-                  err?.message ?? 'Please try again or contact support.',
+                  err?.message ?? 'Please try again or contact the studio.',
                 );
               }
             }
@@ -171,7 +170,7 @@ export default function ProfileScreen() {
   const handleNotificationsPress = () => {
     Alert.alert(
       'Notifications',
-      'We send you a message when your price is ready, when a payment is due, and when your photos are ready. You can turn these on or off in your phone settings.',
+      'We message you when a price is ready, cash is due, or photos are ready. Turn these on or off in phone settings.',
       [
         { text: 'Close', style: 'cancel' },
         {
@@ -180,7 +179,7 @@ export default function ProfileScreen() {
             Linking.openSettings().catch(() =>
               Alert.alert(
                 'Could not open settings',
-                'Please open your phone Settings app and find 24 Moments.',
+                'Open Settings on your phone and find 24 Moments.',
               ),
             );
           },
@@ -193,7 +192,7 @@ export default function ProfileScreen() {
     Linking.openURL(url).catch(() =>
       Alert.alert(
         'Could not open',
-        'Please try again from your browser, or contact the studio.',
+        'Try again from your browser, or contact the studio.',
       ),
     );
   };
@@ -201,201 +200,214 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StaggerFadeIn duration={320} offsetY={10} style={{ flex: 1 }}>
-      <ScrollView 
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Header Profile Canvas */}
-        <View style={styles.headerSection}>
-          <View style={styles.avatarWrapper}>
-            <View style={styles.avatarInner}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.identity}>
+            <View style={styles.avatar}>
               <Text style={styles.avatarInitials}>{getInitials()}</Text>
             </View>
-          </View>
-          <Text style={styles.nameLabel}>{userDoc?.name}</Text>
-          <View style={styles.roleBadgeWrapper}>
-            <Text style={styles.roleBadgeText}>Customer</Text>
-          </View>
-        </View>
-
-        {/* Stats Row */}
-        <View style={styles.statsContainer}>
-          <View style={styles.statCard}>
-            <Text style={styles.statNumber}>{totalBookings}</Text>
-            <Text style={styles.statLabel}>Total Bookings</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Ionicons name="star" size={24} color={COLORS.accent} style={{ marginBottom: 4 }} />
-            <Text style={styles.statLabel}>Member</Text>
-          </View>
-        </View>
-
-        {/* Personal Info Box */}
-        <Card style={styles.infoCard}>
-          <View style={styles.cardHeaderRow}>
-            <Text style={styles.sectionTitle}>Personal Info</Text>
-            {!editing && (
-              <TouchableOpacity 
-                style={styles.editBtnOutline} 
-                activeOpacity={0.7}
-                onPress={() => setEditing(true)}
-              >
-                <Text style={styles.editBtnLabel}>Edit</Text>
-              </TouchableOpacity>
-            )}
+            <Text style={styles.name}>{userDoc?.name || 'Your profile'}</Text>
+            <Text style={styles.identityMeta}>
+              {[userDoc?.phone, userDoc?.email].filter(Boolean).join('  ·  ')}
+            </Text>
           </View>
 
-          {/* Name Field */}
-          <View style={styles.infoRow}>
-            <View style={styles.infoIconWrapper}>
-              <Ionicons name="person" size={16} color={COLORS.accent} />
+          {wedding ? (
+            <TouchableOpacity
+              style={styles.weddingCard}
+              activeOpacity={0.88}
+              onPress={() =>
+                router.push(`/(customer)/wedding/${wedding.id}` as never)
+              }
+              accessibilityRole="button"
+              accessibilityLabel={`Open wedding of ${wedding.brideName} and ${wedding.groomName}`}
+            >
+              <Text style={styles.weddingKicker}>THIS WEDDING</Text>
+              <Text style={styles.weddingCouple}>
+                {wedding.brideName}{' '}
+                <Text style={styles.amp}>&</Text> {wedding.groomName}
+              </Text>
+              <Text style={styles.weddingMeta}>
+                {wedding.weddingDate?.toDate?.()
+                  ? formatDate(wedding.weddingDate.toDate())
+                  : 'Date not fixed'}
+                {wedding.primaryLocation
+                  ? `  ·  ${wedding.primaryLocation}`
+                  : ''}
+              </Text>
+              <Text style={styles.weddingHint}>
+                Bride and groom families share this login. Open the wedding to
+                switch between both sides.
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+
+          <View style={styles.card}>
+            <View style={styles.cardHead}>
+              <Text style={styles.cardTitle}>Your details</Text>
+              {!editing ? (
+                <TouchableOpacity
+                  onPress={() => setEditing(true)}
+                  style={styles.editHit}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit name and phone"
+                >
+                  <Text style={styles.editLabel}>Edit</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
-            <View style={styles.infoContent}>
-              <Text style={styles.infoValueSub}>Name</Text>
-              {editing ? (
-                <TextInput
-                  style={styles.textInput}
-                  value={name}
-                  onChangeText={setName}
-                  placeholderTextColor="#4A4A5A"
-                  autoCorrect={false}
-                  autoCapitalize="words"
-                  returnKeyType="done"
-                  editable={!saving}
+
+            <DetailRow
+              label="Name"
+              value={userDoc?.name}
+              editing={editing}
+              input={name}
+              onChange={setName}
+              editable={!saving}
+              autoCapitalize="words"
+            />
+            <DetailRow label="Email" value={userDoc?.email} muted />
+            <DetailRow
+              label="Phone"
+              value={userDoc?.phone || 'Add phone'}
+              editing={editing}
+              input={phone}
+              onChange={setPhone}
+              editable={!saving}
+              keyboardType="phone-pad"
+              last
+            />
+
+            {editing ? (
+              <View style={styles.editActions}>
+                <GoldButton
+                  title="Save"
+                  onPress={handleSave}
+                  loading={saving}
                 />
-              ) : (
-                <Text style={styles.infoValueData}>{userDoc?.name}</Text>
-              )}
+                <TouchableOpacity
+                  style={styles.cancelHit}
+                  onPress={() => {
+                    setEditing(false);
+                    setName(userDoc?.name || '');
+                    setPhone(userDoc?.phone || '');
+                  }}
+                >
+                  <Text style={styles.cancelLabel}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Account</Text>
+            <MenuRow label="Change password" onPress={handlePasswordReset} />
+            <MenuRow label="Notification settings" onPress={handleNotificationsPress} />
+            <MenuRow
+              label="Privacy policy"
+              onPress={() => openURL(LEGAL_URLS.privacy)}
+            />
+            <MenuRow
+              label="Terms of service"
+              onPress={() => openURL(LEGAL_URLS.terms)}
+            />
+            <View style={[styles.menuRow, { borderBottomWidth: 0 }]}>
+              <Text style={styles.menuLabel}>App version</Text>
+              <Text style={styles.version}>1.0.0</Text>
             </View>
           </View>
 
-          {/* Email Field - Not editable */}
-          <View style={styles.infoRow}>
-            <View style={styles.infoIconWrapper}>
-              <Ionicons name="mail" size={16} color={COLORS.accent} />
-            </View>
-            <View style={styles.infoContent}>
-              <Text style={styles.infoValueSub}>Email</Text>
-              <Text style={[styles.infoValueData, { color: '#8A8A9A' }]}>{userDoc?.email}</Text>
-            </View>
-          </View>
-
-          {/* Phone Field */}
-          <View style={[styles.infoRow, { borderBottomWidth: 0, paddingBottom: 0 }]}>
-            <View style={styles.infoIconWrapper}>
-              <Ionicons name="call" size={16} color={COLORS.accent} />
-            </View>
-            <View style={styles.infoContent}>
-              <Text style={styles.infoValueSub}>Phone</Text>
-              {editing ? (
-                <TextInput
-                  style={styles.textInput}
-                  value={phone}
-                  onChangeText={setPhone}
-                  placeholderTextColor="#4A4A5A"
-                  keyboardType="phone-pad"
-                  returnKeyType="done"
-                  maxLength={15}
-                  editable={!saving}
-                />
-              ) : (
-                <Text style={styles.infoValueData}>{userDoc?.phone || 'Add phone number'}</Text>
-              )}
-            </View>
-          </View>
-
-          {/* Editor Bounds */}
-          {editing && (
-            <View style={styles.actionPanelRow}>
-              <GoldButton
-                title="Save Changes"
-                onPress={handleSave}
-                loading={saving}
-                style={{ flex: 1 }}
-              />
-              <TouchableOpacity 
-                style={styles.cancelEditorBtn} 
-                onPress={() => {
-                  setEditing(false);
-                  setName(userDoc?.name || '');
-                  setPhone(userDoc?.phone || '');
-                }}
-              >
-                <Text style={styles.cancelEditorLabel}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </Card>
-
-        {/* Account Module Array */}
-        <Card style={styles.actionEngineCard}>
-          <Text style={styles.sectionTitle}>Account</Text>
-          
-          <TouchableOpacity 
-            style={styles.listModuleRow} 
-            activeOpacity={0.7} 
-            onPress={handlePasswordReset}
+          <TouchableOpacity
+            onPress={handleLogout}
+            style={styles.signOut}
+            accessibilityRole="button"
+            accessibilityLabel="Sign out"
           >
-            <Text style={styles.listModuleLabel}>Change Password</Text>
-            <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />
+            <Text style={styles.signOutText}>Sign out</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity 
-            style={styles.listModuleRow} 
-            activeOpacity={0.7} 
-            onPress={handleNotificationsPress}
+          <TouchableOpacity
+            onPress={handleDeleteAccount}
+            style={styles.deleteRow}
+            accessibilityRole="button"
+            accessibilityLabel="Delete account permanently"
           >
-            <Text style={styles.listModuleLabel}>Notification Preferences</Text>
-            <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />
+            <Text style={styles.deleteText}>Delete my account</Text>
           </TouchableOpacity>
-
-          <TouchableOpacity 
-            style={styles.listModuleRow} 
-            activeOpacity={0.7} 
-            onPress={() => openURL(LEGAL_URLS.privacy)}
-          >
-            <Text style={styles.listModuleLabel}>Privacy Policy</Text>
-            <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />
-          </TouchableOpacity>
-
-          <TouchableOpacity 
-            style={styles.listModuleRow} 
-            activeOpacity={0.7} 
-            onPress={() => openURL(LEGAL_URLS.terms)}
-          >
-            <Text style={styles.listModuleLabel}>Terms of Service</Text>
-            <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />
-          </TouchableOpacity>
-
-          <View style={[styles.listModuleRow, { borderBottomWidth: 0 }]}>
-            <Text style={styles.listModuleLabel}>App Version</Text>
-            <Text style={styles.versionLabel}>1.0.0</Text>
-          </View>
-        </Card>
-
-        {/* Ejection Protocol Button */}
-        <OutlineButton
-          title="Sign Out"
-          onPress={handleLogout}
-          icon="log-out-outline"
-          style={styles.logoutButtonEngine}
-          textStyle={{ color: '#EF4444' }}
-          iconColor="#EF4444"
-        />
-
-        {/* Delete account — Apple App Store 5.1.1(v) requirement */}
-        <TouchableOpacity
-          onPress={handleDeleteAccount}
-          style={styles.deleteAccountRow}
-          accessibilityRole="button"
-          accessibilityLabel="Delete account permanently"
-        >
-          <Text style={styles.deleteAccountText}>Delete my account</Text>
-        </TouchableOpacity>
-
-      </ScrollView>
+        </ScrollView>
       </StaggerFadeIn>
     </SafeAreaView>
+  );
+}
+
+function DetailRow({
+  label,
+  value,
+  muted,
+  last,
+  editing,
+  input,
+  onChange,
+  editable,
+  autoCapitalize,
+  keyboardType,
+}: {
+  label: string;
+  value?: string | null;
+  muted?: boolean;
+  last?: boolean;
+  editing?: boolean;
+  input?: string;
+  onChange?: (v: string) => void;
+  editable?: boolean;
+  autoCapitalize?: 'words' | 'none';
+  keyboardType?: 'phone-pad' | 'default';
+}) {
+  return (
+    <View style={[styles.detailRow, last && { borderBottomWidth: 0 }]}>
+      <Text style={styles.detailLabel}>{label}</Text>
+      {editing && onChange ? (
+        <TextInput
+          style={styles.input}
+          value={input}
+          onChangeText={onChange}
+          placeholderTextColor={COLORS.textTertiary}
+          autoCorrect={false}
+          autoCapitalize={autoCapitalize ?? 'none'}
+          keyboardType={keyboardType ?? 'default'}
+          editable={editable}
+          maxLength={keyboardType === 'phone-pad' ? 15 : 80}
+        />
+      ) : (
+        <Text
+          style={[styles.detailValue, muted && { color: COLORS.textSecondary }]}
+        >
+          {value || '—'}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function MenuRow({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      style={styles.menuRow}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+    >
+      <Text style={styles.menuLabel}>{label}</Text>
+      <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
+    </TouchableOpacity>
   );
 }
 
@@ -405,205 +417,195 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bg,
   },
   scrollContent: {
-    paddingBottom: 100,
+    paddingBottom: 110,
+    paddingTop: Platform.OS === 'android' ? 24 : 8,
   },
-  headerSection: {
-    backgroundColor: '#12121A',
-    paddingBottom: 24,
-    paddingTop: Platform.OS === 'android' ? 40 : 20,
+  identity: {
     alignItems: 'center',
-    marginBottom: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#2A2A3A',
+    paddingHorizontal: 24,
+    paddingBottom: 22,
   },
-  avatarWrapper: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: COLORS.accentBg,
-    borderColor: COLORS.accent,
-    borderWidth: 2,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  avatarInner: {
+  avatar: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: COLORS.bgCard,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 14,
   },
   avatarInitials: {
-    fontSize: 28,
+    fontSize: 26,
     fontFamily: FONTS.heading,
-    color: COLORS.accent,
+    color: COLORS.textPrimary,
   },
-  nameLabel: {
-    fontSize: 22,
-    fontFamily: FONTS.heading,
+  name: {
+    fontFamily: FONTS.serif,
+    fontSize: TYPE.hero,
     color: COLORS.textPrimary,
     textAlign: 'center',
-    marginBottom: 10,
+    letterSpacing: -0.3,
   },
-  roleBadgeWrapper: {
-    backgroundColor: '#1A1A26',
-    borderWidth: 1,
-    borderColor: COLORS.accent,
-    paddingHorizontal: 16,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
-  roleBadgeText: {
-    fontSize: 12,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.accent,
-  },
-  statsContainer: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    justifyContent: 'space-between',
-    gap: 12,
-    marginBottom: 20,
-  },
-  statCard: {
-    flex: 1,
-    backgroundColor: '#1A1A26',
-    borderRadius: 16,
-    padding: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 88,
-  },
-  statNumber: {
-    fontSize: 32,
-    fontFamily: FONTS.heading,
-    color: COLORS.accent,
-    marginBottom: 2,
-  },
-  statLabel: {
-    fontSize: 12,
+  identityMeta: {
+    marginTop: 8,
     fontFamily: FONTS.body,
-    color: '#8A8A9A',
+    fontSize: TYPE.bodySm,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
   },
-  infoCard: {
+  weddingCard: {
     marginHorizontal: 20,
-    marginBottom: 20,
-    padding: 20,
+    marginBottom: 16,
+    padding: 18,
+    borderRadius: 16,
+    backgroundColor: COLORS.bgCard,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 20,
+  weddingKicker: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: TYPE.caption,
+    letterSpacing: 1.3,
+    color: COLORS.accent,
+    marginBottom: 6,
   },
-  sectionTitle: {
-    fontSize: 18,
-    fontFamily: FONTS.headingMedium,
+  weddingCouple: {
+    fontFamily: FONTS.serif,
+    fontSize: 24,
     color: COLORS.textPrimary,
   },
-  editBtnOutline: {
-    borderWidth: 1,
-    borderColor: COLORS.accent,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-  },
-  editBtnLabel: {
-    fontSize: 12,
-    fontFamily: FONTS.headingMedium,
+  amp: {
     color: COLORS.accent,
+    fontFamily: FONTS.serifItalic,
   },
-  infoRow: {
+  weddingMeta: {
+    marginTop: 6,
+    fontFamily: FONTS.body,
+    fontSize: TYPE.bodySm,
+    color: COLORS.textSecondary,
+  },
+  weddingHint: {
+    marginTop: 12,
+    fontFamily: FONTS.body,
+    fontSize: TYPE.bodySm,
+    lineHeight: 21,
+    color: COLORS.textSecondary,
+  },
+  card: {
+    marginHorizontal: 20,
+    marginBottom: 16,
+    padding: 18,
+    borderRadius: 16,
+    backgroundColor: COLORS.bgCard,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  cardHead: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 8,
+  },
+  cardTitle: {
+    fontFamily: FONTS.headingMedium,
+    fontSize: TYPE.section,
+    color: COLORS.textPrimary,
+    marginBottom: 4,
+  },
+  editHit: {
+    minHeight: 44,
+    minWidth: 52,
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+  },
+  editLabel: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: TYPE.body,
+    color: COLORS.textPrimary,
+  },
+  detailRow: {
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#2A2A3A',
+    borderBottomColor: COLORS.border,
   },
-  infoIconWrapper: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#1A1A26',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 16,
-  },
-  infoContent: {
-    flex: 1,
-  },
-  infoValueSub: {
-    fontSize: 11,
+  detailLabel: {
     fontFamily: FONTS.body,
-    color: '#8A8A9A',
-    marginBottom: 2,
+    fontSize: TYPE.caption,
+    color: COLORS.textSecondary,
+    marginBottom: 4,
   },
-  infoValueData: {
-    fontSize: 16,
+  detailValue: {
     fontFamily: FONTS.bodyMedium,
+    fontSize: TYPE.bodyLg,
     color: COLORS.textPrimary,
   },
-  textInput: {
-    fontSize: 16,
+  input: {
     fontFamily: FONTS.bodyMedium,
+    fontSize: TYPE.bodyLg,
     color: COLORS.textPrimary,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.accent,
     paddingVertical: 4,
-    paddingHorizontal: 0,
   },
-  actionPanelRow: {
-    marginTop: 24,
-    flexDirection: 'column',
-    gap: 16,
+  editActions: {
+    marginTop: 18,
+    gap: 10,
   },
-  cancelEditorBtn: {
+  cancelHit: {
+    minHeight: TAP_MIN,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
   },
-  cancelEditorLabel: {
-    fontSize: 14,
-    fontFamily: FONTS.headingMedium,
-    color: '#8A8A9A',
+  cancelLabel: {
+    fontFamily: FONTS.bodyMedium,
+    fontSize: TYPE.body,
+    color: COLORS.textSecondary,
   },
-  actionEngineCard: {
-    marginHorizontal: 20,
-    marginBottom: 24,
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 8,
-  },
-  listModuleRow: {
+  menuRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 16,
+    minHeight: TAP_MIN,
     borderBottomWidth: 1,
-    borderBottomColor: '#2A2A3A',
+    borderBottomColor: COLORS.border,
   },
-  listModuleLabel: {
-    fontSize: 15,
+  menuLabel: {
     fontFamily: FONTS.bodyMedium,
+    fontSize: TYPE.body,
     color: COLORS.textPrimary,
   },
-  versionLabel: {
-    fontSize: 15,
+  version: {
     fontFamily: FONTS.body,
-    color: '#8A8A9A',
+    fontSize: TYPE.body,
+    color: COLORS.textSecondary,
   },
-  logoutButtonEngine: {
+  signOut: {
     marginHorizontal: 20,
-    borderColor: '#EF4444',
-    backgroundColor: 'transparent',
-  },
-  deleteAccountRow: {
-    marginHorizontal: 20,
-    marginTop: 18,
-    paddingVertical: 12,
+    minHeight: TAP_MIN,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(201,90,79,0.35)',
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  deleteAccountText: {
-    fontSize: 12.5,
-    color: '#8A8A9A',
+  signOutText: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: TYPE.button,
+    color: COLORS.error,
+  },
+  deleteRow: {
+    marginHorizontal: 20,
+    marginTop: 10,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deleteText: {
+    fontSize: TYPE.caption,
+    color: COLORS.textTertiary,
     textDecorationLine: 'underline',
     fontFamily: FONTS.body,
   },

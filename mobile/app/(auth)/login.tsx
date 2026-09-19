@@ -21,9 +21,9 @@ import {
 import { auth } from '../../lib/firebase';
 import { emailError } from '../../lib/validators';
 import { LinearGradient } from 'expo-linear-gradient';
-import { GoldButton, BrandLogo, GlassView } from '../../components/ui';
+import { GoldButton, BrandLogo } from '../../components/ui';
 import { StaggerFadeIn, ErrorBannerAnim } from '../../components/auth/AuthEntrance';
-import { COLORS, FONTS, RADIUS } from '../../constants';
+import { COLORS, FONTS, RADIUS, TYPE } from '../../constants';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -44,6 +44,19 @@ function mapFirebaseError(code: string): string {
     default:
       return 'Sign in failed. Please try again';
   }
+}
+
+function FilmSprockets({ side }: { side: 'left' | 'right' }) {
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.sprocketCol, side === 'left' ? { left: 8 } : { right: 8 }]}
+    >
+      {Array.from({ length: 14 }).map((_, i) => (
+        <View key={i} style={styles.sprocketHole} />
+      ))}
+    </View>
+  );
 }
 
 export default function LoginScreen() {
@@ -88,173 +101,180 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      {/* Ambient golden glow */}
-      <View pointerEvents="none" style={styles.ambientTop}>
-        <LinearGradient
-          colors={['rgba(201,168,76,0.25)', 'rgba(201,168,76,0)']}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-      </View>
-      <View pointerEvents="none" style={styles.ambientBottom}>
-        <LinearGradient
-          colors={['rgba(201,168,76,0)', 'rgba(201,168,76,0.10)']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-      </View>
-
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        bounces={false}
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <StaggerFadeIn style={styles.logoSection} duration={600} offsetY={20}>
-          <BrandLogo variant="auth" />
-          <Text style={styles.heroTagline}>
-            Capturing moments. Defining legacies.
-          </Text>
-        </StaggerFadeIn>
+        <LinearGradient
+          colors={['rgba(201,168,76,0.20)', 'rgba(7,7,6,0)', 'rgba(201,168,76,0.08)']}
+          locations={[0, 0.45, 1]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+        <FilmSprockets side="left" />
+        <FilmSprockets side="right" />
 
-        <StaggerFadeIn delay={200} duration={520} offsetY={28} style={styles.formCardWrap}>
-          <GlassView variant="modal" style={styles.formCard}>
-          <Text style={styles.welcomeText}>Welcome back</Text>
-          <Text style={styles.subtitleText}>Sign in to continue</Text>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+          <StaggerFadeIn style={styles.logoSection} duration={600} offsetY={20}>
+            <BrandLogo variant="auth" />
+            <Text style={styles.heroTagline}>
+              Capturing moments. Defining legacies.
+            </Text>
+            <View style={styles.goldRule} />
+          </StaggerFadeIn>
 
-          <StaggerFadeIn delay={400} duration={400} offsetY={12}>
-            <Text style={styles.inputLabel}>Email</Text>
-            <View
-              style={[
-                styles.inputContainer,
-                emailFocused && styles.inputFocused,
-              ]}
-            >
-              <TextInput
-                style={styles.input}
-                placeholder="you@example.com"
-                placeholderTextColor={COLORS.textTertiary}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                value={email}
-                onChangeText={setEmail}
-                onFocus={() => setEmailFocused(true)}
-                onBlur={() => setEmailFocused(false)}
-                editable={!loading}
-                returnKeyType="next"
-                onSubmitEditing={() => passwordRef.current?.focus()}
-              />
+          <StaggerFadeIn delay={180} duration={520} offsetY={24} style={styles.formWrap}>
+            <View style={styles.frame}>
+              <View style={styles.frameInner}>
+                <Text style={styles.kicker}>THE STUDIO</Text>
+                <Text style={styles.welcomeText}>Welcome back</Text>
+                <Text style={styles.subtitleText}>
+                  Sign in to follow your bookings and cash payments.
+                </Text>
+
+                <StaggerFadeIn delay={360} duration={400} offsetY={12}>
+                  <Text style={styles.inputLabel}>Email</Text>
+                  <View
+                    style={[
+                      styles.inputContainer,
+                      emailFocused && styles.inputFocused,
+                    ]}
+                  >
+                    <Ionicons
+                      name="mail-outline"
+                      size={18}
+                      color={emailFocused ? COLORS.accent : COLORS.textTertiary}
+                    />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="you@example.com"
+                      placeholderTextColor={COLORS.textTertiary}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      value={email}
+                      onChangeText={setEmail}
+                      onFocus={() => setEmailFocused(true)}
+                      onBlur={() => setEmailFocused(false)}
+                      editable={!loading}
+                      returnKeyType="next"
+                      onSubmitEditing={() => passwordRef.current?.focus()}
+                    />
+                  </View>
+                </StaggerFadeIn>
+
+                <StaggerFadeIn delay={460} duration={400} offsetY={12}>
+                  <Text style={styles.inputLabel}>Password</Text>
+                  <View
+                    style={[
+                      styles.inputContainer,
+                      passwordFocused && styles.inputFocused,
+                    ]}
+                  >
+                    <Ionicons
+                      name="lock-closed-outline"
+                      size={18}
+                      color={passwordFocused ? COLORS.accent : COLORS.textTertiary}
+                    />
+                    <TextInput
+                      ref={passwordRef}
+                      style={[styles.input, { flex: 1 }]}
+                      placeholder="Enter your password"
+                      placeholderTextColor={COLORS.textTertiary}
+                      secureTextEntry={!showPassword}
+                      value={password}
+                      onChangeText={setPassword}
+                      onFocus={() => setPasswordFocused(true)}
+                      onBlur={() => setPasswordFocused(false)}
+                      editable={!loading}
+                      returnKeyType="done"
+                      onSubmitEditing={handleSignIn}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setShowPassword((p) => !p)}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                      style={styles.eyeButton}
+                    >
+                      <Ionicons
+                        name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                        size={20}
+                        color={COLORS.textSecondary}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                </StaggerFadeIn>
+
+                <TouchableOpacity
+                  style={styles.forgotRow}
+                  disabled={loading}
+                  onPress={async () => {
+                    if (loading) return;
+                    const target = email.trim();
+                    if (!target) {
+                      setError('Enter your email first, then tap Forgot password');
+                      return;
+                    }
+                    try {
+                      await sendPasswordResetEmail(auth, target);
+                      Alert.alert(
+                        'Reset link sent',
+                        `If an account exists for ${target}, a password reset email is on its way. Check your inbox and spam folder.`,
+                      );
+                    } catch (err: any) {
+                      setError(mapFirebaseError(err?.code ?? ''));
+                    }
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Send password reset email"
+                >
+                  <Text style={styles.forgotText}>Forgot password?</Text>
+                </TouchableOpacity>
+
+                <StaggerFadeIn delay={560} duration={400} offsetY={10}>
+                  <GoldButton
+                    title="Enter the studio"
+                    onPress={handleSignIn}
+                    loading={loading}
+                    disabled={loading}
+                  />
+                </StaggerFadeIn>
+
+                <ErrorBannerAnim visible={error !== ''} style={styles.errorBanner}>
+                  <Ionicons
+                    name="alert-circle"
+                    size={18}
+                    color={COLORS.error}
+                    style={{ marginRight: 8 }}
+                  />
+                  <Text style={styles.errorText}>{error}</Text>
+                </ErrorBannerAnim>
+
+                <View style={styles.dividerRow}>
+                  <View style={styles.dividerLine} />
+                  <Text style={styles.dividerText}>or</Text>
+                  <View style={styles.dividerLine} />
+                </View>
+
+                <TouchableOpacity
+                  style={styles.registerRow}
+                  onPress={() => router.push('/(auth)/register')}
+                  disabled={loading}
+                >
+                  <Text style={styles.registerText}>New customer? </Text>
+                  <Text style={styles.registerAccent}>Create account</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </StaggerFadeIn>
+        </ScrollView>
 
-          <StaggerFadeIn delay={500} duration={400} offsetY={12}>
-            <Text style={styles.inputLabel}>Password</Text>
-            <View
-              style={[
-                styles.inputContainer,
-                passwordFocused && styles.inputFocused,
-              ]}
-            >
-              <TextInput
-                ref={passwordRef}
-                style={[styles.input, { flex: 1 }]}
-                placeholder="Enter your password"
-                placeholderTextColor={COLORS.textTertiary}
-                secureTextEntry={!showPassword}
-                value={password}
-                onChangeText={setPassword}
-                onFocus={() => setPasswordFocused(true)}
-                onBlur={() => setPasswordFocused(false)}
-                editable={!loading}
-                returnKeyType="done"
-                onSubmitEditing={handleSignIn}
-              />
-              <TouchableOpacity
-                onPress={() => setShowPassword((p) => !p)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                style={styles.eyeButton}
-              >
-                <Ionicons
-                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                  size={20}
-                  color={COLORS.textSecondary}
-                />
-              </TouchableOpacity>
-            </View>
-          </StaggerFadeIn>
-
-          <TouchableOpacity
-            style={styles.forgotRow}
-            disabled={loading}
-            onPress={async () => {
-              if (loading) return;
-              const target = email.trim();
-              if (!target) {
-                setError('Enter your email first, then tap Forgot password');
-                return;
-              }
-              try {
-                await sendPasswordResetEmail(auth, target);
-                Alert.alert(
-                  'Reset link sent',
-                  `If an account exists for ${target}, a password reset email is on its way. Check your inbox and spam folder.`,
-                );
-              } catch (err: any) {
-                setError(mapFirebaseError(err?.code ?? ''));
-              }
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Send password reset email"
-          >
-            <Text style={styles.forgotText}>Forgot password?</Text>
-          </TouchableOpacity>
-
-          <StaggerFadeIn delay={600} duration={400} offsetY={10}>
-            <GoldButton
-              title="Sign In"
-              onPress={handleSignIn}
-              loading={loading}
-              disabled={loading}
-            />
-          </StaggerFadeIn>
-
-          <ErrorBannerAnim visible={error !== ''} style={styles.errorBanner}>
-            <Ionicons
-              name="alert-circle"
-              size={18}
-              color={COLORS.error}
-              style={{ marginRight: 8 }}
-            />
-            <Text style={styles.errorText}>{error}</Text>
-          </ErrorBannerAnim>
-
-          <View style={styles.dividerRow}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>or</Text>
-            <View style={styles.dividerLine} />
-          </View>
-
-          <TouchableOpacity
-            style={styles.registerRow}
-            onPress={() => router.push('/(auth)/register')}
-            disabled={loading}
-          >
-            <Text style={styles.registerText}>New customer? </Text>
-            <Text style={styles.registerAccent}>Create account</Text>
-          </TouchableOpacity>
-          </GlassView>
-        </StaggerFadeIn>
-      </ScrollView>
-
-      {loading && <View style={styles.loadingOverlay} />}
-    </KeyboardAvoidingView>
+        {loading && <View style={styles.loadingOverlay} />}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -262,129 +282,152 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: '#070706',
   },
   flex: {
     flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
-    minHeight: SCREEN_HEIGHT,
+    minHeight: SCREEN_HEIGHT * 0.92,
+    paddingBottom: 28,
   },
-  ambientTop: {
+  sprocketCol: {
     position: 'absolute',
-    top: -80,
-    left: -80,
-    right: -80,
-    height: 380,
+    top: 24,
+    bottom: 24,
+    width: 10,
+    justifyContent: 'space-between',
+    zIndex: 1,
   },
-  ambientBottom: {
-    position: 'absolute',
-    bottom: -100,
-    left: -60,
-    right: -60,
-    height: 300,
+  sprocketHole: {
+    width: 8,
+    height: 8,
+    borderRadius: 1.5,
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.28)',
+    backgroundColor: 'rgba(201,168,76,0.06)',
   },
   logoSection: {
-    flex: 0.4,
-    minHeight: SCREEN_HEIGHT * 0.38,
-    justifyContent: 'center',
     alignItems: 'center',
-    paddingTop: 12,
-    paddingBottom: 20,
+    paddingTop: 28,
+    paddingBottom: 8,
   },
   heroTagline: {
-    marginTop: 14,
-    color: 'rgba(245,245,240,0.55)',
-    fontSize: 13,
-    fontFamily: FONTS.body,
-    letterSpacing: 0.3,
+    marginTop: 12,
+    color: 'rgba(232,220,196,0.72)',
+    fontSize: TYPE.bodySm,
+    fontFamily: FONTS.serifItalic,
+    letterSpacing: 0.2,
   },
-  formCardWrap: {
-    flex: 0.6,
-    paddingHorizontal: 16,
-    paddingBottom: 24,
+  goldRule: {
+    marginTop: 16,
+    width: 48,
+    height: 1,
+    backgroundColor: 'rgba(201,168,76,0.55)',
   },
-  formCard: {
-    padding: 26,
-    paddingTop: 28,
-    borderRadius: 28,
-    overflow: 'hidden',
+  formWrap: {
+    paddingHorizontal: 28,
+    paddingTop: 10,
+  },
+  frame: {
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.28)',
+    backgroundColor: 'rgba(12,12,11,0.86)',
+    padding: 6,
+  },
+  frameInner: {
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.10)',
+    paddingHorizontal: 20,
+    paddingVertical: 22,
+  },
+  kicker: {
+    fontSize: TYPE.caption,
+    fontFamily: FONTS.bodySemiBold,
+    letterSpacing: 2.2,
+    color: COLORS.accent,
+    marginBottom: 8,
   },
   welcomeText: {
-    fontSize: 26,
+    fontSize: 28,
     fontFamily: FONTS.heading,
     color: COLORS.textPrimary,
-    marginBottom: 4,
+    letterSpacing: -0.5,
+    marginBottom: 6,
   },
   subtitleText: {
-    fontSize: 14,
+    fontSize: TYPE.bodySm,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-    marginBottom: 24,
+    lineHeight: 21,
+    marginBottom: 18,
   },
   inputLabel: {
-    fontSize: 12,
+    fontSize: TYPE.caption,
     fontFamily: FONTS.bodyMedium,
     color: COLORS.textSecondary,
     letterSpacing: 0.5,
     marginBottom: 6,
-    marginTop: 16,
+    marginTop: 12,
   },
   inputContainer: {
-    backgroundColor: 'rgba(22,22,31,0.6)',
+    backgroundColor: 'rgba(22,20,16,0.75)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: 'rgba(255,255,255,0.07)',
     borderRadius: RADIUS.md,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    height: 52,
+    gap: 8,
+    height: 54,
   },
   inputFocused: {
-    borderColor: 'rgba(201,168,76,0.5)',
-    backgroundColor: 'rgba(22,22,31,0.8)',
+    borderColor: 'rgba(201,168,76,0.55)',
+    backgroundColor: 'rgba(22,20,16,0.95)',
   },
   input: {
     flex: 1,
     color: COLORS.textPrimary,
-    fontSize: 15,
+    fontSize: TYPE.body,
     fontFamily: FONTS.body,
     height: '100%',
   },
   eyeButton: {
-    paddingLeft: 8,
+    paddingLeft: 4,
   },
   forgotRow: {
     alignSelf: 'flex-end',
-    marginTop: 8,
-    marginBottom: 20,
+    marginTop: 10,
+    marginBottom: 18,
+    minHeight: 36,
+    justifyContent: 'center',
   },
   forgotText: {
-    fontSize: 13,
+    fontSize: TYPE.bodySm,
     fontFamily: FONTS.bodyMedium,
     color: COLORS.accent,
   },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    backgroundColor: COLORS.errorBg,
     borderRadius: RADIUS.md,
     padding: 14,
     marginTop: 16,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.2)',
+    borderColor: 'rgba(201,90,79,0.28)',
   },
   errorText: {
     color: COLORS.error,
-    fontSize: 13,
+    fontSize: TYPE.bodySm,
     fontFamily: FONTS.body,
     flex: 1,
   },
   dividerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: 16,
+    marginVertical: 18,
   },
   dividerLine: {
     flex: 1,
@@ -392,7 +435,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.border,
   },
   dividerText: {
-    fontSize: 13,
+    fontSize: TYPE.caption,
     fontFamily: FONTS.body,
     color: COLORS.textTertiary,
     marginHorizontal: 14,
@@ -400,20 +443,22 @@ const styles = StyleSheet.create({
   registerRow: {
     flexDirection: 'row',
     justifyContent: 'center',
-    paddingVertical: 4,
+    paddingVertical: 6,
+    minHeight: 44,
+    alignItems: 'center',
   },
   registerText: {
-    fontSize: 14,
+    fontSize: TYPE.bodySm,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
   registerAccent: {
-    fontSize: 14,
+    fontSize: TYPE.bodySm,
     fontFamily: FONTS.bodySemiBold,
     color: COLORS.accent,
   },
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(10, 10, 15, 0.3)',
+    backgroundColor: 'rgba(7, 7, 6, 0.28)',
   },
 });

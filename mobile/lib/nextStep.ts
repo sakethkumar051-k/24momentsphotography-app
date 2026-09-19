@@ -171,8 +171,10 @@ export function bookingNextStep(
     };
   }
 
-  // ── Legacy flow (no quotation): direct balance payment ───────
-  if (!usesV2) {
+  if (booking.paymentStatus === 'paid') {
+    // Fall through to lifecycle — cash has been recorded at the studio.
+  } else if (!usesV2) {
+    // ── Legacy flow (no quotation): direct balance payment ───────
     if (booking.paymentStatus === 'requested' || booking.paymentStatus === 'unpaid') {
       if (booking.price && booking.price > 0 && booking.status !== 'pending') {
         return {
@@ -189,7 +191,10 @@ export function bookingNextStep(
   }
 
   // ── Unlocked lifecycle ───────────────────────────────────────
-  const pendingInst = firstRequestedInstallment(opts.installments ?? []);
+  const pendingInst =
+    booking.paymentStatus === 'paid'
+      ? undefined
+      : firstRequestedInstallment(opts.installments ?? []);
   if (pendingInst) {
     const total = booking.totalInstallments ?? (opts.installments?.length || 0);
     return {

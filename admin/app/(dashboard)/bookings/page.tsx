@@ -51,6 +51,7 @@ import { WorkAssignmentsPanel } from '@/components/WorkAssignmentsPanel';
 import { LifecycleStepper } from '@/components/LifecycleStepper';
 import { BookingInstallmentsPanel } from '@/components/BookingInstallmentsPanel';
 import RecordPaymentDialog from '@/components/RecordPaymentDialog';
+import RecordCashButton from '@/components/RecordCashButton';
 import BookingDeliveryPanel from '@/components/BookingDeliveryPanel';
 import PackagePicker from '@/components/PackagePicker';
 import AdminTopbar from '@/components/ui/AdminTopbar';
@@ -83,7 +84,6 @@ import {
   Wallet,
   Lock,
   Unlock,
-  Copy,
   Users as UsersIcon,
 } from 'lucide-react';
 
@@ -396,7 +396,9 @@ export default function BookingsPage() {
   const [paymentFilter, setPaymentFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBooking, setSelectedBooking] = useState<BookingRow | null>(null);
+  const [cashBooking, setCashBooking] = useState<BookingRow | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const queryClient = useQueryClient();
 
   // Auto-open a booking when arriving with ?open=<id> (from dashboard quick links).
   // Consume-once: the 60s refetch re-runs this effect and would otherwise pop
@@ -462,6 +464,15 @@ export default function BookingsPage() {
       </>
     );
   }
+
+  const cashTotal =
+    cashBooking
+      ? (cashBooking.price ?? cashBooking.quotation?.totalAmount ?? 0)
+      : 0;
+  const cashAdvancePaid =
+    cashBooking?.advance?.status === 'paid'
+      ? (cashBooking.advance?.paidAmount ?? 0)
+      : 0;
 
   return (
     <div className="flex flex-col h-full animate-fade-in">
@@ -589,7 +600,7 @@ export default function BookingsPage() {
         <div
           className="grid items-center"
           style={{
-            gridTemplateColumns: '2.2fr 1.2fr 1fr 1.1fr 1.2fr 1.1fr 60px',
+            gridTemplateColumns: '2fr 1.1fr 1fr 1fr 1.1fr 1fr 110px',
             padding: '10px 22px',
             fontSize: 10,
             color: '#55555F',
@@ -605,7 +616,7 @@ export default function BookingsPage() {
           <div>Status</div>
           <div>Photographer</div>
           <div>Payment</div>
-          <div></div>
+          <div className="text-right">Cash</div>
         </div>
 
         {/* Rows */}
@@ -615,7 +626,7 @@ export default function BookingsPage() {
                 key={i}
                 className="grid items-center animate-pulse"
                 style={{
-                  gridTemplateColumns: '2.2fr 1.2fr 1fr 1.1fr 1.2fr 1.1fr 60px',
+                  gridTemplateColumns: '2fr 1.1fr 1fr 1fr 1.1fr 1fr 110px',
                   padding: '14px 22px',
                   borderBottom: '1px solid rgba(255,255,255,0.06)',
                 }}
@@ -632,7 +643,7 @@ export default function BookingsPage() {
                   key={b.id}
                   className="grid items-center cursor-pointer transition-colors hover:bg-white/[0.02]"
                   style={{
-                    gridTemplateColumns: '2.2fr 1.2fr 1fr 1.1fr 1.2fr 1.1fr 60px',
+                    gridTemplateColumns: '2fr 1.1fr 1fr 1fr 1.1fr 1fr 110px',
                     padding: '14px 22px',
                     borderBottom:
                       i < filtered.length - 1
@@ -743,22 +754,31 @@ export default function BookingsPage() {
                       className="text-[10.5px] font-semibold uppercase tracking-[0.4px]"
                       style={{ color: payTone.fg }}
                     >
-                      {b.paymentStatus}
+                      {b.advance?.status === 'paid' && b.paymentStatus !== 'paid'
+                        ? 'Advance in'
+                        : b.paymentStatus}
                     </span>
-                    {b.price ? (
+                    {(b.price ?? b.quotation?.totalAmount) ? (
                       <div
                         className="text-[11px] tabular-nums mt-[2px] font-mono"
                         style={{ color: '#8A8A95' }}
                       >
-                        {formatRupees(b.price)}
+                        {formatRupees(b.price ?? b.quotation?.totalAmount ?? 0)}
                       </div>
                     ) : null}
                   </div>
 
-                  <div className="text-right">
-                    <ChevronDown
-                      style={{ color: '#55555F', transform: 'rotate(-90deg)', width: 14, height: 14, marginLeft: 'auto' }}
-                    />
+                  <div className="text-right" onClick={(e) => e.stopPropagation()}>
+                    {b.paymentStatus === 'paid' && b.advance?.status === 'paid' ? (
+                      <span className="text-[11px]" style={{ color: '#3E9D7C' }}>
+                        Paid
+                      </span>
+                    ) : (
+                      <RecordCashButton
+                        compact
+                        onClick={() => setCashBooking(b)}
+                      />
+                    )}
                   </div>
                 </div>
               );
@@ -772,6 +792,24 @@ export default function BookingsPage() {
       )}
         </div>
       </div>
+      {cashBooking && (
+        <RecordPaymentDialog
+          parentType="booking"
+          parentId={cashBooking.id}
+          advanceOpen={cashBooking.advance?.status !== 'paid'}
+          advanceAmountPaise={cashBooking.advance?.amount ?? null}
+          balanceOpen={cashBooking.paymentStatus !== 'paid'}
+          balanceAmountPaise={Math.max(0, cashTotal - cashAdvancePaid)}
+          onClose={() => setCashBooking(null)}
+          onRecorded={() => {
+            void queryClient.invalidateQueries({ queryKey: ['bookings'] });
+            setToast({
+              message: 'Cash recorded — the customer app updates immediately',
+              type: 'success',
+            });
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -800,6 +838,7 @@ function BookingDetail({
     | 'payments'
     | 'activity';
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
+  const [showRecordCash, setShowRecordCash] = useState(false);
 
   // Live booking data
   const [liveBooking, setLiveBooking] = useState<BookingRow>(booking);
@@ -950,18 +989,9 @@ function BookingDetail({
     );
   }, [updateBooking, onToast]);
 
-  // Replaces the old dead "client preview" button with the one link admins
-  // actually need while a payment is outstanding.
-  const handleCopyPayLink = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(
-        `${window.location.origin}/pay/${liveBooking.id}`,
-      );
-      onToast('Payment link copied — share it with the customer', 'success');
-    } catch {
-      onToast('Could not copy the payment link', 'error');
-    }
-  }, [liveBooking.id, onToast]);
+  const cashOutstanding =
+    liveBooking.paymentStatus !== 'paid' ||
+    liveBooking.advance?.status !== 'paid';
 
   const handleSaveStorageRecord = useCallback(async () => {
     if (!adminUid) {
@@ -1070,22 +1100,8 @@ function BookingDetail({
               <Phone className="w-[12px] h-[12px]" /> Call
             </span>
           </a>
-          {liveBooking.paymentStatus === 'requested' && (
-            <button
-              onClick={handleCopyPayLink}
-              className="text-[11.5px] font-medium"
-              style={{
-                padding: '7px 12px',
-                background: 'rgba(201,168,76,0.10)',
-                border: '1px solid rgba(201,168,76,0.25)',
-                borderRadius: 8,
-                color: '#C9A84C',
-              }}
-            >
-              <span className="inline-flex items-center gap-[6px]">
-                <Copy className="w-[12px] h-[12px]" /> Copy pay link
-              </span>
-            </button>
+          {cashOutstanding && (
+            <RecordCashButton onClick={() => setShowRecordCash(true)} />
           )}
           <button
             onClick={onClose}
@@ -1236,6 +1252,7 @@ function BookingDetail({
                   onAccept={handleAcceptRequest}
                   onDecline={handleDeclineRequest}
                   onNavigate={setActiveTab}
+                  onRecordCash={() => setShowRecordCash(true)}
                 />
               )}
 
@@ -1400,6 +1417,30 @@ function BookingDetail({
                   </div>
                 </div>
               </Section>
+              )}
+
+              {activeTab === 'payments' && cashOutstanding && (
+                <div
+                  className="flex items-center justify-between gap-4 flex-wrap"
+                  style={{
+                    padding: '16px 18px',
+                    background:
+                      'linear-gradient(135deg, rgba(201,168,76,0.16), rgba(201,168,76,0.04))',
+                    border: '1px solid rgba(201,168,76,0.38)',
+                    borderRadius: 12,
+                  }}
+                >
+                  <div>
+                    <div className="font-semibold" style={{ fontSize: 14, color: '#F5F2EA' }}>
+                      Customer paid in cash?
+                    </div>
+                    <p className="text-[12px] mt-1" style={{ color: '#8A8A95' }}>
+                      Record it here. The customer app updates at once — no
+                      online checkout.
+                    </p>
+                  </div>
+                  <RecordCashButton onClick={() => setShowRecordCash(true)} />
+                </div>
               )}
 
               {/* ── PAYMENTS: Big 3-number summary row ── */}
@@ -1668,6 +1709,21 @@ function BookingDetail({
             />
           </div>
         </div>
+      {showRecordCash && (
+        <RecordPaymentDialog
+          parentType="booking"
+          parentId={liveBooking.id}
+          advanceOpen={liveBooking.advance?.status !== 'paid'}
+          advanceAmountPaise={liveBooking.advance?.amount ?? null}
+          balanceOpen={liveBooking.paymentStatus !== 'paid'}
+          balanceAmountPaise={Math.max(0, totalContract - advancePaid)}
+          onClose={() => setShowRecordCash(false)}
+          onRecorded={() => {
+            void queryClient.invalidateQueries({ queryKey: ['bookings'] });
+            onToast('Cash recorded — the customer app updates immediately', 'success');
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -1681,12 +1737,14 @@ function NextStepCard({
   onAccept,
   onDecline,
   onNavigate,
+  onRecordCash,
 }: {
   booking: BookingRow;
   busy: boolean;
   onAccept: () => void;
   onDecline: () => void;
   onNavigate: (tab: 'events' | 'crew' | 'deliverables' | 'payments') => void;
+  onRecordCash?: () => void;
 }) {
   const qStatus = booking.quotation?.status ?? 'draft';
   const advStatus = booking.advance?.status ?? 'not_requested';
@@ -1803,8 +1861,9 @@ function NextStepCard({
       actionLabel = 'Set cash advance';
       actionTab = 'payments';
     } else if (advStatus === 'requested') {
-      text = `Cash advance due — waiting for ${name} to pay at the studio.`;
+      text = `Cash advance due — record it when ${name} pays at the studio.`;
       waiting = true;
+      actionLabel = 'Record cash received';
     } else if (!booking.assignedPhotographerId) {
       text = 'Advance received. Assign a photographer to own this event.';
       actionLabel = 'Assign crew';
@@ -1828,8 +1887,9 @@ function NextStepCard({
       text = 'Fully delivered and paid — nothing left to do.';
       waiting = false;
     } else {
-      text = 'Delivered. Collect the remaining balance when possible.';
+      text = 'Delivered. Record remaining cash when the customer pays.';
       waiting = true;
+      actionLabel = 'Record cash received';
     }
   }
 
@@ -1860,7 +1920,11 @@ function NextStepCard({
       </div>
       {actionLabel && (
         <button
-          onClick={() => onNavigate(actionTab)}
+          onClick={() =>
+            actionLabel === 'Record cash received' && onRecordCash
+              ? onRecordCash()
+              : onNavigate(actionTab)
+          }
           className="flex items-center gap-[6px] whitespace-nowrap"
           style={{
             padding: '7px 14px',
@@ -2219,17 +2283,18 @@ function PaymentQuickActions({ booking }: { booking: BookingRow }) {
   const advancePaid =
     booking.advance?.status === 'paid' ? (booking.advance?.paidAmount ?? 0) : 0;
   const advanceOpen = booking.advance?.status !== 'paid';
-  const balanceOpen =
-    !booking.quotation && booking.paymentStatus !== 'paid' && total > 0;
+  const balanceOpen = booking.paymentStatus !== 'paid';
 
   return (
     <>
       <SidePanel title="Quick actions">
         <div className="flex flex-col gap-[6px]">
-          <ActionRow
-            label="Record cash received"
-            onClick={() => setShowRecord(true)}
-          />
+          <div className="px-[2px] pb-[4px]">
+            <RecordCashButton onClick={() => setShowRecord(true)} />
+            <p className="text-[11px] mt-2" style={{ color: '#8A8A95' }}>
+              Marks the customer app as paid immediately.
+            </p>
+          </div>
           <ActionRow
             label="Download receipts (PDF)"
             href={`/api/documents/receipts?parentType=booking&parentId=${booking.id}`}

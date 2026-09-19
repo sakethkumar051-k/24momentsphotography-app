@@ -106,12 +106,29 @@ export default function RecordPaymentDialog({
     if (openInstallments.length > 0) {
       list.push({ value: 'installment', label: 'A part payment', amount: null });
     }
-    if (balanceOpen) {
+    if (balanceOpen && parentType === 'booking') {
       list.push({
         value: 'balance',
-        label: 'Final balance',
+        label: 'Final balance / mark paid',
         amount: balanceAmountPaise ?? null,
       });
+    }
+    // Always leave a way to record cash — testers were blocked when no
+    // quotation/advance had been set yet.
+    if (list.length === 0) {
+      if (parentType === 'booking') {
+        list.push({
+          value: 'balance',
+          label: 'Cash received — mark booking paid',
+          amount: balanceAmountPaise ?? null,
+        });
+      } else {
+        list.push({
+          value: 'advance',
+          label: 'Cash received — mark advance paid',
+          amount: advanceAmountPaise ?? null,
+        });
+      }
     }
     return list;
   }, [
@@ -120,6 +137,7 @@ export default function RecordPaymentDialog({
     balanceOpen,
     balanceAmountPaise,
     openInstallments.length,
+    parentType,
   ]);
 
   const [target, setTarget] = useState<Target | null>(
@@ -241,8 +259,8 @@ export default function RecordPaymentDialog({
         <div className="p-[18px] space-y-[16px]">
           {targets.length === 0 ? (
             <p className="text-[12.5px] text-[#8A8A95]">
-              There is nothing outstanding to record. Send a quotation and set
-              the cash advance due first.
+              This record is already marked paid. You can still download a
+              receipt from the Payments tab.
             </p>
           ) : (
             <>

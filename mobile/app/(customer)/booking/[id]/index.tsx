@@ -385,16 +385,25 @@ export default function BookingDetailsScreen() {
           <BookingTimeline status={booking.status} />
         </View>
 
-        <NextStepHero
-          eyebrow={nextStep.eyebrow}
-          title={nextStep.title}
-          body={nextStep.body}
-          tone={nextStep.tone}
-          ctaLabel={heroCtaLabel}
-          onCtaPress={runHeroAction}
-          ctaLoading={heroBusy}
-          style={styles.heroCard}
-        />
+        {nextStep.tone === 'gold' || nextStep.action === 'accept_quote' || nextStep.action === 'rate' ? (
+          <NextStepHero
+            eyebrow={nextStep.eyebrow}
+            title={nextStep.title}
+            body={nextStep.body}
+            tone={nextStep.tone}
+            ctaLabel={heroCtaLabel}
+            onCtaPress={runHeroAction}
+            ctaLoading={heroBusy}
+            style={styles.heroCard}
+          />
+        ) : (
+          <View style={styles.quietNext}>
+            <Text style={styles.quietNextTitle}>{nextStep.title}</Text>
+            {!!nextStep.body && (
+              <Text style={styles.quietNextBody}>{nextStep.body}</Text>
+            )}
+          </View>
+        )}
 
         <Card style={styles.sectionCard}>
           <Text style={styles.sectionLabel}>EVENT DETAILS</Text>
@@ -822,26 +831,32 @@ function PaymentsSummary({
   installments: InstallmentDocument[];
 }) {
   const usesV2 = !!booking.quotation;
+  const fullyPaid = booking.paymentStatus === 'paid';
   const total = booking.quotation?.totalAmount ?? booking.price ?? null;
   const advance = booking.advance;
-  const advancePaid = usesV2 && advance?.status === 'paid';
+  const advancePaid = (usesV2 && advance?.status === 'paid') || fullyPaid;
   const paidInstallmentsSum = installments.reduce(
     (sum, i) => sum + (i.status === 'paid' ? i.amount ?? 0 : 0),
     0,
   );
   const remaining =
-    total != null
-      ? Math.max(
-          0,
-          total -
-            (advancePaid ? advance?.paidAmount ?? advance?.amount ?? 0 : 0) -
-            paidInstallmentsSum,
-        )
-      : null;
+    fullyPaid
+      ? 0
+      : total != null
+        ? Math.max(
+            0,
+            total -
+              (advancePaid ? advance?.paidAmount ?? advance?.amount ?? 0 : 0) -
+              paidInstallmentsSum,
+          )
+        : null;
 
   return (
     <Card style={styles.sectionCard}>
       <Text style={styles.sectionLabel}>PAYMENTS</Text>
+      {fullyPaid && (
+        <Text style={styles.paymentSuccessText}>✓ Paid in full — cash received at the studio</Text>
+      )}
 
       {total != null && (
         <>
@@ -982,6 +997,26 @@ const styles = StyleSheet.create({
   heroCard: {
     marginBottom: 20,
   },
+  quietNext: {
+    marginBottom: 20,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: COLORS.bgCard,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  quietNextTitle: {
+    fontFamily: FONTS.headingMedium,
+    fontSize: TYPE.section,
+    color: COLORS.textPrimary,
+  },
+  quietNextBody: {
+    marginTop: 6,
+    fontFamily: FONTS.body,
+    fontSize: TYPE.body,
+    lineHeight: 22,
+    color: COLORS.textSecondary,
+  },
   footerMeta: {
     marginTop: 28,
     textAlign: 'center',
@@ -1000,9 +1035,9 @@ const styles = StyleSheet.create({
   sectionCard: {
     padding: 16,
     marginBottom: 12,
-    backgroundColor: '#12121A',
+    backgroundColor: COLORS.bgCard,
     borderWidth: 1,
-    borderColor: '#2A2A3A',
+    borderColor: COLORS.borderStrong,
     borderRadius: 16,
   },
   sectionLabel: {

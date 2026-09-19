@@ -11,6 +11,8 @@ import {
 
 interface Props {
   progress: Progress | null | undefined;
+  /** Hide the 11-row dump — customers only need now + next. */
+  compact?: boolean;
 }
 
 /**
@@ -21,7 +23,7 @@ interface Props {
  * The customer should feel "we've got you" before they feel "here's the
  * mechanics". Keep this component small and dense.
  */
-export default function LiveProgressTimeline({ progress }: Props) {
+export default function LiveProgressTimeline({ progress, compact = true }: Props) {
   const currentStage = progress?.stage;
   const idx = currentStage
     ? PROGRESS_STAGE_ORDER.indexOf(currentStage)
@@ -90,52 +92,55 @@ export default function LiveProgressTimeline({ progress }: Props) {
         })}
       </View>
 
-      {/* Full stage timeline — keeps every milestone visible */}
-      <Text style={styles.eyebrow}>All stages</Text>
-      <View style={styles.timelineList}>
-        {PROGRESS_STAGE_ORDER.map((stage, i) => {
-          const isDone = idx >= 0 && i < idx;
-          const isCurrent = i === idx;
-          const isPending = idx < 0 || i > idx;
-          return (
-            <View key={stage} style={styles.timelineRow}>
-              <View style={styles.timelineRail}>
-                <View
-                  style={[
-                    styles.timelineDot,
-                    isDone && styles.timelineDotDone,
-                    isCurrent && styles.timelineDotActive,
-                  ]}
-                >
-                  {isDone ? (
-                    <Ionicons name="checkmark" size={10} color="#0a2316" />
-                  ) : null}
+      {!compact && (
+        <>
+          <Text style={styles.eyebrow}>All stages</Text>
+          <View style={styles.timelineList}>
+            {PROGRESS_STAGE_ORDER.map((stage, i) => {
+              const isDone = idx >= 0 && i < idx;
+              const isCurrent = i === idx;
+              const isPending = idx < 0 || i > idx;
+              return (
+                <View key={stage} style={styles.timelineRow}>
+                  <View style={styles.timelineRail}>
+                    <View
+                      style={[
+                        styles.timelineDot,
+                        isDone && styles.timelineDotDone,
+                        isCurrent && styles.timelineDotActive,
+                      ]}
+                    >
+                      {isDone ? (
+                        <Ionicons name="checkmark" size={10} color="#0a2316" />
+                      ) : null}
+                    </View>
+                    {i < PROGRESS_STAGE_ORDER.length - 1 ? (
+                      <View
+                        style={[
+                          styles.timelineLine,
+                          isDone && styles.timelineLineDone,
+                        ]}
+                      />
+                    ) : null}
+                  </View>
+                  <View style={styles.timelineBody}>
+                    <Text
+                      style={[
+                        styles.timelineTitle,
+                        isPending && { color: COLORS.textTertiary },
+                        isCurrent && { color: COLORS.accent },
+                      ]}
+                    >
+                      {PROGRESS_STAGE_LABELS[stage]}
+                    </Text>
+                    <Text style={styles.timelineSub}>{shortFor(stage)}</Text>
+                  </View>
                 </View>
-                {i < PROGRESS_STAGE_ORDER.length - 1 ? (
-                  <View
-                    style={[
-                      styles.timelineLine,
-                      isDone && styles.timelineLineDone,
-                    ]}
-                  />
-                ) : null}
-              </View>
-              <View style={styles.timelineBody}>
-                <Text
-                  style={[
-                    styles.timelineTitle,
-                    isPending && { color: COLORS.textTertiary },
-                    isCurrent && { color: COLORS.accent },
-                  ]}
-                >
-                  {PROGRESS_STAGE_LABELS[stage]}
-                </Text>
-                <Text style={styles.timelineSub}>{shortFor(stage)}</Text>
-              </View>
-            </View>
-          );
-        })}
-      </View>
+              );
+            })}
+          </View>
+        </>
+      )}
     </View>
   );
 }

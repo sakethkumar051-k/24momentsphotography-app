@@ -36,6 +36,19 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (err) {
     console.error('session create error:', err);
+    const message = err instanceof Error ? err.message : '';
+    if (message.includes('Missing Firebase Admin env')) {
+      return NextResponse.json(
+        { error: 'Server is missing Firebase Admin keys. Add FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY in Vercel, then redeploy.' },
+        { status: 500 },
+      );
+    }
+    if (message.includes('project id mismatch')) {
+      return NextResponse.json(
+        { error: 'Firebase client and admin project IDs do not match in Vercel env.' },
+        { status: 500 },
+      );
+    }
     return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
   }
 }

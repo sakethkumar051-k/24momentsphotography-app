@@ -455,7 +455,9 @@ function Step1({
     <View>
       <Text style={styles.stepTitle}>Tell us about the couple</Text>
       <Text style={styles.stepSubtitle}>
-        We&apos;ll use these names on your wedding coverage page.
+        Bride and groom families share one login. After the studio records
+        cash, both sides open the same wedding and switch Bride / Groom tabs
+        to see each team.
       </Text>
 
       <SectionLabel text="BRIDE" />

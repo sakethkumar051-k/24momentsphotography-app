@@ -19,11 +19,24 @@ import { z } from 'zod';
 import { auth, db } from '../../lib/firebase';
 import { isValidIndianMobile, nameError, normalizeIndianMobile } from '../../lib/validators';
 import { LinearGradient } from 'expo-linear-gradient';
-import { GoldButton, BrandLogo, GlassView } from '../../components/ui';
+import { GoldButton, BrandLogo } from '../../components/ui';
 import { StaggerFadeIn, ErrorBannerAnim } from '../../components/auth/AuthEntrance';
-import { COLORS, FONTS, RADIUS, SPACING } from '../../constants';
+import { COLORS, FONTS, RADIUS, TYPE } from '../../constants';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+function FilmSprockets({ side }: { side: 'left' | 'right' }) {
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.sprocketCol, side === 'left' ? { left: 8 } : { right: 8 }]}
+    >
+      {Array.from({ length: 14 }).map((_, i) => (
+        <View key={i} style={styles.sprocketHole} />
+      ))}
+    </View>
+  );
+}
 
 // ── Zod schema ─────────────────────────────────────────────────
 const registerSchema = z
@@ -263,14 +276,14 @@ export default function RegisterScreen() {
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <View pointerEvents="none" style={styles.ambientTop}>
-        <LinearGradient
-          colors={['rgba(201,168,76,0.22)', 'rgba(201,168,76,0)']}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-      </View>
+      <LinearGradient
+        colors={['rgba(201,168,76,0.20)', 'rgba(7,7,6,0)', 'rgba(201,168,76,0.08)']}
+        locations={[0, 0.45, 1]}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
+      <FilmSprockets side="left" />
+      <FilmSprockets side="right" />
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
@@ -278,16 +291,21 @@ export default function RegisterScreen() {
         showsVerticalScrollIndicator={false}
         bounces={false}
       >
-        {/* ─── Logo Area ─── */}
         <StaggerFadeIn style={styles.logoSection} duration={600} offsetY={20}>
           <BrandLogo variant="auth" />
+          <Text style={styles.heroTagline}>
+            Capturing moments. Defining legacies.
+          </Text>
+          <View style={styles.goldRule} />
         </StaggerFadeIn>
 
-        <StaggerFadeIn delay={200} duration={520} offsetY={28} style={styles.formCardWrap}>
-          <GlassView variant="modal" style={styles.formCard}>
-          <Text style={styles.welcomeText}>Create Account</Text>
+        <StaggerFadeIn delay={180} duration={520} offsetY={24} style={styles.formWrap}>
+          <View style={styles.frame}>
+            <View style={styles.frameInner}>
+          <Text style={styles.kicker}>THE STUDIO</Text>
+          <Text style={styles.welcomeText}>Join the studio</Text>
           <Text style={styles.subtitleText}>
-            Join us to book your photography sessions
+            Create an account to book sessions and follow cash payments.
           </Text>
 
           {/* Full Name */}
@@ -371,7 +389,7 @@ export default function RegisterScreen() {
           {/* Submit */}
           <StaggerFadeIn delay={550} duration={400} offsetY={10}>
             <GoldButton
-              title="Create Account"
+              title="Join the studio"
               onPress={handleRegister}
               loading={loading}
               disabled={loading}
@@ -405,9 +423,9 @@ export default function RegisterScreen() {
             <Text style={styles.loginAccent}>Sign in</Text>
           </TouchableOpacity>
 
-          {/* Bottom safe area padding */}
-          <View style={{ height: 20 }} />
-          </GlassView>
+          <View style={{ height: 12 }} />
+            </View>
+          </View>
         </StaggerFadeIn>
       </ScrollView>
 
@@ -421,53 +439,88 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: '#070706',
   },
   flex: {
     flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
+    paddingBottom: 28,
   },
-
-  // ── Logo ──
-  logoSection: {
-    minHeight: SCREEN_HEIGHT * 0.28,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingTop: 12,
-    paddingBottom: 16,
-  },
-
-  // ── Form Card ──
-  ambientTop: {
+  sprocketCol: {
     position: 'absolute',
-    top: -80,
-    left: -80,
-    right: -80,
-    height: 340,
+    top: 24,
+    bottom: 24,
+    width: 10,
+    justifyContent: 'space-between',
+    zIndex: 1,
   },
-  formCardWrap: {
-    paddingHorizontal: 16,
-    paddingBottom: 30,
+  sprocketHole: {
+    width: 8,
+    height: 8,
+    borderRadius: 1.5,
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.28)',
+    backgroundColor: 'rgba(201,168,76,0.06)',
   },
-  formCard: {
-    padding: 26,
-    paddingTop: 28,
-    borderRadius: 28,
-    overflow: 'hidden',
+  logoSection: {
+    alignItems: 'center',
+    paddingTop: 20,
+    paddingBottom: 8,
+    minHeight: SCREEN_HEIGHT * 0.2,
+    justifyContent: 'center',
+  },
+  heroTagline: {
+    marginTop: 12,
+    color: 'rgba(232,220,196,0.72)',
+    fontSize: TYPE.bodySm,
+    fontFamily: FONTS.serifItalic,
+    letterSpacing: 0.2,
+  },
+  goldRule: {
+    marginTop: 16,
+    width: 48,
+    height: 1,
+    backgroundColor: 'rgba(201,168,76,0.55)',
+  },
+  formWrap: {
+    paddingHorizontal: 28,
+    paddingTop: 6,
+    paddingBottom: 20,
+  },
+  frame: {
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.28)',
+    backgroundColor: 'rgba(12,12,11,0.86)',
+    padding: 6,
+  },
+  frameInner: {
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.10)',
+    paddingHorizontal: 20,
+    paddingVertical: 20,
+  },
+  kicker: {
+    fontSize: TYPE.caption,
+    fontFamily: FONTS.bodySemiBold,
+    letterSpacing: 2.2,
+    color: COLORS.accent,
+    marginBottom: 8,
   },
   welcomeText: {
-    fontSize: 26,
+    fontSize: 28,
     fontFamily: FONTS.heading,
     color: COLORS.textPrimary,
-    marginBottom: 4,
+    letterSpacing: -0.5,
+    marginBottom: 6,
   },
   subtitleText: {
-    fontSize: 14,
+    fontSize: TYPE.bodySm,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-    marginBottom: 20,
+    lineHeight: 21,
+    marginBottom: 12,
   },
 
   // ── Input ──

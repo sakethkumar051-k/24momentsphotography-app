@@ -38,6 +38,7 @@ import { EventDeliveryPanel } from '@/components/EventDeliveryPanel';
 import EventCrewChat from '@/components/EventCrewChat';
 import PackagePicker from '@/components/PackagePicker';
 import RecordPaymentDialog from '@/components/RecordPaymentDialog';
+import RecordCashButton from '@/components/RecordCashButton';
 import {
   Heart,
   Search,
@@ -591,6 +592,7 @@ function WeddingDetail({
 }) {
   const [tab, setTab] = useState<TabKey>('overview');
   const [live, setLive] = useState<WeddingDocument>(wedding);
+  const [showRecordCash, setShowRecordCash] = useState(false);
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -657,32 +659,9 @@ function WeddingDetail({
               : '—'}
           </div>
         </div>
-        <button
-          type="button"
-          className="text-[11.5px] font-medium"
-          style={{
-            padding: '7px 12px',
-            background: 'transparent',
-            border: '1px solid rgba(255,255,255,0.06)',
-            borderRadius: 8,
-            color: '#8A8A95',
-          }}
-        >
-          Share with couple
-        </button>
-        <button
-          type="button"
-          className="text-[11.5px] font-medium"
-          style={{
-            padding: '7px 12px',
-            background: 'rgba(201,168,76,0.10)',
-            border: '1px solid rgba(201,168,76,0.25)',
-            borderRadius: 8,
-            color: '#C9A84C',
-          }}
-        >
-          Open client preview
-        </button>
+        {live.advance?.status !== 'paid' && (
+          <RecordCashButton onClick={() => setShowRecordCash(true)} />
+        )}
         <button
           onClick={onClose}
           className="p-2 rounded-lg hover:bg-white/[0.06]"
@@ -848,6 +827,19 @@ function WeddingDetail({
             />
           )}
         </div>
+      )}
+      {showRecordCash && (
+        <RecordPaymentDialog
+          parentType="wedding"
+          parentId={live.id}
+          advanceOpen={live.advance?.status !== 'paid'}
+          advanceAmountPaise={live.advance?.amount ?? null}
+          onClose={() => setShowRecordCash(false)}
+          onRecorded={() => {
+            void queryClient.invalidateQueries({ queryKey: ['weddings'] });
+            onToast('Cash recorded — the couple’s app updates immediately', 'success');
+          }}
+        />
       )}
     </div>
   );
@@ -2963,23 +2955,10 @@ function PaymentsTab({
         <div className="space-y-[14px]" style={{ position: 'sticky', top: 0 }}>
           <WPanel title="Quick actions">
             <div className="flex flex-col gap-[6px]">
-              <button
-                type="button"
-                onClick={() => setShowRecord(true)}
-                className="flex items-center justify-between text-left"
-                style={{
-                  padding: '10px 12px',
-                  background: 'rgba(255,255,255,0.02)',
-                  border: '1px solid rgba(255,255,255,0.06)',
-                  borderRadius: 8,
-                  fontSize: 11.5,
-                  color: '#F5F2EA',
-                  fontWeight: 500,
-                }}
-              >
-                Record cash received
-                <span style={{ color: '#55555F', fontSize: 14 }}>›</span>
-              </button>
+              <RecordCashButton onClick={() => setShowRecord(true)} />
+              <p className="text-[11px]" style={{ color: '#8A8A95' }}>
+                Marks the couple’s app as paid immediately.
+              </p>
               <a
                 href={`/api/documents/receipts?parentType=wedding&parentId=${wedding.id}`}
                 target="_blank"

@@ -93,10 +93,13 @@ export default function WeddingsScreen() {
         }
       >
         <View style={styles.headerBlock}>
-          <Text style={styles.serifHero}>My weddings</Text>
+          <Text style={styles.serifHero}>Weddings</Text>
           <Text style={styles.lede}>
-            Your price, your payments, your events and your photos — all in one
-            place.
+            {active.length === 1
+              ? `${active[0].wedding.brideName} & ${active[0].wedding.groomName}`
+              : active.length > 1
+                ? `${active.length} weddings with the studio`
+                : 'Tell us about the couple when you are ready.'}
           </Text>
         </View>
 
@@ -124,7 +127,7 @@ export default function WeddingsScreen() {
 
         {past.length > 0 ? (
           <View style={[styles.cardsBlock, { marginTop: 22 }]}>
-            <Text style={styles.sectionEyebrow}>Finished weddings</Text>
+            <Text style={styles.sectionEyebrow}>Finished</Text>
             <View style={{ marginTop: 10, gap: 10 }}>
               {past.map((w) => (
                 <PastWeddingRow
@@ -137,29 +140,11 @@ export default function WeddingsScreen() {
               ))}
             </View>
           </View>
-        ) : active.length > 0 ? (
-          <View style={[styles.cardsBlock, { marginTop: 14 }]}>
-            <View style={styles.pastPlaceholder}>
-              <View style={styles.pastIconWrap}>
-                <Ionicons
-                  name="lock-closed-outline"
-                  size={14}
-                  color={COLORS.textSecondary}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.pastTitle}>
-                  Past weddings will appear here
-                </Text>
-                <Text style={styles.pastSub}>
-                  Once delivered, your archive lives forever.
-                </Text>
-              </View>
-            </View>
-          </View>
         ) : null}
 
-        <HelpCard context="my wedding booking" style={styles.helpBlock} />
+        {active.length === 0 ? (
+          <HelpCard context="my wedding booking" style={styles.helpBlock} />
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -233,9 +218,9 @@ function WeddingCard({
             {date ? formatDate(date) : 'Date not fixed yet'}
             {days != null && days > 0 ? ` · ${days} days to go` : ''}
           </Text>
-        </View>
-        <View style={styles.heartRound}>
-          <Ionicons name="heart" size={18} color={COLORS.accent} />
+          <Text style={styles.sharedHint}>
+            Shared login · Bride and Groom tabs inside
+          </Text>
         </View>
       </View>
 
@@ -398,15 +383,11 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bodyMedium,
     color: COLORS.accent,
   },
-  heartRound: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.bg,
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
+  sharedHint: {
+    marginTop: 8,
+    fontSize: TYPE.caption,
+    color: COLORS.textTertiary,
+    fontFamily: FONTS.body,
   },
 
   statsRow: {

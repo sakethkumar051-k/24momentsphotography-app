@@ -26,6 +26,8 @@ import {
   COLORS,
   FONTS,
   SERVICE_TYPE_LABELS,
+  TAP_MIN,
+  TYPE,
   formatPrice,
 } from '../../constants';
 import type {
@@ -75,6 +77,7 @@ function statusFor(b: BookingDocument): StatusInfo {
     if (ps === 'failed') return { label: 'Payment failed', tone: 'red' };
   }
 
+  if (b.paymentStatus === 'paid') return { label: 'Paid', tone: 'green' };
   if (b.status === 'confirmed') return { label: 'Confirmed', tone: 'gold' };
   return { label: 'Pending', tone: 'dim' };
 }
@@ -207,8 +210,10 @@ export default function CustomerBookingsScreen() {
       >
         {/* Header */}
         <View style={styles.headerBlock}>
-          <Text style={styles.eyebrow}>Bookings</Text>
-          <Text style={styles.heading}>On the calendar</Text>
+          <Text style={styles.heading}>Bookings</Text>
+          <Text style={styles.headerSub}>
+            Shoots and cash status. Weddings live on the Weddings tab.
+          </Text>
         </View>
 
         {/* Filter tabs */}
@@ -343,15 +348,15 @@ function BookingRow({
         <View style={styles.rowTitleRow}>
           <Ionicons
             name={Icon}
-            size={12}
-            color={COLORS.accent}
+            size={16}
+            color={COLORS.textSecondary}
           />
           <Text style={styles.rowTitle} numberOfLines={1}>
             {SERVICE_TYPE_LABELS[booking.serviceType]}
           </Text>
         </View>
-        <Text style={styles.rowSub} numberOfLines={1}>
-          {booking.eventLocation}
+        <Text style={styles.rowSub} numberOfLines={2}>
+          {booking.eventLocation || 'Location to be confirmed'}
         </Text>
       </View>
       <StatusPill tone={status.tone} live={live}>
@@ -423,19 +428,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingBottom: 12,
   },
-  eyebrow: {
-    fontSize: 10,
-    fontFamily: FONTS.bodySemiBold,
-    letterSpacing: 1.4,
-    textTransform: 'uppercase',
-    color: COLORS.textSecondary,
-  },
   heading: {
-    marginTop: 4,
-    fontFamily: FONTS.headingMedium,
-    fontSize: 28,
+    fontFamily: FONTS.serif,
+    fontSize: TYPE.hero,
     color: COLORS.textPrimary,
-    letterSpacing: -0.6,
+    letterSpacing: -0.4,
+  },
+  headerSub: {
+    marginTop: 8,
+    fontSize: TYPE.body,
+    lineHeight: 22,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+    maxWidth: 320,
   },
 
   filterRow: {
@@ -444,20 +449,22 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     gap: 8,
   },
-  filterPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.bgCard,
-  },
   filterPillActive: {
     backgroundColor: COLORS.accentBg,
     borderColor: 'rgba(201,168,76,0.32)',
   },
+  filterPill: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bgCard,
+    justifyContent: 'center',
+  },
   filterPillText: {
-    fontSize: 11.5,
+    fontSize: TYPE.caption,
     fontFamily: FONTS.bodySemiBold,
     letterSpacing: 0.3,
     color: COLORS.textSecondary,
@@ -483,18 +490,23 @@ const styles = StyleSheet.create({
     borderTopColor: COLORS.border,
   },
   monthLabel: {
-    fontSize: 11,
+    fontSize: TYPE.caption,
     fontFamily: FONTS.bodySemiBold,
-    letterSpacing: 1.3,
+    letterSpacing: 1.1,
     textTransform: 'uppercase',
     color: COLORS.textTertiary,
   },
 
   row: {
-    paddingVertical: 12,
-    paddingHorizontal: 22,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    paddingVertical: 16,
+    paddingHorizontal: 14,
+    minHeight: TAP_MIN + 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bgCard,
+    borderRadius: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
@@ -515,7 +527,7 @@ const styles = StyleSheet.create({
     color: COLORS.accent,
   },
   dateDay: {
-    fontSize: 10,
+    fontSize: TYPE.caption,
     color: COLORS.textSecondary,
     marginTop: 3,
     letterSpacing: 0.5,
@@ -536,15 +548,16 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   rowTitle: {
-    fontSize: 13,
-    fontFamily: FONTS.bodyMedium,
+    fontSize: TYPE.bodyLg,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
     flexShrink: 1,
   },
   rowSub: {
-    fontSize: 11,
+    fontSize: TYPE.bodySm,
     color: COLORS.textSecondary,
-    marginTop: 2,
+    marginTop: 4,
+    lineHeight: 20,
     fontFamily: FONTS.body,
   },
 
@@ -552,15 +565,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 99,
     borderWidth: 1,
   },
   pillText: {
-    fontSize: 10.5,
+    fontSize: TYPE.caption,
     fontFamily: FONTS.bodySemiBold,
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   liveDot: {
     width: 4,

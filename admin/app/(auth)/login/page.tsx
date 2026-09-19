@@ -73,97 +73,116 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center relative overflow-hidden">
-      {/* Ambient gold glow */}
-      <div className="pointer-events-none absolute top-[-200px] left-1/2 -translate-x-1/2 w-[900px] h-[520px] rounded-full blur-[120px] opacity-60"
-        style={{ background: 'radial-gradient(closest-side, rgba(201,168,76,0.32), rgba(201,168,76,0))' }}
+    <div className="min-h-screen relative overflow-hidden bg-[#070706]">
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.35]"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse 80% 50% at 50% -10%, rgba(201,168,76,0.22), transparent 55%), radial-gradient(ellipse 40% 40% at 100% 100%, rgba(201,168,76,0.08), transparent 50%)',
+        }}
       />
-      <div className="pointer-events-none absolute bottom-[-150px] right-[-150px] w-[480px] h-[480px] rounded-full blur-[100px] opacity-50"
-        style={{ background: 'radial-gradient(closest-side, rgba(139,92,246,0.16), rgba(0,0,0,0))' }}
+      <div
+        className="pointer-events-none absolute inset-y-0 left-0 w-6 opacity-40"
+        aria-hidden
+        style={{
+          background:
+            'repeating-linear-gradient(180deg, transparent 0 10px, rgba(201,168,76,0.35) 10px 12px, transparent 12px 22px)',
+        }}
+      />
+      <div
+        className="pointer-events-none absolute inset-y-0 right-0 w-6 opacity-40"
+        aria-hidden
+        style={{
+          background:
+            'repeating-linear-gradient(180deg, transparent 0 10px, rgba(201,168,76,0.35) 10px 12px, transparent 12px 22px)',
+        }}
       />
 
-      <div className="relative z-10 w-full max-w-md px-6 animate-fade-in">
-        {/* Logo */}
-        <div className="text-center mb-10">
-          <div className="relative inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br from-[#E8C97A] via-[#C9A84C] to-[#A88830] shadow-2xl shadow-[#C9A84C]/30 mb-5 overflow-hidden">
-            <span className="text-3xl font-black text-[#0D0D14] relative z-10">24</span>
-            <div className="absolute inset-0"
-              style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0) 50%)' }} />
+      <div className="relative z-10 min-h-screen flex items-center justify-center px-6 py-16">
+        <div className="w-full max-w-[420px] animate-fade-in">
+          <div className="text-center mb-10">
+            <img
+              src="/brand-logo.png"
+              alt="Team 24 Moments Photography"
+              className="mx-auto mb-6 w-[168px] h-auto"
+            />
+            <p className="font-serif italic text-[17px] text-[#E8DCC4]/80">
+              Studio administration
+            </p>
+            <div className="mx-auto mt-5 h-px w-16 bg-gold/50" />
           </div>
-          <h1 className="text-2xl font-bold tracking-[0.15em] text-white/90">
-            TEAM <span className="text-gold">MOMENTS</span>
-          </h1>
-          <p className="text-xs text-gray-500 mt-2 tracking-[0.2em] uppercase">
-            Studio · Administration
+
+          <form
+            onSubmit={handleLogin}
+            className="relative px-8 py-9 space-y-6"
+            style={{
+              background: 'rgba(16,16,14,0.88)',
+              border: '1px solid rgba(201,168,76,0.22)',
+              boxShadow: '0 30px 80px rgba(0,0,0,0.55)',
+            }}
+          >
+            <div
+              className="pointer-events-none absolute inset-[6px] border border-gold/10"
+              aria-hidden
+            />
+            <div>
+              <h2 className="font-display text-[22px] font-semibold text-[#F5F2EA] tracking-[-0.3px]">
+                Welcome back
+              </h2>
+              <p className="text-[13px] text-[#8A8A95] mt-1">
+                Sign in to record bookings, cash, and deliveries.
+              </p>
+            </div>
+
+            {error && (
+              <div className="bg-error/10 border border-error/30 rounded-lg px-4 py-3 text-sm text-error animate-fade-in">
+                {error}
+              </div>
+            )}
+
+            <div className="space-y-4">
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#55555F]" />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="studio@team24momentsphotography.in"
+                  required
+                  className="input-base pl-11 bg-[#0C0C0B] border-white/10"
+                />
+              </div>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#55555F]" />
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  required
+                  className="input-base pl-11 bg-[#0C0C0B] border-white/10"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full h-12 rounded-lg font-semibold text-[#1a1408] bg-[#C9A84C] hover:bg-[#E8C97A] transition-colors disabled:opacity-50"
+            >
+              {loading ? 'Signing in…' : 'Enter the studio'}
+            </button>
+          </form>
+
+          <p className="text-center text-[11px] text-[#55555F] mt-8 tracking-[0.18em] uppercase">
+            Team 24 Moments Photography
+          </p>
+          <p className="text-center text-xs text-[#55555F] mt-3 space-x-3">
+            <a href="/privacy" className="hover:text-gold">Privacy</a>
+            <span>·</span>
+            <a href="/terms" className="hover:text-gold">Terms</a>
           </p>
         </div>
-
-        {/* Login card */}
-        <form
-          onSubmit={handleLogin}
-          className="glass-elevated p-8 space-y-6"
-        >
-          <div>
-            <h2 className="text-xl font-semibold text-white">Welcome back</h2>
-            <p className="text-sm text-gray-400 mt-1">Sign in to your admin account</p>
-          </div>
-
-          {error && (
-            <div className="bg-error/10 border border-error/30 rounded-lg px-4 py-3 text-sm text-error animate-fade-in">
-              {error}
-            </div>
-          )}
-
-          <div className="space-y-4">
-            <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="studio@team24momentsphotography.in"
-                required
-                className="input-base pl-11"
-              />
-            </div>
-
-            <div className="relative">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-                className="input-base pl-11"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-gold w-full disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {loading ? (
-              <span className="inline-flex items-center gap-2">
-                <span className="w-4 h-4 border-2 border-navy/30 border-t-navy rounded-full animate-spin" />
-                Signing in…
-              </span>
-            ) : (
-              'Sign In'
-            )}
-          </button>
-        </form>
-
-        <p className="text-center text-xs text-gray-600 mt-8">
-          Team 24 Moments Photography &copy; {new Date().getFullYear()}
-        </p>
-        <p className="text-center text-xs text-gray-600 mt-3 space-x-3">
-          <a href="/privacy" className="hover:text-gold">Privacy</a>
-          <span>·</span>
-          <a href="/terms" className="hover:text-gold">Terms</a>
-        </p>
       </div>
     </div>
   );

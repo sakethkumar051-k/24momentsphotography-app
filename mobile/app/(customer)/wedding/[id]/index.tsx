@@ -61,7 +61,9 @@ import type {
   WeddingEventDocument,
   WeddingSide,
   InstallmentDocument,
+  AlbumLifecycle,
 } from '../../../../types';
+import { ALBUM_STAGE_LABELS } from '../../../../types';
 import { log } from '@/lib/log';
 
 export default function WeddingDetailScreen() {
@@ -106,59 +108,52 @@ export default function WeddingDetailScreen() {
     };
   }, [id, router]);
 
-  // Events and installments are one-shot reads (the wedding doc itself is
-  // live). Kept in a callable so pull-to-refresh can actually refetch them
-  // rather than just spinning.
   const advancePaid = wedding?.advance.status === 'paid';
 
-  const loadDetails = useCallback(async () => {
-    if (!id) return;
-    if (!advancePaid) {
-      // Rules keep the events subcollection closed until the advance settles.
+  useEffect(() => {
+    if (!id || !advancePaid) {
       setEvents([]);
-      setInstallments([]);
       return;
     }
-    const [eventsResult, installmentsResult] = await Promise.allSettled([
-      getDocs(
-        query(
-          collection(db, 'weddings', id, 'events'),
-          orderBy('eventDate', 'asc'),
-        ),
+    const unsub = onSnapshot(
+      query(
+        collection(db, 'weddings', id, 'events'),
+        orderBy('eventDate', 'asc'),
       ),
-      getDocs(
-        query(
-          collection(db, 'installments'),
-          where('weddingId', '==', id),
-          orderBy('installmentNumber', 'asc'),
-        ),
-      ),
-    ]);
-
-    if (eventsResult.status === 'fulfilled') {
-      setEvents(
-        eventsResult.value.docs.map(
-          (d) => ({ id: d.id, ...d.data() } as WeddingEventDocument),
-        ),
-      );
-    } else {
-      log.warn('fetch events failed', eventsResult.reason);
-    }
-
-    if (installmentsResult.status === 'fulfilled') {
-      setInstallments(
-        installmentsResult.value.docs.map(
-          (d) => ({ id: d.id, ...d.data() } as InstallmentDocument),
-        ),
-      );
-    } else {
-      log.warn('fetch installments failed', installmentsResult.reason);
-    }
+      (snap) => {
+        setEvents(
+          snap.docs.map((d) => ({ id: d.id, ...d.data() } as WeddingEventDocument)),
+        );
+      },
+      (err) => {
+        log.warn('wedding events listener failed', err);
+      },
+    );
+    return () => unsub();
   }, [id, advancePaid]);
 
   useEffect(() => {
-    void loadDetails();
-  }, [loadDetails]);
+    if (!id || !advancePaid) {
+      setInstallments([]);
+      return;
+    }
+    const unsub = onSnapshot(
+      query(
+        collection(db, 'installments'),
+        where('weddingId', '==', id),
+        orderBy('installmentNumber', 'asc'),
+      ),
+      (snap) => {
+        setInstallments(
+          snap.docs.map((d) => ({ id: d.id, ...d.data() } as InstallmentDocument)),
+        );
+      },
+      (err) => {
+        log.warn('wedding installments listener failed', err);
+      },
+    );
+    return () => unsub();
+  }, [id, advancePaid]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -167,12 +162,8 @@ export default function WeddingDetailScreen() {
     } catch {
       /* noop */
     }
-    try {
-      await loadDetails();
-    } finally {
-      setRefreshing(false);
-    }
-  }, [loadDetails]);
+    setRefreshing(false);
+  }, []);
 
   if (loading || !wedding) {
     return (
@@ -234,22 +225,18 @@ export default function WeddingDetailScreen() {
           />
         }
       >
-        {/* Premium wedding hero */}
-        <WeddingHero wedding={wedding} />
-
-        {/* Journey timeline — shows where the wedding stands in the studio flow */}
-        <JourneyTimeline status={wedding.status} />
-
-        {/* Status banner */}
-        <StatusBanner status={wedding.status} />
-
         {!unlocked && (
-          <LockedView
-            wedding={wedding}
-            onAcceptQuote={acceptQuotation}
-            acceptingQuote={acceptingQuote}
-            onRequestChanges={() => setChangeRequestVisible(true)}
-          />
+          <>
+            <WeddingHero wedding={wedding} />
+            <JourneyTimeline status={wedding.status} />
+            <StatusBanner status={wedding.status} />
+            <LockedView
+              wedding={wedding}
+              onAcceptQuote={acceptQuotation}
+              acceptingQuote={acceptingQuote}
+              onRequestChanges={() => setChangeRequestVisible(true)}
+            />
+          </>
         )}
 
         {unlocked && (
@@ -260,20 +247,23 @@ export default function WeddingDetailScreen() {
           />
         )}
 
-        <ChangeRequestCard
-          parentType="wedding"
-          parentId={wedding.id}
-          visible={
-            !(['completed', 'delivered', 'cancelled'] as string[]).includes(
-              wedding.status,
-            )
-          }
-        />
-
-        <HelpCard
-          context={`the wedding of ${wedding.brideName} and ${wedding.groomName}`}
-          style={styles.helpBlock}
-        />
+        {!unlocked && (
+          <>
+            <ChangeRequestCard
+              parentType="wedding"
+              parentId={wedding.id}
+              visible={
+                !(['completed', 'delivered', 'cancelled'] as string[]).includes(
+                  wedding.status,
+                )
+              }
+            />
+            <HelpCard
+              context={`the wedding of ${wedding.brideName} and ${wedding.groomName}`}
+              style={styles.helpBlock}
+            />
+          </>
+        )}
       </ScrollView>
 
       {/* Change request modal */}
@@ -600,6 +590,51 @@ function pickDefaultExpandedEventId(
   return events[0].id;
 }
 
+type DashTab = 'now' | 'bride' | 'groom' | 'album' | 'pay';
+
+const DASH_TABS: { id: DashTab; label: string }[] = [
+  { id: 'now', label: 'Now' },
+  { id: 'bride', label: 'Bride' },
+  { id: 'groom', label: 'Groom' },
+  { id: 'album', label: 'Album' },
+  { id: 'pay', label: 'Pay' },
+];
+
+function emptyAlbum(): AlbumLifecycle {
+  return { stage: 'not_started', history: [], updatedAt: null };
+}
+
+function nowCopy(wedding: WeddingDocument, events: WeddingEventDocument[]): {
+  title: string;
+  body: string;
+} {
+  const live = events.find((e) => e.status === 'in_progress');
+  if (live) {
+    const name =
+      live.customLabel || WEDDING_EVENT_FULL_LABELS[live.eventType];
+    return {
+      title: `${name} is live`,
+      body: 'Bride and groom teams are on location. Open those tabs to see each side.',
+    };
+  }
+  const albumEvent = events.find(
+    (e) => e.album && e.album.stage !== 'not_started' && e.album.stage !== 'delivered',
+  );
+  if (albumEvent?.album) {
+    return {
+      title: 'Album in progress',
+      body: `${ALBUM_STAGE_LABELS[albumEvent.album.stage]} — open the Album tab.`,
+    };
+  }
+  if (wedding.status === 'delivered') {
+    return { title: 'Delivered', body: 'Photos, videos, and album are with you.' };
+  }
+  return {
+    title: WEDDING_STATUS_LABELS[wedding.status],
+    body: 'Use Bride and Groom to see each team. Album shows studio updates.',
+  };
+}
+
 function UnlockedView({
   wedding,
   events,
@@ -617,6 +652,7 @@ function UnlockedView({
   const paid = paidAdvance + paidInstallments;
   const remaining = Math.max(0, total - paid);
 
+  const [tab, setTab] = useState<DashTab>('now');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
     const id = pickDefaultExpandedEventId(events);
     return id ? new Set([id]) : new Set();
@@ -640,177 +676,281 @@ function UnlockedView({
     });
   }
 
+  const happening = nowCopy(wedding, events);
+  const date = wedding.weddingDate?.toDate?.();
+
   return (
     <>
-      {/* Welcome */}
-      <View style={[styles.card, styles.welcomeCard]}>
-        <Text style={styles.welcomeEyebrow}>WELCOME TO YOUR DASHBOARD</Text>
-        <Text style={styles.welcomeTitle}>
+      <View style={styles.slimHero}>
+        <Text style={styles.slimCouple}>
           {wedding.brideName} & {wedding.groomName}
         </Text>
-        <Text style={styles.welcomeSub}>
-          {(() => {
-            const d = wedding.weddingDate?.toDate?.();
-            if (!d) return '';
-            const days = Math.round((d.getTime() - Date.now()) / 86400000);
-            if (days > 0) return `${days} day${days === 1 ? '' : 's'} until the wedding`;
-            if (days === 0) return 'Wedding is today';
-            return 'Wedding completed';
-          })()}
+        <Text style={styles.slimMeta}>
+          {date ? formatDate(date) : 'Date TBC'} · {wedding.primaryLocation}
         </Text>
-      </View>
-
-      {/* Payments */}
-      <View style={styles.card}>
-        <Text style={styles.sectionLabel}>PAYMENTS</Text>
-        <View style={styles.payRow}>
-          <Text style={styles.payRowLabel}>Total package</Text>
-          <Text style={styles.payRowValue}>{formatPrice(total)}</Text>
-        </View>
-        <View style={styles.payRow}>
-          <Text style={styles.payRowLabel}>Paid</Text>
-          <Text style={[styles.payRowValue, { color: COLORS.success }]}>
-            {formatPrice(paid)}
-          </Text>
-        </View>
-        <View style={styles.payRow}>
-          <Text style={styles.payRowLabel}>Remaining</Text>
-          <Text style={styles.payRowValue}>{formatPrice(remaining)}</Text>
-        </View>
-
-        {installments.length > 0 && (
-          <View style={{ marginTop: 14 }}>
-            <Text style={styles.sectionLabelSmall}>INSTALLMENTS</Text>
-            {installments.map((inst) => (
-              <View key={inst.id} style={styles.instRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.instTitle}>
-                    Installment {inst.installmentNumber}
-                  </Text>
-                  <Text style={styles.instSub}>
-                    {formatPrice(inst.amount)}
-                    {inst.dueDate?.toDate
-                      ? ` • due ${formatDate(inst.dueDate.toDate())}`
-                      : ''}
-                  </Text>
-                </View>
-                {inst.status === 'paid' ? (
-                  <Text
-                    style={[styles.instStatus, { color: COLORS.success }]}
-                  >
-                    Paid
-                  </Text>
-                ) : inst.status === 'requested' ? (
-                  <Text style={styles.instStatus}>Pay in cash</Text>
-                ) : (
-                  <Text style={styles.instStatus}>Pending</Text>
-                )}
-              </View>
-            ))}
-          </View>
-        )}
-      </View>
-
-      {/* Events timeline */}
-      <View style={styles.card}>
-        <Text style={styles.sectionLabel}>YOUR EVENTS</Text>
-        {events.length === 0 ? (
-          <Text style={styles.mutedNote}>No events yet.</Text>
-        ) : (
-          events.map((ev) => (
-            <EventCard
-              key={ev.id}
-              event={ev}
-              customerId={wedding.customerId}
-              expanded={expandedIds.has(ev.id)}
-              onToggle={() => toggleEvent(ev.id)}
-            />
-          ))
-        )}
-      </View>
-
-      {/* Deliverables */}
-      <View style={styles.card}>
-        <Text style={styles.sectionLabel}>DELIVERABLES</Text>
-        <View style={styles.deliverGrid}>
-          {(
-            [
-              ['photos', 'Photos', 'camera'],
-              ['videos', 'Videos', 'videocam'],
-              ['album', 'Album', 'book'],
-              ['droneShots', 'Drone', 'paper-plane'],
-              ['cinematicFilm', 'Cinematic', 'film'],
-            ] as const
-          ).map(([key, label, icon]) => {
-            const on = wedding.deliverables[key];
-            return (
-              <View
-                key={key}
-                style={[
-                  styles.deliverChip,
-                  on && {
-                    borderColor: 'rgba(201,168,76,0.4)',
-                    backgroundColor: 'rgba(201,168,76,0.08)',
-                  },
-                ]}
-              >
-                <Ionicons
-                  name={icon as keyof typeof Ionicons.glyphMap}
-                  size={16}
-                  color={on ? COLORS.accent : COLORS.textTertiary}
-                />
-                <Text
-                  style={[
-                    styles.deliverLabel,
-                    { color: on ? COLORS.textPrimary : COLORS.textTertiary },
-                  ]}
+        <View style={styles.viewAsRow}>
+          <Text style={styles.viewAsHint}>Viewing as</Text>
+          <View style={styles.viewAsPills}>
+            {(
+              [
+                { id: 'now' as const, label: 'Both' },
+                { id: 'bride' as const, label: wedding.brideName.split(' ')[0] || 'Bride' },
+                { id: 'groom' as const, label: wedding.groomName.split(' ')[0] || 'Groom' },
+              ] as const
+            ).map((opt) => {
+              const on =
+                opt.id === 'now'
+                  ? tab !== 'bride' && tab !== 'groom'
+                  : tab === opt.id;
+              return (
+                <TouchableOpacity
+                  key={opt.id}
+                  onPress={() => setTab(opt.id === 'now' ? 'now' : opt.id)}
+                  style={[styles.viewAsPill, on && styles.viewAsPillOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
                 >
-                  {label}
-                </Text>
-              </View>
-            );
-          })}
+                  <Text
+                    style={[styles.viewAsPillText, on && styles.viewAsPillTextOn]}
+                    numberOfLines={1}
+                  >
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
       </View>
 
-      {/* Studio chat */}
-      <View style={styles.card}>
-        <Text style={styles.sectionLabel}>RECEIPTS</Text>
-        <Text style={styles.mutedNote}>
-          Payment receipts for this wedding.
-        </Text>
-        <View style={{ height: 10 }} />
-        <OutlineButton
-          title="Download receipts PDF"
-          icon="download-outline"
-          loading={receiptLoading}
-          onPress={async () => {
-            setReceiptLoading(true);
-            await openStudioPdf('receipt', {
-              parentType: 'wedding',
-              parentId: wedding.id,
-            });
-            setReceiptLoading(false);
-          }}
-        />
+      <View style={styles.dashTabs}>
+        {DASH_TABS.map((t) => {
+          const on = tab === t.id;
+          return (
+            <TouchableOpacity
+              key={t.id}
+              onPress={() => setTab(t.id)}
+              style={[styles.dashTab, on && styles.dashTabOn]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+            >
+              <Text style={[styles.dashTabText, on && styles.dashTabTextOn]}>
+                {t.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
-      <View style={styles.card}>
-        <Text style={styles.sectionLabel}>MESSAGE THE STUDIO</Text>
-        <Text style={styles.mutedNote}>
-          Questions, changes, or coordination — we&apos;re one message away.
-        </Text>
-        <View style={{ height: 10 }} />
-        <OutlineButton
-          title="Open Chat"
-          onPress={() =>
-            globalRouter.push(
-              `/(customer)/wedding/${wedding.id}/chat` as never,
-            )
-          }
-          icon="chatbubbles-outline"
-        />
-      </View>
+      {tab === 'now' && (
+        <>
+          <View style={[styles.card, styles.nowCard]}>
+            <Text style={styles.sectionLabel}>WHAT'S HAPPENING</Text>
+            <Text style={styles.nowTitle}>{happening.title}</Text>
+            <Text style={styles.nowBody}>{happening.body}</Text>
+          </View>
+          <View style={styles.card}>
+            <Text style={styles.sectionLabel}>FUNCTIONS</Text>
+            {events.length === 0 ? (
+              <Text style={styles.mutedNote}>No events yet.</Text>
+            ) : (
+              events.map((ev) => (
+                <EventCard
+                  key={ev.id}
+                  event={ev}
+                  customerId={wedding.customerId}
+                  expanded={expandedIds.has(ev.id)}
+                  onToggle={() => toggleEvent(ev.id)}
+                />
+              ))
+            )}
+          </View>
+          <OutlineButton
+            title="Message the studio"
+            icon="chatbubbles-outline"
+            onPress={() =>
+              globalRouter.push(
+                `/(customer)/wedding/${wedding.id}/chat` as never,
+              )
+            }
+          />
+        </>
+      )}
+
+      {(tab === 'bride' || tab === 'groom') && (
+        <View style={styles.card}>
+          <Text style={styles.sectionLabel}>
+            {tab === 'bride' ? 'BRIDE SIDE TEAM' : 'GROOM SIDE TEAM'}
+          </Text>
+          <Text style={styles.mutedNote}>
+            Same login for both families. This tab is only{' '}
+            {tab === 'bride' ? wedding.brideName : wedding.groomName}&apos;s
+            crew and coverage.
+          </Text>
+          <View style={{ height: 12 }} />
+          {events.length === 0 ? (
+            <Text style={styles.mutedNote}>No events yet.</Text>
+          ) : (
+            events.map((ev) => (
+              <EventCard
+                key={`${tab}-${ev.id}`}
+                event={ev}
+                customerId={wedding.customerId}
+                expanded
+                onToggle={() => undefined}
+                fixedSide={tab}
+              />
+            ))
+          )}
+        </View>
+      )}
+
+      {tab === 'album' && (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.sectionLabel}>IN YOUR PACKAGE</Text>
+            <View style={styles.deliverGrid}>
+              {(
+                [
+                  ['photos', 'Photos', 'camera'],
+                  ['videos', 'Videos', 'videocam'],
+                  ['album', 'Album', 'book'],
+                  ['droneShots', 'Drone', 'paper-plane'],
+                  ['cinematicFilm', 'Cinematic', 'film'],
+                ] as const
+              ).map(([key, label, icon]) => {
+                const on = wedding.deliverables[key];
+                return (
+                  <View
+                    key={key}
+                    style={[
+                      styles.deliverChip,
+                      on && {
+                        borderColor: 'rgba(201,168,76,0.4)',
+                        backgroundColor: 'rgba(201,168,76,0.08)',
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={icon as keyof typeof Ionicons.glyphMap}
+                      size={16}
+                      color={on ? COLORS.accent : COLORS.textTertiary}
+                    />
+                    <Text
+                      style={[
+                        styles.deliverLabel,
+                        { color: on ? COLORS.textPrimary : COLORS.textTertiary },
+                      ]}
+                    >
+                      {label}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+          {events.map((ev) => (
+            <View key={`alb-${ev.id}`} style={styles.card}>
+              <Text style={styles.eventName}>
+                {ev.customLabel || WEDDING_EVENT_FULL_LABELS[ev.eventType]}
+              </Text>
+              <Text style={styles.mutedNote}>
+                {ALBUM_STAGE_LABELS[ev.album?.stage ?? 'not_started']}
+              </Text>
+              <View style={{ height: 10 }} />
+              {(wedding.deliverables.album || ev.album) && (
+                <LifecycleIndicator
+                  track="album"
+                  lifecycle={ev.album ?? emptyAlbum()}
+                />
+              )}
+              {ev.diskDelivery && (
+                <View style={{ marginTop: 16 }}>
+                  <LifecycleIndicator
+                    track="diskDelivery"
+                    lifecycle={ev.diskDelivery}
+                  />
+                </View>
+              )}
+              {!wedding.deliverables.album && !ev.album && !ev.diskDelivery && (
+                <Text style={styles.mutedNote}>
+                  No album or disk tracking on this function yet.
+                </Text>
+              )}
+            </View>
+          ))}
+          {events.length === 0 && (
+            <View style={styles.card}>
+              <Text style={styles.mutedNote}>
+                Album status appears here when the studio updates it.
+              </Text>
+            </View>
+          )}
+        </>
+      )}
+
+      {tab === 'pay' && (
+        <View style={styles.card}>
+          <Text style={styles.sectionLabel}>PAYMENTS</Text>
+          <View style={styles.payRow}>
+            <Text style={styles.payRowLabel}>Total package</Text>
+            <Text style={styles.payRowValue}>{formatPrice(total)}</Text>
+          </View>
+          <View style={styles.payRow}>
+            <Text style={styles.payRowLabel}>Paid</Text>
+            <Text style={[styles.payRowValue, { color: COLORS.success }]}>
+              {formatPrice(paid)}
+            </Text>
+          </View>
+          <View style={styles.payRow}>
+            <Text style={styles.payRowLabel}>Remaining</Text>
+            <Text style={styles.payRowValue}>{formatPrice(remaining)}</Text>
+          </View>
+          {installments.length > 0 && (
+            <View style={{ marginTop: 14 }}>
+              <Text style={styles.sectionLabelSmall}>INSTALLMENTS</Text>
+              {installments.map((inst) => (
+                <View key={inst.id} style={styles.instRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.instTitle}>
+                      Installment {inst.installmentNumber}
+                    </Text>
+                    <Text style={styles.instSub}>
+                      {formatPrice(inst.amount)}
+                      {inst.dueDate?.toDate
+                        ? ` • due ${formatDate(inst.dueDate.toDate())}`
+                        : ''}
+                    </Text>
+                  </View>
+                  {inst.status === 'paid' ? (
+                    <Text style={[styles.instStatus, { color: COLORS.success }]}>
+                      Paid
+                    </Text>
+                  ) : inst.status === 'requested' ? (
+                    <Text style={styles.instStatus}>Pay in cash</Text>
+                  ) : (
+                    <Text style={styles.instStatus}>Pending</Text>
+                  )}
+                </View>
+              ))}
+            </View>
+          )}
+          <View style={{ height: 14 }} />
+          <OutlineButton
+            title="Download receipts PDF"
+            icon="download-outline"
+            loading={receiptLoading}
+            onPress={async () => {
+              setReceiptLoading(true);
+              await openStudioPdf('receipt', {
+                parentType: 'wedding',
+                parentId: wedding.id,
+              });
+              setReceiptLoading(false);
+            }}
+          />
+        </View>
+      )}
     </>
   );
 }
@@ -820,13 +960,18 @@ function EventCard({
   customerId,
   expanded,
   onToggle,
+  fixedSide,
 }: {
   event: WeddingEventDocument;
   customerId: string;
   expanded: boolean;
   onToggle: () => void;
+  fixedSide?: WeddingSide;
 }) {
-  const [side, setSide] = useState<WeddingSide>('bride');
+  const [side, setSide] = useState<WeddingSide>(fixedSide ?? 'bride');
+  useEffect(() => {
+    if (fixedSide) setSide(fixedSide);
+  }, [fixedSide]);
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
   const sideData = side === 'bride' ? event.brideSide : event.groomSide;
 
@@ -903,6 +1048,7 @@ function EventCard({
             </View>
           )}
 
+          {!fixedSide && (
           <View style={styles.sideTabs}>
             {(['bride', 'groom'] as const).map((s) => {
               const active = side === s;
@@ -924,6 +1070,7 @@ function EventCard({
               );
             })}
           </View>
+          )}
 
           {sideData.teamLeadId == null &&
           sideData.photographerIds.length === 0 &&
@@ -979,9 +1126,11 @@ function EventCard({
             </View>
           )}
 
-          <EventDeliveriesView parentId={`${event.weddingId}__${event.id}`} />
+          {!fixedSide && (
+            <EventDeliveriesView parentId={`${event.weddingId}__${event.id}`} />
+          )}
 
-          {(event.album || event.diskDelivery) && (
+          {!fixedSide && (event.album || event.diskDelivery) && (
             <View style={styles.eventProgressBlock}>
               <Text style={styles.eventProgressLabel}>POST-EVENT TRACKING</Text>
               {event.diskDelivery && (
@@ -1077,6 +1226,103 @@ const styles = StyleSheet.create({
   },
   scroll: { padding: 20, paddingBottom: 60 },
   helpBlock: { marginTop: 24 },
+  slimHero: {
+    marginBottom: 14,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  slimCouple: {
+    fontFamily: FONTS.heading,
+    fontSize: 22,
+    color: COLORS.textPrimary,
+    letterSpacing: -0.4,
+  },
+  slimMeta: {
+    marginTop: 4,
+    fontFamily: FONTS.body,
+    fontSize: 13,
+    color: COLORS.textSecondary,
+  },
+  viewAsRow: {
+    marginTop: 12,
+    gap: 8,
+  },
+  viewAsHint: {
+    fontFamily: FONTS.body,
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
+  },
+  viewAsPills: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  viewAsPill: {
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bgCard,
+    justifyContent: 'center',
+    maxWidth: 140,
+  },
+  viewAsPillOn: {
+    borderColor: 'rgba(201,168,76,0.4)',
+    backgroundColor: 'rgba(201,168,76,0.12)',
+  },
+  viewAsPillText: {
+    fontFamily: FONTS.bodyMedium,
+    fontSize: 13,
+    color: COLORS.textSecondary,
+  },
+  viewAsPillTextOn: {
+    color: COLORS.textPrimary,
+    fontFamily: FONTS.bodySemiBold,
+  },
+  dashTabs: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.bgCard,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 14,
+  },
+  dashTab: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 9,
+  },
+  dashTabOn: {
+    backgroundColor: COLORS.bgElevated,
+  },
+  dashTabText: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
+  },
+  dashTabTextOn: {
+    color: COLORS.accent,
+  },
+  nowCard: {
+    borderColor: 'rgba(201,168,76,0.28)',
+    backgroundColor: 'rgba(201,168,76,0.07)',
+  },
+  nowTitle: {
+    fontFamily: FONTS.headingMedium,
+    fontSize: 20,
+    color: COLORS.textPrimary,
+    marginBottom: 6,
+  },
+  nowBody: {
+    fontFamily: FONTS.body,
+    fontSize: 14,
+    lineHeight: 21,
+    color: COLORS.textSecondary,
+  },
 
   hero: {
     marginBottom: 16,
