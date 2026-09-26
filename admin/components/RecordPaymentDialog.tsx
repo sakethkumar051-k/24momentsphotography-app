@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   collection,
   getDocs,
@@ -11,6 +11,7 @@ import {
 import { clientDb } from '@/lib/firebase-client';
 import { callFn } from '@/lib/call-fn';
 import { formatCurrency } from '@/lib/utils';
+import { paiseForInput, parseRupeesInput } from '@/lib/payment-math';
 import { Banknote, Loader2, X } from 'lucide-react';
 
 export interface InstallmentOption {
@@ -48,9 +49,13 @@ export default function RecordPaymentDialog({
   onRecorded,
 }: RecordPaymentDialogProps) {
   const [installments, setInstallments] = useState<InstallmentOption[]>([]);
+  const [installmentsStatus, setInstallmentsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const requestRef = useRef<{ signature: string; key: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    setInstallmentsStatus('loading');
     (async () => {
       try {
         const snap = await getDocs(
@@ -80,23 +85,31 @@ export default function RecordPaymentDialog({
             };
           }),
         );
+        setInstallmentsStatus('ready');
       } catch (err) {
         console.warn('load installments for payment dialog', err);
+        if (!cancelled) setInstallmentsStatus('error');
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [parentType, parentId]);
+  }, [parentType, parentId, loadAttempt]);
 
   const openInstallments = useMemo(
     () => installments.filter((i) => i.status !== 'paid'),
     [installments],
   );
+  const remainingBalancePaise = Math.max(
+    0,
+    (balanceAmountPaise ?? 0) - installments
+      .filter((i) => i.status === 'paid')
+      .reduce((sum, i) => sum + i.amount, 0),
+  );
 
   const targets = useMemo(() => {
     const list: { value: Target; label: string; amount: number | null }[] = [];
-    if (advanceOpen) {
+    if (advanceOpen && (advanceAmountPaise ?? 0) > 0) {
       list.push({
         value: 'advance',
         label: 'Advance / booking amount',
@@ -106,48 +119,26 @@ export default function RecordPaymentDialog({
     if (openInstallments.length > 0) {
       list.push({ value: 'installment', label: 'A part payment', amount: null });
     }
-    if (balanceOpen && parentType === 'booking') {
+    if (balanceOpen && parentType === 'booking' && remainingBalancePaise > 0) {
       list.push({
         value: 'balance',
         label: 'Final balance / mark paid',
-        amount: balanceAmountPaise ?? null,
+        amount: remainingBalancePaise,
       });
-    }
-    // Always leave a way to record cash — testers were blocked when no
-    // quotation/advance had been set yet.
-    if (list.length === 0) {
-      if (parentType === 'booking') {
-        list.push({
-          value: 'balance',
-          label: 'Cash received — mark booking paid',
-          amount: balanceAmountPaise ?? null,
-        });
-      } else {
-        list.push({
-          value: 'advance',
-          label: 'Cash received — mark advance paid',
-          amount: advanceAmountPaise ?? null,
-        });
-      }
     }
     return list;
   }, [
     advanceOpen,
     advanceAmountPaise,
     balanceOpen,
-    balanceAmountPaise,
+    remainingBalancePaise,
     openInstallments.length,
     parentType,
   ]);
 
-  const [target, setTarget] = useState<Target | null>(
-    targets[0]?.value ?? null,
-  );
+  const [target, setTarget] = useState<Target | null>(null);
   const [installmentId, setInstallmentId] = useState<string>('');
-  const [rupees, setRupees] = useState<string>(() => {
-    const first = targets[0]?.amount;
-    return first ? String(Math.round(first / 100)) : '';
-  });
+  const [rupees, setRupees] = useState('');
   const [note, setNote] = useState('');
   const [receivedOn, setReceivedOn] = useState(
     () => new Date().toISOString().slice(0, 10),
@@ -156,11 +147,17 @@ export default function RecordPaymentDialog({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (installmentsStatus !== 'ready') return;
     if (targets.length === 0) return;
     if (!target || !targets.some((t) => t.value === target)) {
       setTarget(targets[0].value);
+      if (targets[0].value === 'advance') setRupees(paiseForInput(advanceAmountPaise));
+      if (targets[0].value === 'balance') setRupees(paiseForInput(remainingBalancePaise));
+      if (targets[0].value === 'installment') {
+        setRupees(paiseForInput(openInstallments[0]?.amount));
+      }
     }
-  }, [targets, target]);
+  }, [targets, target, installmentsStatus, advanceAmountPaise, remainingBalancePaise, openInstallments]);
 
   useEffect(() => {
     if (openInstallments.length === 0) {
@@ -169,39 +166,46 @@ export default function RecordPaymentDialog({
     }
     if (!openInstallments.some((i) => i.id === installmentId)) {
       setInstallmentId(openInstallments[0].id);
+      if (target === 'installment') {
+        setRupees(paiseForInput(openInstallments[0].amount));
+      }
     }
-  }, [openInstallments, installmentId]);
+  }, [openInstallments, installmentId, target]);
 
   const selectedInstallment = openInstallments.find(
     (i) => i.id === installmentId,
   );
-  const amountPaise = Math.round((Number(rupees) || 0) * 100);
+  const amountPaise = parseRupeesInput(rupees);
 
   function pickTarget(next: Target) {
     setTarget(next);
     setError(null);
     if (next === 'advance' && advanceAmountPaise) {
-      setRupees(String(Math.round(advanceAmountPaise / 100)));
-    } else if (next === 'balance' && balanceAmountPaise) {
-      setRupees(String(Math.round(balanceAmountPaise / 100)));
+      setRupees(paiseForInput(advanceAmountPaise));
+    } else if (next === 'balance' && remainingBalancePaise) {
+      setRupees(paiseForInput(remainingBalancePaise));
     } else if (next === 'installment' && selectedInstallment) {
-      setRupees(String(Math.round(selectedInstallment.amount / 100)));
+      setRupees(paiseForInput(selectedInstallment.amount));
     }
   }
 
   function pickInstallment(id: string) {
     setInstallmentId(id);
     const inst = openInstallments.find((i) => i.id === id);
-    if (inst) setRupees(String(Math.round(inst.amount / 100)));
+    if (inst) setRupees(paiseForInput(inst.amount));
   }
 
   async function handleSave() {
+    if (installmentsStatus !== 'ready') {
+      setError('Part payments are not available yet. Retry loading before recording cash.');
+      return;
+    }
     if (!target) {
       setError('Nothing is due on this record right now.');
       return;
     }
-    if (amountPaise <= 0) {
-      setError('Enter how much cash you received.');
+    if (amountPaise === null) {
+      setError('Enter a positive amount with at most two decimal places.');
       return;
     }
     if (target === 'installment' && !installmentId) {
@@ -211,15 +215,21 @@ export default function RecordPaymentDialog({
     setSaving(true);
     setError(null);
     try {
+      const receivedAt = new Date(`${receivedOn}T12:00:00`).toISOString();
+      const signature = JSON.stringify({ parentType, parentId, target, installmentId, amountPaise, note, receivedAt });
+      if (requestRef.current?.signature !== signature) {
+        requestRef.current = { signature, key: crypto.randomUUID() };
+      }
       await callFn('recordOfflinePayment', {
         parentType,
         parentId,
         target,
         installmentId: target === 'installment' ? installmentId : undefined,
         amount: amountPaise,
+        idempotencyKey: requestRef.current.key,
         method: 'cash',
         note,
-        receivedAt: new Date(`${receivedOn}T12:00:00`).toISOString(),
+        receivedAt,
       });
       onRecorded();
       onClose();
@@ -257,10 +267,17 @@ export default function RecordPaymentDialog({
         </div>
 
         <div className="p-[18px] space-y-[16px]">
-          {targets.length === 0 ? (
+          {installmentsStatus === 'loading' ? (
+            <p className="text-[12.5px] text-[#8A8A95]">Loading part payments…</p>
+          ) : installmentsStatus === 'error' ? (
+            <div role="alert" className="space-y-3 text-[12.5px] text-error">
+              <p>Could not load part payments. No cash has been recorded.</p>
+              <button type="button" className="btn-subtle px-3 py-2" onClick={() => setLoadAttempt((n) => n + 1)}>Retry loading</button>
+            </div>
+          ) : targets.length === 0 ? (
             <p className="text-[12.5px] text-[#8A8A95]">
-              This record is already marked paid. You can still download a
-              receipt from the Payments tab.
+              No cash amount is due yet. Set an advance or part payment first,
+              or download a receipt from the Payments tab if this record is paid.
             </p>
           ) : (
             <>
@@ -317,7 +334,8 @@ export default function RecordPaymentDialog({
                   </label>
                   <input
                     type="number"
-                    min={1}
+                    min="0.01"
+                    step="0.01"
                     value={rupees}
                     onChange={(e) => setRupees(e.target.value)}
                     placeholder="50000"
@@ -365,7 +383,7 @@ export default function RecordPaymentDialog({
                   {saving && (
                     <Loader2 className="w-[13px] h-[13px] animate-spin" />
                   )}
-                  {amountPaise > 0
+                  {amountPaise !== null
                     ? `Record ${formatCurrency(amountPaise)} cash`
                     : 'Record cash'}
                 </button>

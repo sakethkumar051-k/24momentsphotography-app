@@ -1,7 +1,7 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
 
-import FloatingCircleTabBar, { type GetTabIcon } from '../../components/ui/FloatingCircleTabBar';
+import FloatingCircleTabBar, { type GetTabIcon, type GetTabLabel } from '../../components/ui/FloatingCircleTabBar';
 
 const HIDDEN = new Set([
   'wedding/[id]',
@@ -32,9 +32,13 @@ const getAdminIcon: GetTabIcon = (routeName, focused) => {
   }
 };
 
+const getAdminLabel: GetTabLabel = (routeName) => ({
+  index: 'Home', live: 'Live', jobs: 'Jobs', notifications: 'Alerts', more: 'More',
+})[routeName];
+
 function AdminTabBar(props: any) {
   return (
-    <FloatingCircleTabBar {...props} hiddenRouteNames={HIDDEN} getIcon={getAdminIcon} />
+    <FloatingCircleTabBar {...props} hiddenRouteNames={HIDDEN} getIcon={getAdminIcon} getLabel={getAdminLabel} />
   );
 }
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
 
-import FloatingCircleTabBar, { type GetTabIcon } from '../../components/ui/FloatingCircleTabBar';
+import FloatingCircleTabBar, { type GetTabIcon, type GetTabLabel } from '../../components/ui/FloatingCircleTabBar';
 
 const HIDDEN = new Set([
   'job/[id]',
@@ -29,9 +29,14 @@ const getPhotographerIcon: GetTabIcon = (routeName, focused) => {
   }
 };
 
+const getCrewLabel: GetTabLabel = (routeName) => ({
+  index: 'Jobs', assignments: 'Work', history: 'History', certificates: 'Certs',
+  notifications: 'Alerts', profile: 'Profile',
+})[routeName];
+
 function PhotographerTabBar(props: any) {
   return (
-    <FloatingCircleTabBar {...props} hiddenRouteNames={HIDDEN} getIcon={getPhotographerIcon} />
+    <FloatingCircleTabBar {...props} hiddenRouteNames={HIDDEN} getIcon={getPhotographerIcon} getLabel={getCrewLabel} />
   );
 }
 

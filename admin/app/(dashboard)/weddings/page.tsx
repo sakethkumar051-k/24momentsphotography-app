@@ -39,6 +39,7 @@ import EventCrewChat from '@/components/EventCrewChat';
 import PackagePicker from '@/components/PackagePicker';
 import RecordPaymentDialog from '@/components/RecordPaymentDialog';
 import RecordCashButton from '@/components/RecordCashButton';
+import { weddingPaymentSummary } from '@/lib/payment-math';
 import {
   Heart,
   Search,
@@ -502,7 +503,7 @@ export default function WeddingsAdminPage() {
                           />
                         </div>
                         <span className="text-[10px] tabular-nums" style={{ color: '#8A8A95' }}>
-                          {paidPct}% paid
+                          {paidPct}% from advance
                         </span>
                       </div>
                     )}
@@ -592,10 +593,14 @@ function WeddingDetail({
 }) {
   const [tab, setTab] = useState<TabKey>('overview');
   const [live, setLive] = useState<WeddingDocument>(wedding);
+  const [installments, setInstallments] = useState<InstallmentDocument[]>([]);
+  const [installmentsStatus, setInstallmentsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [installmentLoadAttempt, setInstallmentLoadAttempt] = useState(0);
   const [showRecordCash, setShowRecordCash] = useState(false);
   const queryClient = useQueryClient();
 
   useEffect(() => {
+    setInstallmentsStatus('loading');
     const unsub = onSnapshot(
       doc(clientDb, 'weddings', wedding.id),
       (snap) => {
@@ -607,15 +612,34 @@ function WeddingDetail({
     return () => unsub();
   }, [wedding.id]);
 
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(
+        collection(clientDb, 'installments'),
+        where('weddingId', '==', wedding.id),
+        orderBy('installmentNumber', 'asc'),
+      ),
+      (snap) => {
+        setInstallments(snap.docs.map((d) => ({ id: d.id, ...d.data() } as InstallmentDocument)));
+        setInstallmentsStatus('ready');
+      },
+      () => setInstallmentsStatus('error'),
+    );
+    return () => unsub();
+  }, [wedding.id, installmentLoadAttempt]);
+
   // Hero KPIs
   const eventDate = live.weddingDate?.toDate?.();
   const daysToEvent = eventDate
     ? Math.max(0, Math.ceil((eventDate.getTime() - Date.now()) / 86400000))
     : null;
-  const total = live.quotation?.totalAmount ?? 0;
-  const advancePaid = live.advance?.paidAmount ?? 0;
-  const paymentPct =
-    total > 0 ? Math.round((advancePaid / total) * 100) : 0;
+  const payment = weddingPaymentSummary({
+    totalPaise: live.quotation?.totalAmount ?? 0,
+    advance: live.advance,
+    installments,
+  });
+  const total = payment.totalPaise;
+  const paymentPct = payment.receivedPercent;
   const initials =
     `${live.brideName?.[0] ?? '?'}${live.groomName?.[0] ?? '?'}`.toUpperCase();
   const stageTone = weddingStageTone(live.status);
@@ -625,7 +649,7 @@ function WeddingDetail({
     { id: 'events', label: 'Events' },
     { id: 'quotation', label: 'Quotation' },
     { id: 'payments', label: 'Payments' },
-    { id: 'chat', label: 'Activity' },
+    { id: 'chat', label: 'Conversation' },
   ];
 
   return (
@@ -753,7 +777,7 @@ function WeddingDetail({
             />
             <WeddingHeroKPI
               label="Payment"
-              value={`${paymentPct}%`}
+              value={installmentsStatus === 'ready' ? `${paymentPct}%` : '—'}
               color="#3E9D7C"
             />
             <WeddingHeroKPI
@@ -820,6 +844,9 @@ function WeddingDetail({
           {tab === 'payments' && (
             <PaymentsTab
               wedding={live}
+              installments={installments}
+              installmentsStatus={installmentsStatus}
+              onRetryInstallments={() => setInstallmentLoadAttempt((n) => n + 1)}
               onToast={(msg, t) => {
                 onToast(msg, t);
                 queryClient.invalidateQueries({ queryKey: ['weddings'] });
@@ -2530,34 +2557,21 @@ function WeddingDiscountPanel({
 
 function PaymentsTab({
   wedding,
+  installments,
+  installmentsStatus,
+  onRetryInstallments,
   onToast,
 }: {
   wedding: WeddingDocument;
+  installments: InstallmentDocument[];
+  installmentsStatus: 'loading' | 'ready' | 'error';
+  onRetryInstallments: () => void;
   onToast: (m: string, t: 'success' | 'error') => void;
 }) {
   const [advanceRupees, setAdvanceRupees] = useState('');
   const [settingAdvance, setSettingAdvance] = useState(false);
-  const [installments, setInstallments] = useState<InstallmentDocument[]>([]);
   const [showInstForm, setShowInstForm] = useState(false);
   const [showRecord, setShowRecord] = useState(false);
-
-  useEffect(() => {
-    const unsub = onSnapshot(
-      query(
-        collection(clientDb, 'installments'),
-        where('weddingId', '==', wedding.id),
-        orderBy('installmentNumber', 'asc'),
-      ),
-      (snap) => {
-        setInstallments(
-          snap.docs.map(
-            (d) => ({ id: d.id, ...d.data() } as InstallmentDocument),
-          ),
-        );
-      },
-    );
-    return () => unsub();
-  }, [wedding.id]);
 
   async function setAdvance() {
     const rupees = parseFloat(advanceRupees);
@@ -2582,15 +2596,32 @@ function PaymentsTab({
   }
 
   // Computed totals
-  const total = wedding.quotation?.totalAmount ?? 0;
-  const advancePaid =
-    wedding.advance?.status === 'paid' ? wedding.advance.paidAmount ?? 0 : 0;
-  const installmentsPaid = installments
-    .filter((i) => i.status === 'paid')
-    .reduce((s, i) => s + i.amount, 0);
-  const received = advancePaid + installmentsPaid;
-  const outstanding = Math.max(0, total - received);
-  const receivedPct = total > 0 ? Math.round((received / total) * 100) : 0;
+  const payment = weddingPaymentSummary({
+    totalPaise: wedding.quotation?.totalAmount ?? 0,
+    advance: wedding.advance,
+    installments,
+  });
+  const {
+    totalPaise: total,
+    advancePaise: advancePaid,
+    installmentsPaise: installmentsPaid,
+    receivedPaise: received,
+    outstandingPaise: outstanding,
+    receivedPercent: receivedPct,
+  } = payment;
+
+  if (installmentsStatus !== 'ready') {
+    return (
+      <div role={installmentsStatus === 'error' ? 'alert' : 'status'} className="panel p-4 text-sm text-[#C9A84C]">
+        {installmentsStatus === 'loading'
+          ? 'Loading part payments before calculating received cash…'
+          : 'Could not load part payments. Payment totals are temporarily hidden.'}
+        {installmentsStatus === 'error' && (
+          <button type="button" className="btn-subtle ml-3 px-3 py-1" onClick={onRetryInstallments}>Retry</button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-[14px]">

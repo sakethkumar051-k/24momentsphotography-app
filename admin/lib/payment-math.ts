@@ -93,6 +93,46 @@ export function computeReceived(input: {
   );
 }
 
+/** A single summary for every display of a wedding's settlement. */
+export function weddingPaymentSummary(input: {
+  totalPaise: number;
+  advance?: {
+    status?: string | null;
+    paidAmount?: number | null;
+    amount?: number | null;
+  } | null;
+  installments?: Array<{ status?: string | null; amount?: number | null }>;
+}) {
+  const totalPaise = Math.max(0, Math.round(input.totalPaise));
+  const advancePaise = advancePaidPaise(input.advance);
+  const installmentsPaise = installmentsPaidPaise(input.installments);
+  const receivedPaise = advancePaise + installmentsPaise;
+  return {
+    totalPaise,
+    advancePaise,
+    installmentsPaise,
+    receivedPaise,
+    outstandingPaise: Math.max(0, totalPaise - receivedPaise),
+    receivedPercent:
+      totalPaise > 0 ? Math.round((receivedPaise / totalPaise) * 100) : 0,
+  };
+}
+
+/** Keep paise exact in cash-entry fields; never round whole rupees. */
+export function paiseForInput(paise: number | null | undefined): string {
+  if (paise == null || !Number.isSafeInteger(paise) || paise < 0) return '';
+  const whole = Math.floor(paise / 100);
+  const cents = paise % 100;
+  return cents ? `${whole}.${String(cents).padStart(2, '0')}` : String(whole);
+}
+
+export function parseRupeesInput(value: string): number | null {
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
+  if (!match) return null;
+  const paise = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+  return Number.isSafeInteger(paise) && paise > 0 ? paise : null;
+}
+
 export function computeOutstanding(input: {
   totalPaise: number;
   advance?: {

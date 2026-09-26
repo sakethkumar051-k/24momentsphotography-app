@@ -149,14 +149,20 @@ export default function WeddingInquiryScreen() {
   }
 
   function openDatePicker(target: typeof pickerTarget) {
-    setPickerDraft(new Date());
+    if (!target) return;
+    const existing =
+      target.kind === 'main' ? weddingDate : events[target.key].date;
+    setPickerDraft(existing ?? new Date());
     setPickerTarget(target);
   }
 
-  function confirmDatePicker() {
+  function confirmDatePicker(selectedDate?: Date) {
     if (!pickerTarget) return;
-    if (pickerTarget.kind === 'main') setWeddingDate(pickerDraft);
-    else updateEvent(pickerTarget.key, 'date', pickerDraft);
+    // Android supplies the picked date in this callback. Reading pickerDraft
+    // immediately after setPickerDraft would use the previous render's value.
+    const confirmed = selectedDate ?? pickerDraft;
+    if (pickerTarget.kind === 'main') setWeddingDate(confirmed);
+    else updateEvent(pickerTarget.key, 'date', confirmed);
     setPickerTarget(null);
   }
 
@@ -855,7 +861,7 @@ function DatePickerModal({
   value: Date;
   onChange: (d: Date) => void;
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: (selectedDate?: Date) => void;
 }) {
   if (Platform.OS === 'android') {
     return (
@@ -864,9 +870,9 @@ function DatePickerModal({
         mode="date"
         display="default"
         minimumDate={new Date()}
-        onChange={(_, d) => {
-          if (d) onChange(d);
-          onConfirm();
+        onChange={(event, d) => {
+          if (event.type === 'set' && d) onConfirm(d);
+          else onCancel();
         }}
       />
     );
@@ -880,7 +886,7 @@ function DatePickerModal({
               <Text style={styles.modalCancel}>Cancel</Text>
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Select Date</Text>
-            <TouchableOpacity onPress={onConfirm}>
+            <TouchableOpacity onPress={() => onConfirm()}>
               <Text style={styles.modalDone}>Done</Text>
             </TouchableOpacity>
           </View>

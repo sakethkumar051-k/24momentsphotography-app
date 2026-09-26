@@ -11,141 +11,188 @@ const Schema = z.object({
   target: z.enum(['advance', 'balance', 'installment']),
   installmentId: z.string().min(1).optional(),
   amount: z.number().int().positive(),
-  // Cash-only: a one-member enum tuple does not type-check as z.enum().
+  // Current clients send a UUID so an uncertain retry returns the first result.
+  // Old clients may omit it; paid-state checks still prevent a second settlement.
+  idempotencyKey: z.string().uuid().optional(),
   method: z.literal('cash').default('cash'),
   reference: z.string().trim().max(80).optional().default(''),
   note: z.string().trim().max(500).optional().default(''),
   receivedAt: z.string().datetime().optional(),
 });
 
-/**
- * Record cash received at the studio or venue. This is the only way money
- * is marked paid — there is no online checkout.
- */
+/** Record a scheduled cash target and its ledger entry atomically. */
 export const POST = defineFn(
   async (ctx, input) => {
     if (input.target === 'installment' && !input.installmentId) {
       throw new FnError('Choose which installment this payment settles');
     }
-
-    const collectionName =
-      input.parentType === 'booking' ? 'bookings' : 'weddings';
+    const collectionName = input.parentType === 'booking' ? 'bookings' : 'weddings';
     const parentRef = adminDb.collection(collectionName).doc(input.parentId);
-    const parentSnap = await parentRef.get();
-    if (!parentSnap.exists) {
-      throw new FnError(
-        input.parentType === 'booking' ? 'Booking not found' : 'Wedding not found',
-        404,
-      );
-    }
-    const parent = parentSnap.data()!;
-    const receivedAt = input.receivedAt ? new Date(input.receivedAt) : new Date();
-    const method = input.method ?? 'cash';
-    const methodLabel = METHOD_LABELS[method];
-    const rupees = (input.amount / 100).toLocaleString('en-IN');
-
-    if (input.target === 'advance') {
-      if (parent.advance?.status === 'paid') {
-        throw new FnError('The advance is already marked paid', 409);
-      }
-      await parentRef.update({
-        status:
-          input.parentType === 'booking'
-            ? parent.status === 'pending'
-              ? 'confirmed'
-              : parent.status
-            : 'active',
-        'advance.status': 'paid',
-        'advance.amount': parent.advance?.amount ?? input.amount,
-        'advance.paidAmount': input.amount,
-        'advance.paidAt': receivedAt,
-        'advance.offlineMethod': input.method,
-        'advance.offlineReference': input.reference || null,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    } else if (input.target === 'installment') {
-      const instRef = adminDb
-        .collection('installments')
-        .doc(input.installmentId!);
-      const instSnap = await instRef.get();
-      if (!instSnap.exists) throw new FnError('Installment not found', 404);
-      const inst = instSnap.data()!;
-      if (inst.status === 'paid') {
-        throw new FnError('That installment is already marked paid', 409);
-      }
-      const belongs =
-        input.parentType === 'booking'
-          ? inst.bookingId === input.parentId
-          : inst.weddingId === input.parentId;
-      if (!belongs) {
-        throw new FnError('That installment belongs to a different record', 409);
-      }
-
-      await instRef.update({
-        status: 'paid',
-        paidAt: receivedAt,
-        offlineMethod: input.method,
-        offlineReference: input.reference || null,
-      });
-      await parentRef.update({
-        paidInstallmentsCount: FieldValue.increment(1),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    } else {
-      if (input.parentType !== 'booking') {
-        throw new FnError(
-          'Weddings are settled through the advance and installments',
-        );
-      }
-      if (parent.paymentStatus === 'paid') {
-        throw new FnError('This booking is already marked paid', 409);
-      }
-      await parentRef.update({
-        paymentStatus: 'paid',
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    }
-
-    await adminDb.collection('payments').add({
-      bookingId: input.parentType === 'booking' ? input.parentId : null,
-      weddingId: input.parentType === 'wedding' ? input.parentId : null,
+    const paymentRef = input.idempotencyKey
+      ? adminDb.collection('payments').doc(`offline_${input.idempotencyKey}`)
+      : adminDb.collection('payments').doc();
+    const installmentRef = input.installmentId
+      ? adminDb.collection('installments').doc(input.installmentId)
+      : null;
+    const requestFingerprint = JSON.stringify({
+      uid: ctx.uid,
       parentType: input.parentType,
       parentId: input.parentId,
-      customerId: parent.customerId ?? null,
-      amount: input.amount,
-      currency: 'INR',
-      source: 'offline',
-      gateway: 'cash',
-      offlineMethod: input.method,
-      offlineReference: input.reference || null,
       target: input.target,
       installmentId: input.installmentId ?? null,
-      razorpayOrderId: null,
-      razorpayPaymentId: null,
-      razorpaySignature: null,
-      status: 'paid',
-      failureReason: null,
-      note: input.note || '',
-      recordedByUid: ctx.uid,
-      createdAt: FieldValue.serverTimestamp(),
-      paidAt: receivedAt,
+      amount: input.amount,
+      method: input.method,
+      reference: input.reference,
+      note: input.note,
+      receivedAt: input.receivedAt ?? null,
+    });
+    const receivedAt = input.receivedAt ? new Date(input.receivedAt) : new Date();
+
+    const outcome = await adminDb.runTransaction(async (tx) => {
+      // Firestore transactions must finish all reads before any write.
+      const prior = await tx.get(paymentRef);
+      if (prior.exists) {
+        if (prior.data()?.requestFingerprint !== requestFingerprint) {
+          throw new FnError('This cash request key was used for different details', 409);
+        }
+        return { alreadyRecorded: true, customerId: null as string | null };
+      }
+      const parentSnap = await tx.get(parentRef);
+      if (!parentSnap.exists) {
+        throw new FnError(input.parentType === 'booking' ? 'Booking not found' : 'Wedding not found', 404);
+      }
+      const parent = parentSnap.data()!;
+      const installmentSnap = installmentRef && input.target === 'installment'
+        ? await tx.get(installmentRef)
+        : null;
+      const bookingInstallments = input.target === 'balance' && input.parentType === 'booking'
+        ? await tx.get(adminDb.collection('installments').where('bookingId', '==', input.parentId))
+        : null;
+
+      if (input.target === 'advance') {
+        if (parent.advance?.status === 'paid') {
+          throw new FnError('The advance is already marked paid', 409);
+        }
+        const due = parent.advance?.amount;
+        if (!Number.isSafeInteger(due) || due <= 0) {
+          throw new FnError('Set an advance amount before recording cash');
+        }
+        if (input.amount !== due) {
+          throw new FnError('Cash amount must match the advance due');
+        }
+        tx.update(parentRef, {
+          status: input.parentType === 'booking'
+            ? parent.status === 'pending' ? 'confirmed' : parent.status
+            : 'active',
+          'advance.status': 'paid',
+          'advance.paidAmount': input.amount,
+          'advance.paidAt': receivedAt,
+          'advance.offlineMethod': input.method,
+          'advance.offlineReference': input.reference || null,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      } else if (input.target === 'installment') {
+        if (!installmentSnap?.exists || !installmentRef) {
+          throw new FnError('Installment not found', 404);
+        }
+        const installment = installmentSnap.data()!;
+        if (installment.status === 'paid') {
+          throw new FnError('That installment is already marked paid', 409);
+        }
+        const belongs = input.parentType === 'booking'
+          ? installment.bookingId === input.parentId
+          : installment.weddingId === input.parentId;
+        if (!belongs) {
+          throw new FnError('That installment belongs to a different record', 409);
+        }
+        if (!Number.isSafeInteger(installment.amount) || input.amount !== installment.amount) {
+          throw new FnError('Cash amount must match this part payment');
+        }
+        tx.update(installmentRef, {
+          status: 'paid',
+          paidAt: receivedAt,
+          offlineMethod: input.method,
+          offlineReference: input.reference || null,
+        });
+        tx.update(parentRef, {
+          paidInstallmentsCount: FieldValue.increment(1),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      } else {
+        if (input.parentType !== 'booking') {
+          throw new FnError('Weddings are settled through the advance and installments');
+        }
+        if (parent.paymentStatus === 'paid') {
+          throw new FnError('This booking is already marked paid', 409);
+        }
+        const total = parent.quotation?.totalAmount ?? parent.price;
+        const advancePaid = parent.advance?.status === 'paid'
+          ? (parent.advance?.paidAmount ?? parent.advance?.amount ?? 0) : 0;
+        const installmentsPaid = bookingInstallments?.docs
+          .filter((doc) => doc.data().status === 'paid')
+          .reduce((sum, doc) => sum + (doc.data().amount ?? 0), 0) ?? 0;
+        const due = total - advancePaid - installmentsPaid;
+        if (!Number.isSafeInteger(total) || total <= 0 || !Number.isSafeInteger(due) || due <= 0) {
+          throw new FnError('No quoted balance is due on this booking');
+        }
+        if (input.amount !== due) {
+          throw new FnError('Cash amount must match the outstanding balance');
+        }
+        tx.update(parentRef, {
+          paymentStatus: 'paid',
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+
+      tx.create(paymentRef, {
+        bookingId: input.parentType === 'booking' ? input.parentId : null,
+        weddingId: input.parentType === 'wedding' ? input.parentId : null,
+        parentType: input.parentType,
+        parentId: input.parentId,
+        customerId: parent.customerId ?? null,
+        amount: input.amount,
+        currency: 'INR',
+        source: 'offline',
+        gateway: 'cash',
+        offlineMethod: input.method,
+        offlineReference: input.reference || null,
+        target: input.target,
+        installmentId: input.installmentId ?? null,
+        idempotencyKey: input.idempotencyKey ?? null,
+        requestFingerprint,
+        razorpayOrderId: null,
+        razorpayPaymentId: null,
+        razorpaySignature: null,
+        status: 'paid',
+        failureReason: null,
+        note: input.note || '',
+        recordedByUid: ctx.uid,
+        createdAt: FieldValue.serverTimestamp(),
+        paidAt: receivedAt,
+      });
+      return { alreadyRecorded: false, customerId: (parent.customerId ?? null) as string | null };
     });
 
-    if (parent.customerId) {
-      await sendPushNotification(
-        parent.customerId,
-        'Cash received',
-        `We received ₹${rupees} in ${methodLabel.toLowerCase()}. Thank you.`,
-        {
-          type: 'payment_confirmed',
-          ...(input.parentType === 'booking'
-            ? { bookingId: input.parentId }
-            : { weddingId: input.parentId }),
-        },
-      );
+    // A notification must not turn a committed payment into a retryable error.
+    if (!outcome.alreadyRecorded && outcome.customerId) {
+      try {
+        const rupees = (input.amount / 100).toLocaleString('en-IN');
+        await sendPushNotification(
+          outcome.customerId,
+          'Cash received',
+          `We received ₹${rupees} in ${METHOD_LABELS[input.method ?? 'cash'].toLowerCase()}. Thank you.`,
+          {
+            type: 'payment_confirmed',
+            ...(input.parentType === 'booking'
+              ? { bookingId: input.parentId }
+              : { weddingId: input.parentId }),
+          },
+        );
+      } catch (error) {
+        console.error('Cash recorded but customer notification failed', error);
+      }
     }
-
-    return { success: true, amount: input.amount, method: input.method };
+    return { success: true, amount: input.amount, method: input.method, alreadyRecorded: outcome.alreadyRecorded };
   },
   { schema: Schema, requireRole: 'admin' },
 );

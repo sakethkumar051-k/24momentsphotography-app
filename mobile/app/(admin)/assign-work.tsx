@@ -59,7 +59,12 @@ function parseYmdToMillis(ymd: string): number | null {
     0,
     0,
   );
-  if (Number.isNaN(d.getTime())) return null;
+  if (
+    Number.isNaN(d.getTime()) ||
+    d.getFullYear() !== Number(m[1]) ||
+    d.getMonth() !== Number(m[2]) - 1 ||
+    d.getDate() !== Number(m[3])
+  ) return null;
   return d.getTime();
 }
 

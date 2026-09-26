@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { callFn } from '@/lib/call-fn';
 import {
   ALBUM_STAGE_LABELS,
@@ -44,10 +44,18 @@ export function LifecycleStepper({
   onToast,
 }: Props) {
   const [updating, setUpdating] = useState(false);
+  const [savingTracking, setSavingTracking] = useState(false);
   const [picker, setPicker] = useState(false);
   const [tracking, setTracking] = useState<string>(
     lifecycle?.trackingNumber ?? '',
   );
+  const [savedTracking, setSavedTracking] = useState(lifecycle?.trackingNumber ?? '');
+  useEffect(() => {
+    const persisted = lifecycle?.trackingNumber ?? '';
+    setTracking(persisted);
+    setSavedTracking(persisted);
+  }, [lifecycle?.trackingNumber]);
+  const trackingDirty = tracking.trim() !== savedTracking.trim();
   const labels =
     track === 'album' ? ALBUM_STAGE_LABELS : DISK_DELIVERY_STAGE_LABELS;
   const order =
@@ -69,7 +77,6 @@ export function LifecycleStepper({
               track,
               stage,
             };
-      if (tracking.trim()) payload.trackingNumber = tracking.trim();
       await callFn('setLifecycleStage', payload);
       onToast(`${track === 'album' ? 'Album' : 'Disk'} → ${labels[stage as keyof typeof labels] ?? stage}`, 'success');
     } catch (err) {
@@ -78,6 +85,27 @@ export function LifecycleStepper({
       onToast(msg, 'error');
     } finally {
       setUpdating(false);
+    }
+  }
+
+  async function saveTracking(value: string) {
+    const normalized = value.trim();
+    setSavingTracking(true);
+    try {
+      const payload = target.kind === 'booking'
+        ? { target: 'booking', bookingId: target.bookingId, track, trackingNumber: normalized }
+        : {
+            target: 'weddingEvent', weddingId: target.weddingId,
+            eventId: target.eventId, track, trackingNumber: normalized,
+          };
+      await callFn('setTrackingNumber', payload);
+      setTracking(normalized);
+      setSavedTracking(normalized);
+      onToast(normalized ? 'Tracking saved' : 'Tracking cleared', 'success');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not save tracking', 'error');
+    } finally {
+      setSavingTracking(false);
     }
   }
 
@@ -98,6 +126,8 @@ export function LifecycleStepper({
         <div className="flex items-center gap-2">
           <input
             type="text"
+            aria-label={track === 'album' ? 'Album tracking number' : 'Disk tracking number'}
+            maxLength={100}
             value={tracking}
             onChange={(e) => setTracking(e.target.value)}
             placeholder={
@@ -107,14 +137,34 @@ export function LifecycleStepper({
             }
             className="flex-1 bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-1.5 text-xs text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
           />
+          <button
+            type="button"
+            onClick={() => saveTracking(tracking)}
+            disabled={!trackingDirty || savingTracking}
+            className="btn-outline py-1.5 px-3 text-xs disabled:opacity-40"
+          >
+            {savingTracking ? 'Saving…' : 'Save tracking'}
+          </button>
+          {!!savedTracking && (
+            <button
+              type="button"
+              onClick={() => saveTracking('')}
+              disabled={savingTracking}
+              className="btn-outline py-1.5 px-3 text-xs disabled:opacity-40"
+            >Clear</button>
+          )}
         </div>
+      )}
+
+      {trackingDirty && (
+        <p className="text-xs text-[#C9A84C]">Save or clear the tracking change before updating the stage.</p>
       )}
 
       <div className="flex flex-wrap gap-2">
         {next && (
           <button
             onClick={() => setStage(next)}
-            disabled={updating}
+            disabled={updating || savingTracking || trackingDirty}
             className="btn-gold py-1.5 px-3 text-xs flex items-center gap-1.5 disabled:opacity-40"
           >
             {updating ? (
@@ -128,7 +178,7 @@ export function LifecycleStepper({
         <div className="relative">
           <button
             onClick={() => setPicker((p) => !p)}
-            disabled={updating}
+            disabled={updating || savingTracking || trackingDirty}
             className="btn-outline py-1.5 px-3 text-xs flex items-center gap-1.5 disabled:opacity-40"
           >
             Set specific stage
