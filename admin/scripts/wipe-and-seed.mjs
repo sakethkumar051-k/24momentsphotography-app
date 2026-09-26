@@ -6,6 +6,7 @@
  *  - customers, work assignments, gear, disks, payments ledger
  *
  * Usage (from repo root):
+ *   node --env-file=admin/.env.local admin/scripts/wipe-and-seed.mjs --wipe-only
  *   node --env-file=admin/.env.local admin/scripts/wipe-and-seed.mjs
  *
  * Requires FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY
@@ -106,6 +107,9 @@ if (!admin.apps.length) {
       clientEmail: CLIENT_EMAIL,
       privateKey: PRIVATE_KEY,
     }),
+    storageBucket:
+      process.env.FIREBASE_STORAGE_BUCKET ||
+      `${PROJECT_ID}.firebasestorage.app`,
   });
 }
 
@@ -164,44 +168,50 @@ async function deleteWeddingEvents() {
   console.log(`  wiped events (collectionGroup): ${total}`);
 }
 
-async function wipe() {
-  console.log('\n=== WIPE (keep admin users) ===');
-  const collections = [
-    'bookings',
-    'weddings',
-    'installments',
-    'payments',
-    'workAssignments',
-    'workLogs',
-    'storageRecords',
-    'gearAssets',
-    'gearCheckouts',
-    'deliveries',
-    'ratings',
-    'notifications',
-    'certificates',
-    'changeRequests',
-    'packages',
-    'invoices',
-  ];
-  for (const c of collections) await deleteCollection(c);
-  await deleteWeddingEvents();
+async function isAdminUser(uid, claimsRole) {
+  const snap = await db.collection('users').doc(uid).get();
+  const role = snap.data()?.role || claimsRole;
+  return role === 'admin';
+}
 
-  // messages under bookings — already deleted with bookings; try top-level
+async function wipeStorage() {
   try {
-    await deleteCollection('messages');
-  } catch {
-    /* ok */
+    const bucket = admin.storage().bucket();
+    const [files] = await bucket.getFiles({ autoPaginate: true });
+    if (!files.length) {
+      console.log('  storage: empty');
+      return;
+    }
+    await bucket.deleteFiles({ prefix: '', force: true });
+    console.log(`  wiped storage files: ${files.length}`);
+  } catch (err) {
+    console.log(`  storage wipe skipped: ${err.message}`);
+  }
+}
+
+async function wipe() {
+  console.log('\n=== WIPE (keep admin users + studio settings) ===');
+  const roots = await db.listCollections();
+  for (const col of roots) {
+    if (col.id === 'users' || col.id === 'settings') {
+      console.log(`  keep ${col.id}`);
+      continue;
+    }
+    const docs = await col.listDocuments();
+    let total = 0;
+    for (const ref of docs) {
+      await db.recursiveDelete(ref);
+      total += 1;
+    }
+    console.log(`  wiped ${col.id}: ${total} docs (recursive)`);
   }
 
-  // Auth + Firestore users except admin
   const usersSnap = await db.collection('users').get();
   let kept = 0;
   let removed = 0;
   for (const d of usersSnap.docs) {
-    const role = d.data()?.role;
-    if (role === 'admin') {
-      kept++;
+    if (d.data()?.role === 'admin') {
+      kept += 1;
       continue;
     }
     try {
@@ -210,15 +220,27 @@ async function wipe() {
       /* may already be gone */
     }
     await d.ref.delete();
-    removed++;
+    removed += 1;
   }
-  console.log(`  users kept(admin)=${kept} removed=${removed}`);
 
-  try {
-    await db.collection('counters').doc('invoices').delete();
-  } catch {
-    /* ok */
-  }
+  let pageToken;
+  do {
+    const page = await auth.listUsers(1000, pageToken);
+    for (const user of page.users) {
+      if (await isAdminUser(user.uid, user.customClaims?.role)) continue;
+      try {
+        await auth.deleteUser(user.uid);
+      } catch {
+        /* gone */
+      }
+      await db.collection('users').doc(user.uid).delete();
+      removed += 1;
+    }
+    pageToken = page.pageToken;
+  } while (pageToken);
+
+  console.log(`  users kept(admin)=${kept} removed=${removed}`);
+  await wipeStorage();
 }
 
 async function ensureUser({ email, password, name, phone, role }) {
@@ -1552,7 +1574,12 @@ async function seedCrewInbox() {
 
 async function main() {
   const arg = process.argv[2];
-  if (arg === '--invoices') {
+  if (arg === '--wipe-only') {
+    assertWipeAllowed(PROJECT_ID);
+    console.log(`Target Firebase project: ${PROJECT_ID} (wipe only, keep admin)`);
+    await wipe();
+    console.log('\n=== CLEAN ===');
+  } else if (arg === '--invoices') {
     console.log('GST invoices are no longer used. Seeding reviewer sandbox only.');
     console.log(`Target Firebase project: ${PROJECT_ID}`);
     await seedReviewer();
