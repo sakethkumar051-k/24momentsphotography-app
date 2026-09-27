@@ -1,8 +1,16 @@
 # Used by EAS instead of .gitignore. google-services.json is uploaded to
 # the build machine so Gradle can find it. It stays gitignored.
+# EAS uploads the monorepo root; these sibling projects and presentation
+# artifacts are not dependencies of the mobile app.
+/admin
+/functions
+/client-demo
+/product-review
+/design-handoff
 node_modules
 .expo
 dist
+tests
 android
 ios
 .env

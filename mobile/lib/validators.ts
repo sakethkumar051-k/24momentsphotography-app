@@ -38,6 +38,31 @@ export function isValidHHmm(input: string): boolean {
   return h >= 0 && h <= 23 && m >= 0 && m <= 59;
 }
 
+/** Inquiry event times may be unknown; if supplied, require a complete valid pair. */
+export function isValidOptionalTimeRange(start: string, end: string): boolean {
+  const hasStart = start.trim().length > 0;
+  const hasEnd = end.trim().length > 0;
+  if (!hasStart && !hasEnd) return true;
+  return hasStart && hasEnd && isValidHHmm(start) && isValidHHmm(end);
+}
+
+/** Parse a local YYYY-MM-DD calendar day without accepting JS rollover. */
+export function parseYmdToMillis(ymd: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day, 12, 0, 0, 0);
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) return null;
+  return date.getTime();
+}
+
 export function phoneError(
   input: string,
   opts?: { optional?: boolean },

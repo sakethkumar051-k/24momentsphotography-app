@@ -39,7 +39,7 @@ import {
 import type { WeddingEventType } from '../../types';
 import { log } from '@/lib/log';
 import {
-  isValidHHmm,
+  isValidOptionalTimeRange,
   locationError,
   nameError,
   normalizeIndianMobile,
@@ -124,8 +124,7 @@ export default function WeddingInquiryScreen() {
     enabledEvents.every(
       (k) =>
         events[k].date !== null &&
-        isValidHHmm(events[k].startTime) &&
-        isValidHHmm(events[k].endTime),
+        isValidOptionalTimeRange(events[k].startTime, events[k].endTime),
     );
 
   function toggleEvent(key: WeddingEventType) {
@@ -671,7 +670,7 @@ function Step2({
                   </View>
                 </View>
                 <Text style={styles.fieldHintSmall}>
-                  24-hour time, like 14:00
+                  Times are optional. If known, enter both in 24-hour time, like 14:00.
                 </Text>
 
                 <Text style={styles.fieldLabelSmall}>Location</Text>

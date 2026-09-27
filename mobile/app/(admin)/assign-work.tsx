@@ -32,6 +32,7 @@ import {
 import { COLORS, FONTS } from '../../constants';
 import type { UserDocument, UserRole } from '../../types';
 import { log } from '@/lib/log';
+import { parseYmdToMillis } from '../../lib/validators';
 
 const CREW_ROLES: UserRole[] = [
   'photographer',
@@ -45,27 +46,6 @@ type ParentType = 'booking' | 'weddingEvent';
 function todayYmd() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function parseYmdToMillis(ymd: string): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
-  if (!m) return null;
-  const d = new Date(
-    Number(m[1]),
-    Number(m[2]) - 1,
-    Number(m[3]),
-    12,
-    0,
-    0,
-    0,
-  );
-  if (
-    Number.isNaN(d.getTime()) ||
-    d.getFullYear() !== Number(m[1]) ||
-    d.getMonth() !== Number(m[2]) - 1 ||
-    d.getDate() !== Number(m[3])
-  ) return null;
-  return d.getTime();
 }
 
 export default function AdminAssignWorkScreen() {
