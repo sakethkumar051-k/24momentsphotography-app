@@ -39,6 +39,7 @@ import {
 import type { WeddingEventType } from '../../types';
 import { log } from '@/lib/log';
 import {
+  digitsOnly,
   isValidOptionalTimeRange,
   locationError,
   nameError,
@@ -108,6 +109,7 @@ export default function WeddingInquiryScreen() {
     null | { kind: 'main' } | { kind: 'event'; key: WeddingEventType }
   >(null);
   const [pickerDraft, setPickerDraft] = useState<Date>(new Date());
+  const [expandedEvent, setExpandedEvent] = useState<WeddingEventType | null>('wedding');
 
   const canProceed1 =
     !nameError(brideName) &&
@@ -129,6 +131,7 @@ export default function WeddingInquiryScreen() {
 
   function toggleEvent(key: WeddingEventType) {
     if (key === 'wedding') return; // wedding is required
+    setExpandedEvent((current) => current === key ? null : key);
     setEvents((prev) => ({
       ...prev,
       [key]: {
@@ -160,9 +163,52 @@ export default function WeddingInquiryScreen() {
     // Android supplies the picked date in this callback. Reading pickerDraft
     // immediately after setPickerDraft would use the previous render's value.
     const confirmed = selectedDate ?? pickerDraft;
-    if (pickerTarget.kind === 'main') setWeddingDate(confirmed);
+    if (pickerTarget.kind === 'main') {
+      setWeddingDate(confirmed);
+      setEvents((prev) => ({
+        ...prev,
+        wedding: {
+          ...prev.wedding,
+          date: !prev.wedding.date ||
+            (weddingDate && prev.wedding.date.getTime() === weddingDate.getTime())
+            ? confirmed
+            : prev.wedding.date,
+        },
+      }));
+    }
     else updateEvent(pickerTarget.key, 'date', confirmed);
     setPickerTarget(null);
+  }
+
+  function proceed() {
+    if (step === 1 && !canProceed1) {
+      const reason = nameError(brideName)
+        ? `Bride name: ${nameError(brideName)}`
+        : nameError(groomName)
+          ? `Groom name: ${nameError(groomName)}`
+          : !weddingDate
+            ? 'Select the main wedding date.'
+            : locationError(primaryLocation, 3)
+              ? `Venue: ${locationError(primaryLocation, 3)}`
+              : phoneError(brideSideContact, { optional: true })
+                ? `Bride contact: ${phoneError(brideSideContact, { optional: true })}`
+                : `Groom contact: ${phoneError(groomSideContact, { optional: true })}`;
+      Alert.alert('Complete couple details', reason);
+      return;
+    }
+    if (step === 2 && !canProceed2) {
+      const missing = enabledEvents.find((key) => !events[key].date ||
+        !isValidOptionalTimeRange(events[key].startTime, events[key].endTime));
+      if (missing) {
+        setExpandedEvent(missing);
+        Alert.alert('Check event details',
+          !events[missing].date
+            ? `Select a date for ${WEDDING_EVENT_FULL_LABELS[missing]}.`
+            : `Enter both valid times for ${WEDDING_EVENT_FULL_LABELS[missing]}, or leave both blank.`);
+      }
+      return;
+    }
+    if (step < 3) setStep((step + 1) as Step);
   }
 
   async function handleSubmit() {
@@ -349,6 +395,8 @@ export default function WeddingInquiryScreen() {
             <Step2
               events={events}
               toggleEvent={toggleEvent}
+              expandedEvent={expandedEvent}
+              setExpandedEvent={setExpandedEvent}
               openEventDate={(key) => openDatePicker({ kind: 'event', key })}
               updateEvent={updateEvent}
               deliverables={deliverables}
@@ -374,8 +422,7 @@ export default function WeddingInquiryScreen() {
         {step < 3 ? (
           <GoldButton
             title="Next"
-            onPress={() => setStep((step + 1) as Step)}
-            disabled={step === 1 ? !canProceed1 : !canProceed2}
+            onPress={proceed}
           />
         ) : (
           <GoldButton
@@ -493,8 +540,8 @@ function Step1({
       <LabeledInput
         label="Bride Side Contact"
         value={brideSideContact}
-        onChangeText={setBrideSideContact}
-        placeholder="+91 9XXXXXXXXX"
+        onChangeText={(value) => setBrideSideContact(digitsOnly(value).slice(0, 10))}
+        placeholder="10-digit mobile (optional)"
         keyboardType="phone-pad"
       />
 
@@ -509,8 +556,8 @@ function Step1({
       <LabeledInput
         label="Groom Side Contact"
         value={groomSideContact}
-        onChangeText={setGroomSideContact}
-        placeholder="+91 9XXXXXXXXX"
+        onChangeText={(value) => setGroomSideContact(digitsOnly(value).slice(0, 10))}
+        placeholder="10-digit mobile (optional)"
         keyboardType="phone-pad"
       />
 
@@ -541,6 +588,8 @@ function Step1({
 function Step2({
   events,
   toggleEvent,
+  expandedEvent,
+  setExpandedEvent,
   openEventDate,
   updateEvent,
   deliverables,
@@ -549,6 +598,8 @@ function Step2({
 }: {
   events: Record<WeddingEventType, EventDraft>;
   toggleEvent: (k: WeddingEventType) => void;
+  expandedEvent: WeddingEventType | null;
+  setExpandedEvent: (k: WeddingEventType | null) => void;
   openEventDate: (k: WeddingEventType) => void;
   updateEvent: <K extends keyof EventDraft>(
     k: WeddingEventType,
@@ -593,22 +644,30 @@ function Step2({
               checked && styles.eventCardActive,
             ]}
           >
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => toggleEvent(key)}
-              disabled={isRequired}
-              style={styles.eventHeader}
-            >
-              <View
+            <View style={styles.eventHeader}>
+              <TouchableOpacity
+                onPress={() => toggleEvent(key)}
+                disabled={isRequired}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked }}
+                accessibilityLabel={`Include ${WEDDING_EVENT_FULL_LABELS[key]}`}
+                style={styles.eventCheckTouch}
+              >
+                <View
                 style={[
                   styles.eventCheckbox,
                   checked && styles.eventCheckboxActive,
                 ]}
+                >
+                  {checked && <Ionicons name="checkmark" size={14} color={COLORS.bg} />}
+                </View>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.eventTitleTouch}
+                onPress={() => checked ? setExpandedEvent(expandedEvent === key ? null : key) : toggleEvent(key)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: checked && expandedEvent === key }}
               >
-                {checked && (
-                  <Ionicons name="checkmark" size={14} color={COLORS.bg} />
-                )}
-              </View>
               <Ionicons
                 name={
                   WEDDING_EVENT_ICONS[key] as keyof typeof Ionicons.glyphMap
@@ -628,9 +687,18 @@ function Step2({
               {isRequired && (
                 <Text style={styles.requiredTag}>Required</Text>
               )}
-            </TouchableOpacity>
+              {checked && <Ionicons name={expandedEvent === key ? 'chevron-up' : 'chevron-down'} size={17} color={COLORS.textSecondary} />}
+              </TouchableOpacity>
+            </View>
 
-            {checked && (
+            {checked && expandedEvent !== key && (
+              <Text style={styles.eventSummary}>
+                {draft.date ? formatDate(draft.date) : 'Date needed'}
+                {draft.location.trim() ? ` · ${draft.location.trim()}` : ''}
+              </Text>
+            )}
+
+            {checked && expandedEvent === key && (
               <View style={styles.eventInner}>
                 <Text style={styles.fieldLabelSmall}>Date</Text>
                 <TouchableOpacity
@@ -1071,6 +1139,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(201,168,76,0.05)',
   },
   eventHeader: { flexDirection: 'row', alignItems: 'center' },
+  eventCheckTouch: { minWidth: 38, minHeight: 42, justifyContent: 'center' },
+  eventTitleTouch: { flex: 1, minHeight: 42, flexDirection: 'row', alignItems: 'center' },
+  eventSummary: { color: COLORS.textSecondary, fontFamily: FONTS.body, fontSize: 12, marginLeft: 38, marginTop: 2 },
   eventCheckbox: {
     width: 22,
     height: 22,

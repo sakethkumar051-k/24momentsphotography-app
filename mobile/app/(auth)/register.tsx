@@ -326,7 +326,7 @@ export default function RegisterScreen() {
           })}
 
           {/* Phone */}
-          {renderInput('Phone Number', phone, setPhone, 'phone', {
+          {renderInput('Phone Number', phone, (value) => setPhone(normalizeIndianMobile(value).slice(0, 10)), 'phone', {
             placeholder: '98765 43210',
             delay: 400,
             keyboardType: 'phone-pad',

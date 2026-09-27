@@ -713,10 +713,7 @@ function UnlockedView({
 
   function toggleEvent(id: string) {
     setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+      return prev.has(id) ? new Set() : new Set([id]);
     });
   }
 
@@ -856,8 +853,8 @@ function UnlockedView({
                 key={`${tab}-${ev.id}`}
                 event={ev}
                 customerId={wedding.customerId}
-                expanded
-                onToggle={() => undefined}
+                expanded={expandedIds.has(ev.id)}
+                onToggle={() => toggleEvent(ev.id)}
                 fixedSide={tab}
               />
             ))
@@ -1092,7 +1089,8 @@ function EventCard({
           />
         </View>
         <Text style={styles.eventMeta}>
-          {date ? formatDate(date) : '—'} • {event.startTime}–{event.endTime}
+          {date ? formatDate(date) : 'Date not fixed'}
+          {event.startTime && event.endTime ? ` · ${event.startTime}–${event.endTime}` : ''}
         </Text>
         <Text style={styles.eventMeta} numberOfLines={1}>
           {event.location}

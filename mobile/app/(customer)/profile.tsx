@@ -378,13 +378,15 @@ function DetailRow({
         <TextInput
           style={styles.input}
           value={input}
-          onChangeText={onChange}
+          onChangeText={keyboardType === 'phone-pad'
+            ? (value) => onChange(value.replace(/\D/g, '').slice(0, 10))
+            : onChange}
           placeholderTextColor={COLORS.textTertiary}
           autoCorrect={false}
           autoCapitalize={autoCapitalize ?? 'none'}
           keyboardType={keyboardType ?? 'default'}
           editable={editable}
-          maxLength={keyboardType === 'phone-pad' ? 15 : 80}
+          maxLength={keyboardType === 'phone-pad' ? 10 : 80}
         />
       ) : (
         <Text

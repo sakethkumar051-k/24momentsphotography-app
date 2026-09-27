@@ -7,7 +7,7 @@ export function useScreenLayout() {
   const insets = useSafeAreaInsets();
   const compact = width < 380;
   const pad = compact ? 16 : 20;
-  const tabClear = Math.max(insets.bottom, 10) + 92;
+  const tabClear = Math.max(insets.bottom - 2, 4) + (compact ? 70 : 78);
   return {
     width,
     height,

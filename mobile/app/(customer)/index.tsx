@@ -154,7 +154,7 @@ export default function CustomerHomeScreen() {
           />
         }
       >
-        <View style={styles.topRow}>
+        <View style={[styles.topRow, { paddingHorizontal: layout.pad }]}>
           <View style={{ flex: 1 }}>
             <Text style={styles.greeting}>{greeting()}</Text>
             <Text style={styles.name} numberOfLines={1}>
@@ -174,7 +174,7 @@ export default function CustomerHomeScreen() {
         ) : (
           <>
             {activeWedding ? (
-              <View style={styles.block}>
+              <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
                 <Text style={styles.blockLabel}>Your wedding</Text>
                 <WeddingCard
                   summary={activeWedding}
@@ -191,7 +191,7 @@ export default function CustomerHomeScreen() {
                 />
               </View>
             ) : (
-              <View style={styles.block}>
+              <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
                 <Text style={styles.blockLabel}>Planning a wedding?</Text>
                 <Pressable
                   onPress={() => goToBook('wedding')}
@@ -223,7 +223,7 @@ export default function CustomerHomeScreen() {
             )}
 
             {topAction && !activeWedding ? (
-              <View style={styles.block}>
+              <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
                 <Text style={styles.blockLabel}>Do this next</Text>
                 <View style={styles.actionCard}>
                   <Text style={styles.actionContext} numberOfLines={1}>
@@ -252,7 +252,7 @@ export default function CustomerHomeScreen() {
             ) : null}
 
             {activeBookings.length > 0 ? (
-              <View style={styles.block}>
+              <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
                 <Text style={styles.blockLabel}>Your shoots</Text>
                 <View style={{ gap: 10 }}>
                   {activeBookings.slice(0, 4).map((b) => (
@@ -284,7 +284,7 @@ export default function CustomerHomeScreen() {
             ) : null}
 
             {hasLiveWork ? (
-              <View style={styles.block}>
+              <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
                 <Pressable
                   onPress={() => setShopOpen((v) => !v)}
                   style={({ pressed }) => [
@@ -304,14 +304,14 @@ export default function CustomerHomeScreen() {
                 {shopOpen ? <ServiceGrid onPick={goToBook} /> : null}
               </View>
             ) : (
-              <View style={styles.block}>
+              <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
                 <Text style={styles.blockLabel}>Book a shoot</Text>
                 <ServiceGrid onPick={goToBook} />
               </View>
             )}
 
             {!hasLiveWork ? (
-              <View style={styles.block}>
+              <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
                 <HelpCard />
               </View>
             ) : null}

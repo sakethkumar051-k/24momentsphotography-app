@@ -7,6 +7,7 @@ import {
   LayoutChangeEvent,
   Platform,
   Animated,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,6 +32,7 @@ interface TabItemProps {
   onPress: () => void;
   unreadCount?: number;
   showBadge?: boolean;
+  compact?: boolean;
 }
 
 function TabItem({
@@ -40,6 +42,7 @@ function TabItem({
   onPress,
   unreadCount = 0,
   showBadge = false,
+  compact = false,
 }: TabItemProps) {
   const lift = useRef(new Animated.Value(isFocused ? 1 : 0)).current;
 
@@ -57,7 +60,7 @@ function TabItem({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={isFocused ? { selected: true } : {}}
-      style={({ pressed }) => [styles.tabItem, pressed && { opacity: 0.7 }]}
+      style={({ pressed }) => [styles.tabItem, compact && styles.tabItemCompact, pressed && { opacity: 0.7 }]}
     >
       <View style={styles.iconWrap}>
         <Ionicons
@@ -75,7 +78,7 @@ function TabItem({
       </View>
       {!!label && (
         <Text
-          style={[styles.tabLabel, isFocused && styles.tabLabelOn]}
+          style={[styles.tabLabel, compact && styles.tabLabelCompact, isFocused && styles.tabLabelOn]}
           numberOfLines={1}
           maxFontSizeMultiplier={MAX_FONT_SCALE}
         >
@@ -123,6 +126,8 @@ export default function FloatingCircleTabBar({
   getLabel,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const compact = width < 380;
   const { unreadCount } = useNotifications();
   const onHeightChange = useContext(BottomTabBarHeightCallbackContext);
   const hidden =
@@ -140,10 +145,10 @@ export default function FloatingCircleTabBar({
 
   return (
     <View
-      style={[styles.wrap, { paddingBottom: Math.max(insets.bottom - 2, 4) }]}
+      style={[styles.wrap, compact && styles.wrapCompact, { paddingBottom: Math.max(insets.bottom - 2, 4) }]}
       onLayout={onLayout}
     >
-      <View style={styles.bar}>
+      <View style={[styles.bar, compact && styles.barCompact]}>
         {Platform.OS === 'ios' ? (
           <BlurView
             intensity={40}
@@ -188,6 +193,7 @@ export default function FloatingCircleTabBar({
                   unreadCount={
                     route.name === 'notifications' ? unreadCount : 0
                   }
+                  compact={compact}
                 />
               );
             },
@@ -204,6 +210,7 @@ const styles = StyleSheet.create({
     paddingTop: 6,
     paddingHorizontal: 10,
   },
+  wrapCompact: { paddingHorizontal: 4 },
   bar: {
     width: '100%',
     maxWidth: 520,
@@ -222,6 +229,7 @@ const styles = StyleSheet.create({
       default: {},
     }),
   },
+  barCompact: { minHeight: 58, borderRadius: 17 },
   barFill: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor:
@@ -248,6 +256,7 @@ const styles = StyleSheet.create({
     gap: 3,
     paddingTop: 4,
   },
+  tabItemCompact: { minHeight: 46, gap: 1, paddingTop: 2 },
   iconWrap: {
     width: 24,
     height: 24,
@@ -260,6 +269,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     letterSpacing: 0.1,
   },
+  tabLabelCompact: { fontSize: 10, letterSpacing: 0 },
   tabLabelOn: {
     fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,

@@ -237,11 +237,11 @@ export default function PhotographerProfileScreen() {
                 <TextInput
                   style={styles.textInput}
                   value={phone}
-                  onChangeText={setPhone}
+                  onChangeText={(value) => setPhone(value.replace(/\D/g, '').slice(0, 10))}
                   placeholderTextColor="#4A4A5A"
                   keyboardType="phone-pad"
                   returnKeyType="done"
-                  maxLength={15}
+                  maxLength={10}
                   editable={!saving}
                 />
               ) : (

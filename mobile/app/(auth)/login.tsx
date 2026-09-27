@@ -8,10 +8,11 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Dimensions,
+  useWindowDimensions,
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import {
@@ -24,8 +25,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { GoldButton, BrandLogo } from '../../components/ui';
 import { StaggerFadeIn, ErrorBannerAnim } from '../../components/auth/AuthEntrance';
 import { COLORS, FONTS, RADIUS, TYPE } from '../../constants';
-
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 function mapFirebaseError(code: string): string {
   switch (code) {
@@ -61,6 +60,10 @@ function FilmSprockets({ side }: { side: 'left' | 'right' }) {
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const compact = height - insets.top - insets.bottom < 760;
+  const veryCompact = height - insets.top - insets.bottom < 650;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -115,25 +118,25 @@ export default function LoginScreen() {
         <FilmSprockets side="right" />
 
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, compact && styles.scrollContentCompact]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          <StaggerFadeIn style={styles.logoSection} duration={600} offsetY={20}>
-            <BrandLogo variant="auth" />
+          <StaggerFadeIn style={[styles.logoSection, compact && styles.logoSectionCompact]} duration={600} offsetY={20}>
+            <BrandLogo variant="auth" imageStyle={compact ? { width: veryCompact ? 82 : 108, height: veryCompact ? 92 : 121 } : undefined} />
             <Text style={styles.heroTagline}>
               Capturing moments. Defining legacies.
             </Text>
             <View style={styles.goldRule} />
           </StaggerFadeIn>
 
-          <StaggerFadeIn delay={180} duration={520} offsetY={24} style={styles.formWrap}>
+          <StaggerFadeIn delay={180} duration={520} offsetY={24} style={[styles.formWrap, compact && styles.formWrapCompact]}>
             <View style={styles.frame}>
-              <View style={styles.frameInner}>
+              <View style={[styles.frameInner, compact && styles.frameInnerCompact]}>
                 <Text style={styles.kicker}>THE STUDIO</Text>
                 <Text style={styles.welcomeText}>Welcome back</Text>
-                <Text style={styles.subtitleText}>
+                <Text style={[styles.subtitleText, compact && styles.subtitleTextCompact]}>
                   Sign in to follow your bookings and cash payments.
                 </Text>
 
@@ -210,7 +213,7 @@ export default function LoginScreen() {
                 </StaggerFadeIn>
 
                 <TouchableOpacity
-                  style={styles.forgotRow}
+                  style={[styles.forgotRow, compact && styles.forgotRowCompact]}
                   disabled={loading}
                   onPress={async () => {
                     if (loading) return;
@@ -254,7 +257,7 @@ export default function LoginScreen() {
                   <Text style={styles.errorText}>{error}</Text>
                 </ErrorBannerAnim>
 
-                <View style={styles.dividerRow}>
+                <View style={[styles.dividerRow, compact && styles.dividerRowCompact]}>
                   <View style={styles.dividerLine} />
                   <Text style={styles.dividerText}>or</Text>
                   <View style={styles.dividerLine} />
@@ -289,9 +292,10 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    minHeight: SCREEN_HEIGHT * 0.92,
-    paddingBottom: 28,
+    justifyContent: 'center',
+    paddingBottom: 16,
   },
+  scrollContentCompact: { paddingBottom: 6 },
   sprocketCol: {
     position: 'absolute',
     top: 24,
@@ -313,6 +317,7 @@ const styles = StyleSheet.create({
     paddingTop: 28,
     paddingBottom: 8,
   },
+  logoSectionCompact: { paddingTop: 4, paddingBottom: 0 },
   heroTagline: {
     marginTop: 12,
     color: 'rgba(232,220,196,0.72)',
@@ -330,6 +335,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
     paddingTop: 10,
   },
+  formWrapCompact: { paddingTop: 4, paddingHorizontal: 20 },
   frame: {
     borderWidth: 1,
     borderColor: 'rgba(201,168,76,0.28)',
@@ -342,6 +348,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 22,
   },
+  frameInnerCompact: { paddingVertical: 12, paddingHorizontal: 14 },
   kicker: {
     fontSize: TYPE.caption,
     fontFamily: FONTS.bodySemiBold,
@@ -363,6 +370,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     marginBottom: 18,
   },
+  subtitleTextCompact: { marginBottom: 7, lineHeight: 18 },
   inputLabel: {
     fontSize: TYPE.caption,
     fontFamily: FONTS.bodyMedium,
@@ -403,6 +411,7 @@ const styles = StyleSheet.create({
     minHeight: 36,
     justifyContent: 'center',
   },
+  forgotRowCompact: { marginTop: 3, marginBottom: 7 },
   forgotText: {
     fontSize: TYPE.bodySm,
     fontFamily: FONTS.bodyMedium,
@@ -429,6 +438,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginVertical: 18,
   },
+  dividerRowCompact: { marginVertical: 7 },
   dividerLine: {
     flex: 1,
     height: 1,
