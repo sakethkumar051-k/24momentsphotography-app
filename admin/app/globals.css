@@ -572,3 +572,7 @@ input[type=checkbox], input[type=radio] { accent-color: #C9A84C; width: 18px; he
   .studio-live-card-header > * { width: 100%; }
   .studio-detail-stats { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
 }
+
+/* Native date and time controls must match the dark studio surfaces. */
+input[type="date"], input[type="time"], input[type="datetime-local"] { color-scheme: dark; }
+input::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; }

@@ -6,18 +6,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   collection,
   doc,
-  getDoc,
   getDocs,
   limit,
   onSnapshot,
   orderBy,
   query,
   where,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  serverTimestamp,
-  Timestamp,
 } from 'firebase/firestore';
 import { callFn } from '@/lib/call-fn';
 import { clientDb } from '@/lib/firebase-client';
@@ -1316,6 +1310,19 @@ function pickDefaultExpandedEventId(
   return events[0].id;
 }
 
+function useWeddingEvents(weddingId: string) {
+  return useQuery<WeddingEventDocument[]>({
+    queryKey: ['wedding-events', weddingId],
+    queryFn: async () => {
+      const response = await fetch('/api/admin/wedding-events?weddingId=' + encodeURIComponent(weddingId), { credentials: 'include', cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not load functions');
+      return reviveTimestamps(data.events);
+    },
+    refetchInterval: 15000,
+  });
+}
+
 function EventsTab({
   weddingId,
   onToast,
@@ -1337,31 +1344,18 @@ function EventsTab({
     setExpandedIds(new Set());
   }, [weddingId]);
 
+  const eventQuery = useWeddingEvents(weddingId);
+  const queryClient = useQueryClient();
   useEffect(() => {
-    const unsub = onSnapshot(
-      query(
-        collection(clientDb, 'weddings', weddingId, 'events'),
-        orderBy('eventDate', 'asc'),
-      ),
-      (snap) => {
-        const next = snap.docs.map(
-          (d) => ({ id: d.id, ...d.data() } as WeddingEventDocument),
-        );
-        setEvents(next);
-        setLoading(false);
-        if (!seededExpand.current && next.length > 0) {
-          const id = pickDefaultExpandedEventId(next);
-          if (id) setExpandedIds(new Set([id]));
-          seededExpand.current = true;
-        }
-      },
-      (err) => {
-        console.warn('events listener', err);
-        setLoading(false);
-      },
-    );
-    return () => unsub();
-  }, [weddingId]);
+    const next = eventQuery.data ?? [];
+    setEvents(next);
+    setLoading(eventQuery.isLoading);
+    if (!seededExpand.current && next.length > 0) {
+      const id = pickDefaultExpandedEventId(next);
+      if (id) setExpandedIds(new Set([id]));
+      seededExpand.current = true;
+    }
+  }, [eventQuery.data, eventQuery.isLoading]);
 
   function toggleEvent(id: string) {
     setExpandedIds((prev) => {
@@ -1414,6 +1408,7 @@ function EventsTab({
         />
       </div>
 
+      {eventQuery.isError && <div role="alert" className="panel p-4">Could not load wedding functions. <button className="text-gold underline" onClick={() => eventQuery.refetch()}>Try again</button></div>}
       {/* Function timeline panel */}
       <WPanel
         title="Function timeline"
@@ -1484,6 +1479,7 @@ function EventsTab({
               'success',
             );
             setEditor(null);
+            void queryClient.invalidateQueries({ queryKey: ['wedding-events', weddingId] });
           }}
           onError={(msg) => onToast(msg, 'error')}
         />
@@ -1548,6 +1544,7 @@ function EventDetail({
 }) {
   const [teamModal, setTeamModal] = useState<null | 'bride' | 'groom'>(null);
   const [deleting, setDeleting] = useState(false);
+  const queryClient = useQueryClient();
   const date = event.eventDate?.toDate?.();
   const title =
     event.customLabel || EVENT_LABELS[event.eventType] || event.eventType;
@@ -1561,7 +1558,10 @@ function EventDetail({
       return;
     setDeleting(true);
     try {
-      await deleteDoc(doc(clientDb, 'weddings', weddingId, 'events', event.id));
+      const response = await fetch('/api/admin/wedding-events?weddingId=' + encodeURIComponent(weddingId) + '&eventId=' + encodeURIComponent(event.id), { method: 'DELETE', credentials: 'include' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not delete the function');
+      void queryClient.invalidateQueries({ queryKey: ['wedding-events', weddingId] });
       onToast('Event deleted', 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not delete';
@@ -1750,6 +1750,7 @@ function EventDetail({
           onClose={() => setTeamModal(null)}
           onSaved={() => {
             setTeamModal(null);
+            void queryClient.invalidateQueries({ queryKey: ['wedding-events', weddingId] });
             onToast(
               `${teamModal === 'bride' ? 'Bride' : 'Groom'} side team saved`,
               'success',
@@ -1796,6 +1797,7 @@ function EventEditorModal({
   onError: (msg: string) => void;
 }) {
   const isEdit = event !== null;
+  const [eventId] = useState(() => event?.id ?? crypto.randomUUID());
   const initialDate = event?.eventDate?.toDate?.() ?? null;
   const [eventType, setEventType] = useState<string>(
     event?.eventType ?? 'engagement',
@@ -1822,81 +1824,12 @@ function EventEditorModal({
     if (!canSave) return;
     setSaving(true);
     try {
-      const [y, m, d] = dateStr.split('-').map((s) => parseInt(s, 10));
-      // Use noon local time so the date doesn't shift across timezones.
-      const eventDate = new Date(y, m - 1, d, 12, 0, 0);
-
-      // Denormalize couple/customer details onto the event so rostered crew
-      // (who cannot read the parent wedding doc) still see them.
-      let denorm: Pick<
-        WeddingEventDocument,
-        'brideName' | 'groomName' | 'customerName' | 'customerPhone'
-      > = {};
-      const wedSnap = await getDoc(doc(clientDb, 'weddings', weddingId));
-      if (wedSnap.exists()) {
-        const w = wedSnap.data();
-        denorm = {
-          brideName: w.brideName ?? null,
-          groomName: w.groomName ?? null,
-          customerName: w.customerName ?? null,
-          customerPhone: w.customerPhone ?? null,
-        };
-      }
-
-      if (isEdit) {
-        await updateDoc(
-          doc(clientDb, 'weddings', weddingId, 'events', event.id),
-          {
-            eventType,
-            customLabel: customLabel.trim() || null,
-            eventDate: Timestamp.fromDate(eventDate),
-            startTime,
-            endTime,
-            location: location.trim(),
-            notes: notes.trim(),
-            ...denorm,
-            updatedAt: serverTimestamp(),
-          },
-        );
-      } else {
-        const newDocRef = doc(
-          collection(clientDb, 'weddings', weddingId, 'events'),
-        );
-        await setDoc(newDocRef, {
-          weddingId,
-          eventType,
-          customLabel: customLabel.trim() || null,
-          eventDate: Timestamp.fromDate(eventDate),
-          startTime,
-          endTime,
-          location: location.trim(),
-          locationCoords: null,
-          status: 'scheduled',
-          ...denorm,
-          brideSide: {
-            teamLeadId: null,
-            teamLeadName: null,
-            photographerIds: [],
-            photographerNames: [],
-            videographerIds: [],
-            videographerNames: [],
-          },
-          groomSide: {
-            teamLeadId: null,
-            teamLeadName: null,
-            photographerIds: [],
-            photographerNames: [],
-            videographerIds: [],
-            videographerNames: [],
-          },
-          quotedPrice: null,
-          photosDelivered: false,
-          videosDelivered: false,
-          notes: notes.trim(),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
+      const response = await fetch('/api/admin/wedding-events', {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ weddingId, eventId, create: !isEdit, eventType, customLabel, date: dateStr, startTime, endTime, location, notes }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not save the function.');
       onSaved();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not save';
@@ -1912,13 +1845,14 @@ function EventEditorModal({
         className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
         onClick={onClose}
       />
-      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-labelledby="function-editor-title" className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
-          <h3 className="text-sm font-semibold text-[#F5F2EA]">
-            {isEdit ? 'Edit event' : 'Add event'}
+          <h3 id="function-editor-title" className="text-sm font-semibold text-[#F5F2EA]">
+            {isEdit ? 'Edit function' : 'Add function'}
           </h3>
           <button
             onClick={onClose}
+            aria-label="Close function editor"
             className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA]"
           >
             <X className="w-4 h-4" />
@@ -1928,10 +1862,8 @@ function EventEditorModal({
         <div className="p-5 space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
-                Type
-              </label>
-              <select
+              <label htmlFor="function-type" className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">Type</label>
+              <select id="function-type"
                 value={eventType}
                 onChange={(e) => setEventType(e.target.value)}
                 className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
@@ -1944,10 +1876,8 @@ function EventEditorModal({
               </select>
             </div>
             <div>
-              <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
-                Date
-              </label>
-              <input
+              <label htmlFor="function-date" className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">Date</label>
+              <input id="function-date"
                 type="date"
                 value={dateStr}
                 onChange={(e) => setDateStr(e.target.value)}
@@ -1958,10 +1888,8 @@ function EventEditorModal({
 
           {eventType === 'other' && (
             <div>
-              <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
-                Custom label
-              </label>
-              <input
+              <label htmlFor="function-label" className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">Custom label</label>
+              <input id="function-label"
                 value={customLabel}
                 onChange={(e) => setCustomLabel(e.target.value)}
                 placeholder="e.g. Cocktail Night"
@@ -1972,10 +1900,8 @@ function EventEditorModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
-                Start time
-              </label>
-              <input
+              <label htmlFor="function-start" className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">Start time</label>
+              <input id="function-start"
                 type="time"
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
@@ -1983,10 +1909,8 @@ function EventEditorModal({
               />
             </div>
             <div>
-              <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
-                End time
-              </label>
-              <input
+              <label htmlFor="function-end" className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">End time</label>
+              <input id="function-end"
                 type="time"
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
@@ -1996,10 +1920,8 @@ function EventEditorModal({
           </div>
 
           <div>
-            <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
-              Location
-            </label>
-            <input
+            <label htmlFor="function-location" className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">Location</label>
+              <input id="function-location"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               placeholder="Venue name or address"
@@ -2008,10 +1930,8 @@ function EventEditorModal({
           </div>
 
           <div>
-            <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
-              Notes (optional)
-            </label>
-            <textarea
+            <label htmlFor="function-notes" className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">Notes (optional)</label>
+              <textarea id="function-notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Anything specific about this event"
@@ -2040,7 +1960,7 @@ function EventEditorModal({
             ) : isEdit ? (
               'Save'
             ) : (
-              'Add Event'
+              'Add function'
             )}
           </button>
         </div>
@@ -2063,31 +1983,16 @@ function QuotationTab({
   const [notes, setNotes] = useState(wedding.quotation.notes ?? '');
   const [sending, setSending] = useState(false);
 
+  const eventQuery = useWeddingEvents(wedding.id);
   useEffect(() => {
-    const unsub = onSnapshot(
-      query(
-        collection(clientDb, 'weddings', wedding.id, 'events'),
-        orderBy('eventDate', 'asc'),
-      ),
-      (snap) => {
-        const arr = snap.docs.map(
-          (d) => ({ id: d.id, ...d.data() } as WeddingEventDocument),
-        );
-        setEvents(arr);
-        setPrices((prev) => {
-          const next = { ...prev };
-          for (const e of arr) {
-            if (next[e.id] === undefined) {
-              next[e.id] =
-                e.quotedPrice != null ? String(e.quotedPrice / 100) : '';
-            }
-          }
-          return next;
-        });
-      },
-    );
-    return () => unsub();
-  }, [wedding.id]);
+    const arr = eventQuery.data ?? [];
+    setEvents(arr);
+    setPrices(prev => {
+      const next = { ...prev };
+      for (const event of arr) if (next[event.id] === undefined) next[event.id] = event.quotedPrice != null ? String(event.quotedPrice / 100) : '';
+      return next;
+    });
+  }, [eventQuery.data]);
 
   const totalPaise = useMemo(() => {
     return events.reduce((acc, e) => {

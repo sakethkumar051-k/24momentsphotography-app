@@ -12,7 +12,7 @@ The admin keeps the original gold (`#C9A84C`) and black (`#0A0A0B`) theme. The r
 
 ## Verification
 
-Run `./scripts/preflight.sh --fast` for admin/mobile type checking and all 37 current unit tests. Run `npm --prefix admin run build` for the production build.
+Run `./scripts/preflight.sh --fast` for admin/mobile type checking and all current unit tests. Run `npm --prefix admin run build` for the production build.
 
 For an isolated local production preview, run:
 
@@ -25,3 +25,5 @@ node admin/scripts/verify-redesign.cjs
 The browser script uses the locally configured Firebase service credentials to authenticate an existing admin and read current data. Screenshots and a verification report go to `output/admin-redesign/`. Booking submissions in browser verification are intercepted and mocked; they do not create real jobs. API tests separately check authorization, validation, atomicity, and idempotency with an in-memory database. Set `VERIFY_URL` to verify another deployment, or `VERIFY_ONLY=1` to run interaction checks without the route screenshot sweep.
 
 No production credentials or customer screenshots should be committed.
+
+Wedding functions load, save, and delete through the verified admin session, avoiding a second browser Firebase permission check. Function creation uses a stable ID for retries. Date/time controls use the native dark color scheme so picker icons remain visible. `node admin/scripts/verify-wedding-functions.cjs` checks an owner session without browser Firebase authentication; saves are mocked and no real function is created.

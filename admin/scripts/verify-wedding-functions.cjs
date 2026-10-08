@@ -1,0 +1,74 @@
+// Read-only browser verification. Never saves a real booking or changes real data.
+const { loadEnvConfig } = require('@next/env');
+const { initializeApp: initializeAdmin, cert } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+const { getFirestore } = require('firebase-admin/firestore');
+const { initializeApp } = require('firebase/app');
+const { getAuth: clientAuth, signInWithCustomToken } = require('firebase/auth');
+const { chromium } = require('playwright');
+const fs = require('node:fs');
+const path = require('node:path');
+loadEnvConfig(path.resolve(__dirname, '..'));
+const base = process.env.VERIFY_URL || 'http://localhost:3100';
+const output = path.resolve(__dirname, '../../output/admin-redesign');
+(async () => {
+  console.log('Preparing read-only admin browser session');
+  const admin = initializeAdmin({ credential: cert({ projectId: process.env.FIREBASE_PROJECT_ID, clientEmail: process.env.FIREBASE_CLIENT_EMAIL, privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n') }) });
+  const users = await getFirestore(admin).collection('users').where('role', '==', 'admin').limit(1).get();
+  if (users.empty) throw new Error('No admin account available for read-only verification');
+  const uid = users.docs[0].id;
+  const token = await getAuth(admin).createCustomToken(uid);
+  const client = initializeApp({ apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY, authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN, projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID });
+  const credential = await signInWithCustomToken(clientAuth(client), token);
+  const idToken = await credential.user.getIdToken();
+  const session = await getAuth(admin).createSessionCookie(idToken, { expiresIn: 3600000 });
+  const browser = await chromium.launch({ headless: true, args: ['--disk-cache-size=1', '--media-cache-size=1'] });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await context.addCookies([{ name: 'firebase-token', value: session, url: base, httpOnly: true }]);
+  const wedding = await getFirestore(admin).collection('weddings').limit(1).get();
+  if (wedding.empty) throw new Error('No wedding available for verification');
+  const weddingId = wedding.docs[0].id;
+  const realRead = await context.request.get(base + '/api/admin/wedding-events?weddingId=' + encodeURIComponent(weddingId));
+  if (realRead.status() !== 200) throw new Error('Owner session could not read functions');
+  let events = [], submitted, originalId, saves = 0;
+  const page = await context.newPage();
+  await page.route('**/api/admin/wedding-events**', async route => {
+    if (route.request().method() === 'POST') {
+      submitted = route.request().postDataJSON();
+      saves++;
+      if (saves === 1) { originalId = submitted.eventId; return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Verification retry only' }) }); }
+      if (submitted.eventId !== originalId) throw new Error('Function retry changed its id');
+      events = [{ id: submitted.eventId, weddingId, eventType: submitted.eventType, eventDate: '2026-10-20T06:30:00.000Z', startTime: submitted.startTime, endTime: submitted.endTime, location: submitted.location, notes: '', status: 'scheduled', brideSide: { teamLeadId: null, teamLeadName: null, photographerIds: [], photographerNames: [], videographerIds: [], videographerNames: [] }, groomSide: { teamLeadId: null, teamLeadName: null, photographerIds: [], photographerNames: [], videographerIds: [], videographerNames: [] } }];
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: submitted.eventId }) });
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ events }) });
+  });
+  console.log('Opening owner-only wedding workspace');
+  page.on('pageerror', error => console.log('Browser error:', error.message));
+  page.setDefaultTimeout(15000);
+  await page.goto(base + '/weddings?open=' + encodeURIComponent(weddingId), { waitUntil: 'domcontentloaded' });
+  console.log('Opening functions');
+  await page.getByRole('button', { name: 'Events', exact: true }).click();
+  await page.getByRole('button', { name: 'Add function', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add function', exact: true });
+  await dialog.getByLabel('Type', { exact: true }).selectOption('haldi');
+  await dialog.getByLabel('Date', { exact: true }).fill('2026-10-20');
+  await dialog.getByLabel('Location', { exact: true }).fill('Verification venue');
+  const scheme = await dialog.getByLabel('Date', { exact: true }).evaluate(input => getComputedStyle(input).colorScheme);
+  if (scheme !== 'dark') throw new Error('Native date icon is not using the dark theme');
+  fs.mkdirSync(output, { recursive: true });
+  await page.screenshot({ path: path.join(output, 'function-date-icon.png'), animations: 'disabled' });
+  console.log('Submitting intercepted function save');
+  await dialog.getByRole('button', { name: 'Add function', exact: true }).click();
+  await page.getByText('Verification retry only', { exact: true }).waitFor();
+  console.log('Submitting intercepted function save');
+  await dialog.getByRole('button', { name: 'Add function', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.screenshot({ path: path.join(output, 'function-after-save.png'), animations: 'disabled' });
+  await page.getByText('Verification venue', { exact: true }).first().waitFor();
+  const publicContext = await browser.newContext();
+  const rejected = await publicContext.request.post(base + '/api/admin/wedding-events', { data: submitted });
+  if (rejected.status() !== 401) throw new Error('Unauthenticated function save was allowed');
+  console.log(JSON.stringify({ ownerSessionOnlyRead: true, ownerSessionOnlySave: true, retryIdStable: true, savedFunctionVisible: true, dateIconDarkScheme: true, unauthorizedSaveRejected: true, realWrites: 0 }));
+  await browser.close(); process.exit(0);
+})().catch(error => { console.error(error.message); process.exit(1); });
