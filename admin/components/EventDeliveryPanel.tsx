@@ -298,14 +298,14 @@ function DeliveryEditor({
         className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
         onClick={onClose}
       />
-      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#0D0D14] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
-          <h3 className="text-sm font-semibold text-white">
+          <h3 className="text-sm font-semibold text-[#F5F2EA]">
             {delivery ? 'Edit deliverables' : 'Add deliverables'}
           </h3>
           <button
             onClick={onClose}
-            className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-white"
+            className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -332,7 +332,7 @@ function DeliveryEditor({
           />
 
           <div className="flex items-center justify-between text-[11.5px] px-[10px] py-[8px] rounded-lg bg-white/[0.02] border border-white/[0.06]">
-            <span className="text-[#8A8A95]">Ready to save</span>
+            <span className="text-[#A1A1AC]">Ready to save</span>
             <span className="text-[#F5F2EA] tabular-nums">
               {parseUrls(photoUrlsText).length} photos ·{' '}
               {parseUrls(videoUrlsText).length} videos
@@ -340,7 +340,7 @@ function DeliveryEditor({
           </div>
 
           <details className="group">
-            <summary className="cursor-pointer text-[11px] text-[#55555F] hover:text-gray-300">
+            <summary className="cursor-pointer text-[11px] text-[#8A8A95] hover:text-gray-300">
               Or paste URLs manually
             </summary>
             <div className="space-y-3 mt-3">
@@ -351,7 +351,7 @@ function DeliveryEditor({
                 <textarea
                   value={photoUrlsText}
                   onChange={(e) => setPhotoUrlsText(e.target.value)}
-                  className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-xs font-mono text-white placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[120px]"
+                  className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-xs font-mono text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[120px]"
                   placeholder="https://…/photo1.jpg&#10;https://…/photo2.jpg"
                 />
               </div>
@@ -362,7 +362,7 @@ function DeliveryEditor({
                 <textarea
                   value={videoUrlsText}
                   onChange={(e) => setVideoUrlsText(e.target.value)}
-                  className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-xs font-mono text-white placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[70px]"
+                  className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-xs font-mono text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[70px]"
                   placeholder="https://…/film.mp4"
                 />
               </div>

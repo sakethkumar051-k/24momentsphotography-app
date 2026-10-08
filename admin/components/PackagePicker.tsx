@@ -62,7 +62,7 @@ export default function PackagePicker({
       <Link
         href="/packages"
         className="text-[11px] underline"
-        style={{ color: '#8A8A95' }}
+        style={{ color: '#A1A1AC' }}
       >
         Save your usual prices as a package →
       </Link>
@@ -98,7 +98,7 @@ export default function PackagePicker({
             className="absolute right-0 mt-1.5 z-30 rounded-lg overflow-hidden"
             style={{
               width: 320,
-              background: '#15151A',
+              background: '#17171B',
               border: '1px solid rgba(255,255,255,0.08)',
               boxShadow: '0 12px 32px rgba(0,0,0,0.5)',
             }}
@@ -125,7 +125,7 @@ export default function PackagePicker({
                     {formatCurrency(pkg.totalAmount)}
                   </span>
                 </div>
-                <p className="text-[10.5px] mt-0.5" style={{ color: '#6E6E78' }}>
+                <p className="text-[10.5px] mt-0.5" style={{ color: '#A1A1AC' }}>
                   {pkg.lineItems.length} line
                   {pkg.lineItems.length === 1 ? '' : 's'}
                   {pkg.description ? ` · ${pkg.description}` : ''}
@@ -135,7 +135,7 @@ export default function PackagePicker({
             <Link
               href="/packages"
               className="block px-3.5 py-2.5 text-[11px] hover:bg-white/5"
-              style={{ color: '#8A8A95' }}
+              style={{ color: '#A1A1AC' }}
             >
               Manage packages →
             </Link>

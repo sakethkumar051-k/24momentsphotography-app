@@ -92,16 +92,16 @@ function weddingStageTone(s: WeddingStatus): { bg: string; fg: string } {
     case 'active':
       return { bg: 'rgba(201,168,76,0.12)', fg: '#C9A84C' };
     case 'quotation_accepted':
-      return { bg: 'rgba(122,168,232,0.12)', fg: '#7AA8E8' };
+      return { bg: 'rgba(122,168,232,0.12)', fg: '#8DB7EE' };
     case 'completed':
     case 'delivered':
-      return { bg: 'rgba(62,157,124,0.12)', fg: '#3E9D7C' };
+      return { bg: 'rgba(62,157,124,0.12)', fg: '#65B998' };
     case 'quotation_sent':
     case 'advance_pending':
       return { bg: 'rgba(217,141,76,0.12)', fg: '#D89D5C' };
     case 'inquiry':
     default:
-      return { bg: 'rgba(255,255,255,0.04)', fg: '#8A8A95' };
+      return { bg: 'rgba(255,255,255,0.05)', fg: '#A1A1AC' };
   }
 }
 
@@ -273,6 +273,7 @@ export default function WeddingsAdminPage() {
 
       <AdminTopbar
         title="Weddings"
+        actions={<a href="/new?kind=wedding" className="btn-primary">+ Add wedding</a>}
         sub={`${weddings?.length ?? 0} total · ${
           (weddings ?? []).filter((w) => w.status === 'inquiry').length
         } awaiting quotation`}
@@ -280,10 +281,10 @@ export default function WeddingsAdminPage() {
 
       {/* Filter strip (matches design) */}
       <div
-        className="flex items-center gap-[8px] shrink-0"
+        className="flex flex-wrap items-center gap-[8px] shrink-0"
         style={{
           padding: '12px 28px',
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
         }}
       >
         {filterOptions.map((f) => {
@@ -297,9 +298,9 @@ export default function WeddingsAdminPage() {
                 padding: '6px 12px',
                 borderRadius: 8,
                 background: active ? 'rgba(201,168,76,0.10)' : 'transparent',
-                color: active ? '#C9A84C' : '#8A8A95',
+                color: active ? '#C9A84C' : '#A1A1AC',
                 border: `1px solid ${
-                  active ? 'rgba(201,168,76,0.18)' : 'rgba(255,255,255,0.06)'
+                  active ? 'rgba(201,168,76,0.18)' : 'rgba(255,255,255,0.12)'
                 }`,
               }}
             >
@@ -310,7 +311,7 @@ export default function WeddingsAdminPage() {
         <div className="relative ml-auto min-w-[260px]">
           <Search
             className="absolute left-3 top-1/2 -translate-y-1/2 w-[14px] h-[14px]"
-            style={{ color: '#55555F' }}
+            style={{ color: '#8A8A95' }}
           />
           <input
             type="text"
@@ -319,8 +320,8 @@ export default function WeddingsAdminPage() {
             placeholder="Search couples, customers…"
             className="w-full pl-9 pr-3 outline-none"
             style={{
-              background: 'rgba(255,255,255,0.03)',
-              border: '1px solid rgba(255,255,255,0.06)',
+              background: 'rgba(255,255,255,0.035)',
+              border: '1px solid rgba(255,255,255,0.12)',
               borderRadius: 8,
               padding: '7px 12px 7px 32px',
               fontSize: 12,
@@ -354,23 +355,23 @@ export default function WeddingsAdminPage() {
       <div
         style={{
           background: '#121214',
-          border: '1px solid rgba(255,255,255,0.06)',
+          border: '1px solid rgba(255,255,255,0.12)',
           borderRadius: 12,
           overflow: 'hidden',
         }}
       >
         {/* Header row */}
         <div
-          className="grid items-center"
+          className="studio-record-header grid items-center"
           style={{
             gridTemplateColumns: '2.2fr 1.4fr 1.2fr 1.4fr 1fr 60px',
             padding: '10px 22px',
             fontSize: 10,
-            color: '#55555F',
+            color: '#8A8A95',
             letterSpacing: '0.5px',
             textTransform: 'uppercase',
             fontWeight: 600,
-            borderBottom: '1px solid rgba(255,255,255,0.06)',
+            borderBottom: '1px solid rgba(255,255,255,0.12)',
           }}
         >
           <div>Couple</div>
@@ -390,7 +391,7 @@ export default function WeddingsAdminPage() {
                 style={{
                   gridTemplateColumns: '2.2fr 1.4fr 1.2fr 1.4fr 1fr 60px',
                   padding: '14px 22px',
-                  borderBottom: '1px solid rgba(255,255,255,0.06)',
+                  borderBottom: '1px solid rgba(255,255,255,0.12)',
                 }}
               >
                 <div className="h-[14px] bg-white/[0.04] rounded col-span-6" />
@@ -407,13 +408,13 @@ export default function WeddingsAdminPage() {
               return (
                 <div
                   key={w.id}
-                  className="grid items-center cursor-pointer transition-colors hover:bg-white/[0.02]"
+                  className="studio-record-row studio-record-weddings grid items-center cursor-pointer transition-colors"
                   style={{
                     gridTemplateColumns: '2.2fr 1.4fr 1.2fr 1.4fr 1fr 60px',
                     padding: '14px 22px',
                     borderBottom:
                       i < filtered.length - 1
-                        ? '1px solid rgba(255,255,255,0.06)'
+                        ? '1px solid rgba(255,255,255,0.12)'
                         : 'none',
                   }}
                   onClick={() => setSelected(w)}
@@ -433,10 +434,10 @@ export default function WeddingsAdminPage() {
                       {initials}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[13px] font-medium truncate" style={{ color: '#F5F2EA' }}>
+                      <button className="text-[13px] font-semibold text-left" style={{ color: '#F5F2EA' }} aria-label={`Open wedding for ${w.brideName} and ${w.groomName}`} onClick={() => setSelected(w)}>
                         {w.brideName} & {w.groomName}
-                      </div>
-                      <div className="text-[10.5px] mt-[2px]" style={{ color: '#8A8A95' }}>
+                      </button>
+                      <div className="text-[10.5px] mt-[2px]" style={{ color: '#A1A1AC' }}>
                         {w.customerName}
                       </div>
                     </div>
@@ -454,7 +455,7 @@ export default function WeddingsAdminPage() {
                         : '—'}
                     </div>
                     {w.primaryLocation && (
-                      <div className="text-[10.5px] mt-[2px] truncate" style={{ color: '#8A8A95' }}>
+                      <div className="text-[10.5px] mt-[2px] truncate" style={{ color: '#A1A1AC' }}>
                         {w.primaryLocation}
                       </div>
                     )}
@@ -486,23 +487,23 @@ export default function WeddingsAdminPage() {
                   {/* Quotation + payment progress bar */}
                   <div>
                     <div className="text-[12px] tabular-nums" style={{ color: '#F5F2EA' }}>
-                      {total > 0 ? formatRupees(total) : <span className="italic" style={{ color: '#55555F' }}>Not sent</span>}
+                      {total > 0 ? formatRupees(total) : <span className="italic" style={{ color: '#8A8A95' }}>Not sent</span>}
                     </div>
                     {total > 0 && (
                       <div className="flex items-center gap-[6px] mt-[6px]">
                         <div
                           className="h-[3px] rounded overflow-hidden"
-                          style={{ width: 80, background: 'rgba(255,255,255,0.06)' }}
+                          style={{ width: 80, background: 'rgba(255,255,255,0.12)' }}
                         >
                           <div
                             className="h-full rounded"
                             style={{
                               width: `${paidPct}%`,
-                              background: paidPct === 100 ? '#3E9D7C' : '#C9A84C',
+                              background: paidPct === 100 ? '#65B998' : '#C9A84C',
                             }}
                           />
                         </div>
-                        <span className="text-[10px] tabular-nums" style={{ color: '#8A8A95' }}>
+                        <span className="text-[10px] tabular-nums" style={{ color: '#A1A1AC' }}>
                           {paidPct}% from advance
                         </span>
                       </div>
@@ -515,13 +516,13 @@ export default function WeddingsAdminPage() {
                       <div>
                         <span
                           className="text-[11.5px] font-mono tabular-nums"
-                          style={{ color: '#3E9D7C' }}
+                          style={{ color: '#65B998' }}
                         >
                           {formatRupees(w.advance.paidAmount)}
                         </span>
                         <div
                           className="text-[9.5px] uppercase font-semibold tracking-[0.4px] mt-[2px]"
-                          style={{ color: '#3E9D7C' }}
+                          style={{ color: '#65B998' }}
                         >
                           Paid
                         </div>
@@ -542,7 +543,7 @@ export default function WeddingsAdminPage() {
                         </div>
                       </div>
                     ) : (
-                      <span className="italic text-[11px]" style={{ color: '#55555F' }}>
+                      <span className="italic text-[11px]" style={{ color: '#8A8A95' }}>
                         Not set
                       </span>
                     )}
@@ -551,7 +552,7 @@ export default function WeddingsAdminPage() {
                   {/* chevron */}
                   <div className="text-right">
                     <ChevronDown
-                      style={{ color: '#55555F', transform: 'rotate(-90deg)', width: 14, height: 14, marginLeft: 'auto' }}
+                      style={{ color: '#8A8A95', transform: 'rotate(-90deg)', width: 14, height: 14, marginLeft: 'auto' }}
                     />
                   </div>
                 </div>
@@ -570,7 +571,7 @@ export default function WeddingsAdminPage() {
 
 function TH({ children }: { children: React.ReactNode }) {
   return (
-    <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+    <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
       {children}
     </th>
   );
@@ -647,7 +648,7 @@ function WeddingDetail({
   const TABS: { id: TabKey; label: string }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'events', label: 'Events' },
-    { id: 'quotation', label: 'Quotation' },
+    { id: 'quotation', label: 'Price quote' },
     { id: 'payments', label: 'Payments' },
     { id: 'chat', label: 'Conversation' },
   ];
@@ -659,11 +660,11 @@ function WeddingDetail({
     >
       {/* Topbar */}
       <div
-        className="flex items-center gap-[16px] shrink-0"
+        className="studio-detail-topbar flex items-center gap-[16px] shrink-0"
         style={{
           height: 56,
           padding: '0 28px',
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
         }}
       >
         <div className="flex-1 min-w-0">
@@ -675,7 +676,7 @@ function WeddingDetail({
           </div>
           <div
             className="text-[11px] mt-[1px] truncate font-mono"
-            style={{ color: '#8A8A95' }}
+            style={{ color: '#A1A1AC' }}
           >
             #{shortId(live.id)} ·{' '}
             {live.createdAt?.toDate
@@ -689,8 +690,8 @@ function WeddingDetail({
         <button
           onClick={onClose}
           className="p-2 rounded-lg hover:bg-white/[0.06]"
-          style={{ color: '#8A8A95' }}
-          aria-label="Close"
+          style={{ color: '#A1A1AC' }}
+          aria-label="Back to weddings"
         >
           <X className="w-[16px] h-[16px]" />
         </button>
@@ -701,12 +702,12 @@ function WeddingDetail({
         className="shrink-0"
         style={{
           padding: '18px 28px',
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
           background:
             'linear-gradient(180deg, rgba(201,168,76,0.04), transparent)',
         }}
       >
-        <div className="flex items-center gap-[20px]">
+        <div className="studio-detail-hero flex items-center gap-[20px]">
           <div
             className="flex items-center justify-center font-serif font-semibold shrink-0"
             style={{
@@ -730,7 +731,7 @@ function WeddingDetail({
             </div>
             <div
               className="flex flex-wrap gap-[14px] mt-[4px] text-[11.5px]"
-              style={{ color: '#8A8A95' }}
+              style={{ color: '#A1A1AC' }}
             >
               {live.primaryLocation && (
                 <span className="inline-flex items-center gap-[4px]">
@@ -778,7 +779,7 @@ function WeddingDetail({
             <WeddingHeroKPI
               label="Payment"
               value={installmentsStatus === 'ready' ? `${paymentPct}%` : '—'}
-              color="#3E9D7C"
+              color="#65B998"
             />
             <WeddingHeroKPI
               label="Days to event"
@@ -790,23 +791,31 @@ function WeddingDetail({
         </div>
       </div>
 
+      {tab === 'overview' && !['cancelled', 'completed', 'delivered'].includes(live.status) && (
+        <div className="studio-wedding-next">
+          <div><span className="studio-kicker">YOUR NEXT STEP</span><p>{live.quotation?.status === 'draft' || !live.quotation?.totalAmount ? 'Add the wedding functions, then prepare a price quote for the couple.' : live.quotation.status === 'sent' ? 'Your price quote has been sent. Check the conversation for the customer’s response.' : live.advance?.status !== 'paid' ? 'Check the advance payment. Record it once you receive the money.' : 'Check each function’s date, venue, and team before the wedding.'}</p></div>
+          <button className="btn-primary" onClick={() => setTab(live.quotation?.status === 'sent' ? 'chat' : live.quotation?.totalAmount && live.advance?.status !== 'paid' ? 'payments' : 'events')}>{live.quotation?.status === 'sent' ? 'Open conversation' : live.quotation?.totalAmount && live.advance?.status !== 'paid' ? 'Check payments' : 'Manage functions'}</button>
+        </div>
+      )}
+
       {/* Tab strip */}
       <div
-        className="flex shrink-0"
+        className="studio-detail-tabs flex shrink-0"
         style={{
           padding: '0 28px',
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
           gap: 4,
         }}
       >
         {TABS.map((t) => (
           <button
             key={t.id}
+            aria-pressed={tab === t.id}
             onClick={() => setTab(t.id)}
             className="text-[12px] font-medium transition-colors"
             style={{
               padding: '12px 14px',
-              color: tab === t.id ? '#C9A84C' : '#8A8A95',
+              color: tab === t.id ? '#C9A84C' : '#A1A1AC',
               borderBottom:
                 tab === t.id
                   ? '2px solid #C9A84C'
@@ -888,7 +897,7 @@ function WeddingHeroKPI({
     <div className="text-right">
       <div
         className="font-semibold uppercase tracking-[0.5px]"
-        style={{ fontSize: 9.5, color: '#8A8A95' }}
+        style={{ fontSize: 9.5, color: '#A1A1AC' }}
       >
         {label}
       </div>
@@ -1029,11 +1038,11 @@ function OverviewTab({
                   style={{
                     padding: '6px 12px',
                     borderRadius: 999,
-                    background: on ? 'rgba(201,168,76,0.10)' : 'rgba(255,255,255,0.03)',
+                    background: on ? 'rgba(201,168,76,0.10)' : 'rgba(255,255,255,0.035)',
                     border: `1px solid ${
-                      on ? 'rgba(201,168,76,0.30)' : 'rgba(255,255,255,0.06)'
+                      on ? 'rgba(201,168,76,0.30)' : 'rgba(255,255,255,0.12)'
                     }`,
-                    color: on ? '#C9A84C' : '#55555F',
+                    color: on ? '#C9A84C' : '#8A8A95',
                   }}
                 >
                   {on ? '✓ ' : ''}
@@ -1062,13 +1071,13 @@ function OverviewTab({
         >
           <div
             className="h-[5px] rounded mb-[14px] overflow-hidden"
-            style={{ background: 'rgba(255,255,255,0.06)' }}
+            style={{ background: 'rgba(255,255,255,0.12)' }}
           >
             <div
               className="h-full"
               style={{
                 width: total > 0 ? `${Math.min(100, paidPct)}%` : '0%',
-                background: paidPct >= 100 ? '#3E9D7C' : '#C9A84C',
+                background: paidPct >= 100 ? '#65B998' : '#C9A84C',
               }}
             />
           </div>
@@ -1080,10 +1089,10 @@ function OverviewTab({
               .toUpperCase()}
             valueColor={
               wedding.advance?.status === 'paid'
-                ? '#3E9D7C'
+                ? '#65B998'
                 : wedding.advance?.status === 'requested'
                   ? '#D89D5C'
-                  : '#8A8A95'
+                  : '#A1A1AC'
             }
           />
           <KvSide
@@ -1097,14 +1106,14 @@ function OverviewTab({
           {wedding.notes ? (
             <p
               className="text-[12px] leading-[1.6]"
-              style={{ color: '#8A8A95', whiteSpace: 'pre-wrap' }}
+              style={{ color: '#A1A1AC', whiteSpace: 'pre-wrap' }}
             >
               {wedding.notes}
             </p>
           ) : (
             <p
               className="text-[11.5px] italic"
-              style={{ color: '#55555F' }}
+              style={{ color: '#8A8A95' }}
             >
               Add internal notes for your studio team.
             </p>
@@ -1137,7 +1146,7 @@ function WPanel({
     <div
       style={{
         background: '#121214',
-        border: '1px solid rgba(255,255,255,0.06)',
+        border: '1px solid rgba(255,255,255,0.12)',
         borderRadius: 12,
         overflow: 'hidden',
       }}
@@ -1146,7 +1155,7 @@ function WPanel({
         className="flex items-center justify-between"
         style={{
           padding: '14px 18px',
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
         }}
       >
         <div>
@@ -1154,7 +1163,7 @@ function WPanel({
             {title}
           </div>
           {sub && (
-            <div className="text-[11px] mt-[2px]" style={{ color: '#8A8A95' }}>
+            <div className="text-[11px] mt-[2px]" style={{ color: '#A1A1AC' }}>
               {sub}
             </div>
           )}
@@ -1183,7 +1192,7 @@ function KV({
     <div style={{ gridColumn: span === 2 ? 'span 2' : 'auto' }}>
       <div
         className="font-semibold uppercase tracking-[0.5px]"
-        style={{ fontSize: 10, color: '#8A8A95' }}
+        style={{ fontSize: 10, color: '#A1A1AC' }}
       >
         {label}
       </div>
@@ -1215,7 +1224,7 @@ function KvSide({
 }) {
   return (
     <div className="flex justify-between items-center" style={{ padding: '7px 0' }}>
-      <span className="text-[11.5px]" style={{ color: '#8A8A95' }}>
+      <span className="text-[11.5px]" style={{ color: '#A1A1AC' }}>
         {label}
       </span>
       <span
@@ -1246,7 +1255,7 @@ function ContactRow({
       className="flex items-center gap-[12px]"
       style={{
         padding: '12px 0',
-        borderTop: first ? 'none' : '1px solid rgba(255,255,255,0.06)',
+        borderTop: first ? 'none' : '1px solid rgba(255,255,255,0.12)',
       }}
     >
       <div
@@ -1255,8 +1264,8 @@ function ContactRow({
           width: 32,
           height: 32,
           borderRadius: 999,
-          background: accent ? 'rgba(201,168,76,0.15)' : 'rgba(255,255,255,0.04)',
-          color: accent ? '#C9A84C' : '#8A8A95',
+          background: accent ? 'rgba(201,168,76,0.15)' : 'rgba(255,255,255,0.05)',
+          color: accent ? '#C9A84C' : '#A1A1AC',
           fontSize: 11,
         }}
       >
@@ -1270,7 +1279,7 @@ function ContactRow({
         <div className="text-[12.5px] font-medium truncate" style={{ color: '#F5F2EA' }}>
           {name}
         </div>
-        <div className="text-[11px] mt-[1px]" style={{ color: '#8A8A95' }}>
+        <div className="text-[11px] mt-[1px]" style={{ color: '#A1A1AC' }}>
           {role}
         </div>
       </div>
@@ -1420,9 +1429,9 @@ function EventsTab({
             style={{
               padding: '6px 10px',
               background: 'transparent',
-              border: '1px solid rgba(255,255,255,0.06)',
+              border: '1px solid rgba(255,255,255,0.12)',
               borderRadius: 8,
-              color: '#8A8A95',
+              color: '#A1A1AC',
             }}
           >
             <Plus className="w-[12px] h-[12px]" />
@@ -1431,7 +1440,7 @@ function EventsTab({
         }
       >
         {loading ? (
-          <p className="text-[11.5px] italic" style={{ color: '#8A8A95' }}>
+          <p className="text-[11.5px] italic" style={{ color: '#A1A1AC' }}>
             Loading events…
           </p>
         ) : events.length === 0 ? (
@@ -1442,7 +1451,7 @@ function EventsTab({
             >
               No events yet
             </div>
-            <p className="text-[11.5px]" style={{ color: '#8A8A95' }}>
+            <p className="text-[11.5px]" style={{ color: '#A1A1AC' }}>
               Click <span style={{ color: '#C9A84C' }}>Add function</span> above
               to create the first event.
             </p>
@@ -1496,14 +1505,14 @@ function EventStat({
     <div
       style={{
         background: '#121214',
-        border: '1px solid rgba(255,255,255,0.06)',
+        border: '1px solid rgba(255,255,255,0.12)',
         borderRadius: 12,
         padding: 18,
       }}
     >
       <div
         className="font-semibold uppercase tracking-[0.5px]"
-        style={{ fontSize: 10.5, color: '#8A8A95' }}
+        style={{ fontSize: 10.5, color: '#A1A1AC' }}
       >
         {label}
       </div>
@@ -1514,7 +1523,7 @@ function EventStat({
         {value}
       </div>
       {sub && (
-        <div className="text-[10.5px] mt-[4px]" style={{ color: '#8A8A95' }}>
+        <div className="text-[10.5px] mt-[4px]" style={{ color: '#A1A1AC' }}>
           {sub}
         </div>
       )}
@@ -1563,7 +1572,7 @@ function EventDetail({
   }
 
   return (
-    <div className="bg-[#12121A]/60 rounded-xl border border-[#2A2A3A]/60 overflow-hidden">
+    <div className="bg-[#121214]/60 rounded-xl border border-[#2A2A3A]/60 overflow-hidden">
       {/* Collapsed / expanded header */}
       <div className="flex items-start gap-2 p-4">
         <button
@@ -1579,7 +1588,7 @@ function EventDetail({
             )}
           />
           <div className="min-w-0 flex-1">
-            <h4 className="text-sm font-semibold text-white truncate">
+            <h4 className="text-sm font-semibold text-[#F5F2EA] truncate">
               {title}
             </h4>
             <p className="text-xs text-gray-500 mt-0.5">
@@ -1903,14 +1912,14 @@ function EventEditorModal({
         className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
         onClick={onClose}
       />
-      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#0D0D14] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
-          <h3 className="text-sm font-semibold text-white">
+          <h3 className="text-sm font-semibold text-[#F5F2EA]">
             {isEdit ? 'Edit event' : 'Add event'}
           </h3>
           <button
             onClick={onClose}
-            className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-white"
+            className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -1925,7 +1934,7 @@ function EventEditorModal({
               <select
                 value={eventType}
                 onChange={(e) => setEventType(e.target.value)}
-                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+                className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
               >
                 {EVENT_TYPE_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -1942,7 +1951,7 @@ function EventEditorModal({
                 type="date"
                 value={dateStr}
                 onChange={(e) => setDateStr(e.target.value)}
-                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+                className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
               />
             </div>
           </div>
@@ -1956,7 +1965,7 @@ function EventEditorModal({
                 value={customLabel}
                 onChange={(e) => setCustomLabel(e.target.value)}
                 placeholder="e.g. Cocktail Night"
-                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
+                className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
               />
             </div>
           )}
@@ -1970,7 +1979,7 @@ function EventEditorModal({
                 type="time"
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
-                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+                className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
               />
             </div>
             <div>
@@ -1981,7 +1990,7 @@ function EventEditorModal({
                 type="time"
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
-                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+                className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
               />
             </div>
           </div>
@@ -1994,7 +2003,7 @@ function EventEditorModal({
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               placeholder="Venue name or address"
-              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
+              className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
             />
           </div>
 
@@ -2006,7 +2015,7 @@ function EventEditorModal({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Anything specific about this event"
-              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[60px]"
+              className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[60px]"
             />
           </div>
         </div>
@@ -2117,10 +2126,10 @@ function QuotationTab({
   const status = (quote.status ?? 'draft').toLowerCase();
   const statusTone =
     status === 'accepted'
-      ? { bg: 'rgba(62,157,124,0.12)', fg: '#3E9D7C' }
+      ? { bg: 'rgba(62,157,124,0.12)', fg: '#65B998' }
       : status === 'sent'
         ? { bg: 'rgba(201,168,76,0.12)', fg: '#C9A84C' }
-        : { bg: 'rgba(255,255,255,0.04)', fg: '#8A8A95' };
+        : { bg: 'rgba(255,255,255,0.05)', fg: '#A1A1AC' };
 
   return (
     <div
@@ -2138,7 +2147,7 @@ function QuotationTab({
           sub="Per-event pricing (₹)"
           right={
             <div className="flex items-center gap-3">
-              <span className="text-[11px]" style={{ color: '#8A8A95' }}>
+              <span className="text-[11px]" style={{ color: '#A1A1AC' }}>
                 {events.length} {events.length === 1 ? 'event' : 'events'}
               </span>
               {events.length > 0 && status !== 'accepted' && (
@@ -2167,7 +2176,7 @@ function QuotationTab({
           }
         >
           {events.length === 0 ? (
-            <p className="text-[11.5px] italic" style={{ color: '#8A8A95' }}>
+            <p className="text-[11.5px] italic" style={{ color: '#A1A1AC' }}>
               No events yet — add events on the Events tab first.
             </p>
           ) : (
@@ -2179,11 +2188,11 @@ function QuotationTab({
                   gridTemplateColumns: '1fr 100px 140px',
                   padding: '8px 0',
                   fontSize: 10,
-                  color: '#55555F',
+                  color: '#8A8A95',
                   letterSpacing: '0.5px',
                   textTransform: 'uppercase',
                   fontWeight: 600,
-                  borderBottom: '1px solid rgba(255,255,255,0.06)',
+                  borderBottom: '1px solid rgba(255,255,255,0.12)',
                 }}
               >
                 <div>Function</div>
@@ -2199,7 +2208,7 @@ function QuotationTab({
                     padding: '12px 0',
                     borderBottom:
                       i < events.length - 1
-                        ? '1px solid rgba(255,255,255,0.06)'
+                        ? '1px solid rgba(255,255,255,0.12)'
                         : 'none',
                   }}
                 >
@@ -2213,7 +2222,7 @@ function QuotationTab({
                     {e.startTime && (
                       <div
                         className="text-[10.5px] mt-[2px]"
-                        style={{ color: '#8A8A95' }}
+                        style={{ color: '#A1A1AC' }}
                       >
                         {e.startTime} – {e.endTime}
                       </div>
@@ -2221,7 +2230,7 @@ function QuotationTab({
                   </div>
                   <div
                     className="text-[11.5px] tabular-nums"
-                    style={{ color: '#8A8A95' }}
+                    style={{ color: '#A1A1AC' }}
                   >
                     {e.eventDate?.toDate
                       ? formatDate(e.eventDate.toDate())
@@ -2230,7 +2239,7 @@ function QuotationTab({
                   <div className="relative">
                     <IndianRupee
                       className="w-[12px] h-[12px] absolute left-[10px] top-1/2 -translate-y-1/2"
-                      style={{ color: '#55555F' }}
+                      style={{ color: '#8A8A95' }}
                     />
                     <input
                       type="number"
@@ -2243,8 +2252,8 @@ function QuotationTab({
                       }
                       className="w-full outline-none tabular-nums"
                       style={{
-                        background: 'rgba(255,255,255,0.03)',
-                        border: '1px solid rgba(255,255,255,0.06)',
+                        background: 'rgba(255,255,255,0.035)',
+                        border: '1px solid rgba(255,255,255,0.12)',
                         borderRadius: 8,
                         padding: '6px 12px 6px 28px',
                         fontSize: 12.5,
@@ -2266,8 +2275,8 @@ function QuotationTab({
             placeholder="What's included, timeline, any caveats…"
             className="w-full outline-none"
             style={{
-              background: 'rgba(255,255,255,0.03)',
-              border: '1px solid rgba(255,255,255,0.06)',
+              background: 'rgba(255,255,255,0.035)',
+              border: '1px solid rgba(255,255,255,0.12)',
               borderRadius: 8,
               padding: '12px 14px',
               fontSize: 12.5,
@@ -2298,7 +2307,7 @@ function QuotationTab({
             </span>
           }
         >
-          <div className="text-[10.5px] uppercase tracking-[0.5px] font-semibold" style={{ color: '#8A8A95' }}>
+          <div className="text-[10.5px] uppercase tracking-[0.5px] font-semibold" style={{ color: '#A1A1AC' }}>
             Total
           </div>
           <div
@@ -2307,14 +2316,14 @@ function QuotationTab({
           >
             {formatRupees(totalPaise)}
           </div>
-          <div className="text-[11px] mt-[2px]" style={{ color: '#8A8A95' }}>
+          <div className="text-[11px] mt-[2px]" style={{ color: '#A1A1AC' }}>
             {events.length} {events.length === 1 ? 'event' : 'events'} priced
           </div>
 
           <div
             style={{
               height: 1,
-              background: 'rgba(255,255,255,0.06)',
+              background: 'rgba(255,255,255,0.12)',
               margin: '14px 0',
             }}
           />
@@ -2330,7 +2339,7 @@ function QuotationTab({
             <KvSide
               label="Accepted"
               value={formatDateTime(quote.acceptedAt.toDate())}
-              valueColor="#3E9D7C"
+              valueColor="#65B998"
               mono
             />
           )}
@@ -2376,7 +2385,7 @@ function QuotationTab({
         <WPanel title="Tips" sub="">
           <ul
             className="text-[11.5px] leading-[1.6]"
-            style={{ color: '#8A8A95', listStyle: 'none', padding: 0 }}
+            style={{ color: '#A1A1AC', listStyle: 'none', padding: 0 }}
           >
             <li style={{ marginBottom: 8 }}>
               <span style={{ color: '#C9A84C' }}>•</span> Add a brief note that
@@ -2461,7 +2470,7 @@ function WeddingDiscountPanel({
       }
     >
       {isLocked ? (
-        <p className="text-[11.5px] italic" style={{ color: '#8A8A95' }}>
+        <p className="text-[11.5px] italic" style={{ color: '#A1A1AC' }}>
           Wedding already delivered — discount no longer applicable.
         </p>
       ) : !open ? (
@@ -2491,8 +2500,8 @@ function WeddingDiscountPanel({
               max={total / 100}
               className="w-full outline-none"
               style={{
-                background: 'rgba(255,255,255,0.03)',
-                border: '1px solid rgba(255,255,255,0.06)',
+                background: 'rgba(255,255,255,0.035)',
+                border: '1px solid rgba(255,255,255,0.12)',
                 borderRadius: 8,
                 padding: '8px 14px 8px 32px',
                 fontSize: 12.5,
@@ -2506,8 +2515,8 @@ function WeddingDiscountPanel({
             placeholder="Reason (e.g. referral, off-season)"
             className="w-full outline-none"
             style={{
-              background: 'rgba(255,255,255,0.03)',
-              border: '1px solid rgba(255,255,255,0.06)',
+              background: 'rgba(255,255,255,0.035)',
+              border: '1px solid rgba(255,255,255,0.12)',
               borderRadius: 8,
               padding: '8px 14px',
               fontSize: 12.5,
@@ -2539,9 +2548,9 @@ function WeddingDiscountPanel({
               style={{
                 padding: '8px 14px',
                 background: 'transparent',
-                border: '1px solid rgba(255,255,255,0.06)',
+                border: '1px solid rgba(255,255,255,0.12)',
                 borderRadius: 8,
-                color: '#8A8A95',
+                color: '#A1A1AC',
               }}
             >
               Cancel
@@ -2629,7 +2638,7 @@ function PaymentsTab({
       <div
         style={{
           background: '#121214',
-          border: '1px solid rgba(255,255,255,0.06)',
+          border: '1px solid rgba(255,255,255,0.12)',
           borderRadius: 12,
           overflow: 'hidden',
         }}
@@ -2650,7 +2659,7 @@ function PaymentsTab({
           <BigNum
             label="Received"
             value={formatRupees(received)}
-            tone="#3E9D7C"
+            tone="#65B998"
             sub={total > 0 ? `${receivedPct}% of contract` : undefined}
           />
           <BigNum
@@ -2668,13 +2677,13 @@ function PaymentsTab({
           <div style={{ padding: '0 24px 20px' }}>
             <div
               className="h-[8px] rounded overflow-hidden flex"
-              style={{ background: 'rgba(255,255,255,0.06)' }}
+              style={{ background: 'rgba(255,255,255,0.12)' }}
             >
               <div
                 style={{
                   height: '100%',
                   width: `${Math.min(100, (advancePaid / total) * 100)}%`,
-                  background: '#3E9D7C',
+                  background: '#65B998',
                 }}
               />
               <div
@@ -2687,7 +2696,7 @@ function PaymentsTab({
                       (installmentsPaid / total) * 100,
                     ),
                   )}%`,
-                  background: '#3E9D7C',
+                  background: '#65B998',
                   opacity: 0.7,
                 }}
               />
@@ -2704,10 +2713,10 @@ function PaymentsTab({
             </div>
             <div
               className="flex justify-between text-[10px] mt-[8px]"
-              style={{ color: '#8A8A95' }}
+              style={{ color: '#A1A1AC' }}
             >
-              <span style={{ color: '#3E9D7C' }}>Advance · {formatRupees(advancePaid)}</span>
-              <span style={{ color: '#3E9D7C', opacity: 0.7 }}>
+              <span style={{ color: '#65B998' }}>Advance · {formatRupees(advancePaid)}</span>
+              <span style={{ color: '#65B998', opacity: 0.7 }}>
                 Installments · {formatRupees(installmentsPaid)}
               </span>
               <span style={{ color: '#C9A84C' }}>
@@ -2742,13 +2751,13 @@ function PaymentsTab({
                       ? 'rgba(62,157,124,0.12)'
                       : wedding.advance.status === 'requested'
                         ? 'rgba(217,141,76,0.12)'
-                        : 'rgba(255,255,255,0.04)',
+                        : 'rgba(255,255,255,0.05)',
                   color:
                     wedding.advance.status === 'paid'
-                      ? '#3E9D7C'
+                      ? '#65B998'
                       : wedding.advance.status === 'requested'
                         ? '#D89D5C'
-                        : '#8A8A95',
+                        : '#A1A1AC',
                 }}
               >
                 {(wedding.advance.status ?? 'not_requested').replace(/_/g, ' ')}
@@ -2757,7 +2766,7 @@ function PaymentsTab({
           >
             {wedding.advance.status === 'not_requested' &&
               (wedding.status !== 'quotation_accepted' ? (
-                <p className="text-[11.5px] italic" style={{ color: '#8A8A95' }}>
+                <p className="text-[11.5px] italic" style={{ color: '#A1A1AC' }}>
                   Customer must accept the quotation before you can set a cash
                   advance.
                 </p>
@@ -2766,7 +2775,7 @@ function PaymentsTab({
                   <div className="relative flex-1">
                     <IndianRupee
                       className="w-[14px] h-[14px] absolute left-[12px] top-1/2 -translate-y-1/2"
-                      style={{ color: '#55555F' }}
+                      style={{ color: '#8A8A95' }}
                     />
                     <input
                       type="number"
@@ -2777,8 +2786,8 @@ function PaymentsTab({
                       placeholder="Advance amount in ₹"
                       className="w-full outline-none tabular-nums"
                       style={{
-                        background: 'rgba(255,255,255,0.03)',
-                        border: '1px solid rgba(255,255,255,0.06)',
+                        background: 'rgba(255,255,255,0.035)',
+                        border: '1px solid rgba(255,255,255,0.12)',
                         borderRadius: 8,
                         padding: '9px 14px 9px 32px',
                         fontSize: 12.5,
@@ -2821,7 +2830,7 @@ function PaymentsTab({
                   >
                     Waiting for cash at the studio
                   </div>
-                  <div className="text-[10.5px] mt-[2px]" style={{ color: '#8A8A95' }}>
+                  <div className="text-[10.5px] mt-[2px]" style={{ color: '#A1A1AC' }}>
                     {formatRupees(wedding.advance.amount)} due
                   </div>
                 </div>
@@ -2839,18 +2848,18 @@ function PaymentsTab({
                 }}
               >
                 <div className="flex items-center gap-[10px]">
-                  <CheckCircle2 className="w-4 h-4" style={{ color: '#3E9D7C' }} />
+                  <CheckCircle2 className="w-4 h-4" style={{ color: '#65B998' }} />
                   <div>
                     <div
                       className="text-[12.5px] font-semibold"
-                      style={{ color: '#3E9D7C' }}
+                      style={{ color: '#65B998' }}
                     >
                       {formatRupees(wedding.advance.paidAmount)} received
                     </div>
                     {wedding.advance.paidAt?.toDate && (
                       <div
                         className="text-[10.5px] mt-[2px]"
-                        style={{ color: '#8A8A95' }}
+                        style={{ color: '#A1A1AC' }}
                       >
                         {formatDateTime(wedding.advance.paidAt.toDate())}
                       </div>
@@ -2873,9 +2882,9 @@ function PaymentsTab({
                   style={{
                     padding: '6px 10px',
                     background: 'transparent',
-                    border: '1px solid rgba(255,255,255,0.06)',
+                    border: '1px solid rgba(255,255,255,0.12)',
                     borderRadius: 8,
-                    color: '#8A8A95',
+                    color: '#A1A1AC',
                   }}
                 >
                   <Plus className="w-[12px] h-[12px]" />
@@ -2895,7 +2904,7 @@ function PaymentsTab({
               )}
 
               {installments.length === 0 ? (
-                <p className="text-[11.5px] italic" style={{ color: '#8A8A95' }}>
+                <p className="text-[11.5px] italic" style={{ color: '#A1A1AC' }}>
                   No installments yet.
                 </p>
               ) : (
@@ -2903,10 +2912,10 @@ function PaymentsTab({
                   {installments.map((i, idx) => {
                     const tone =
                       i.status === 'paid'
-                        ? { bg: 'rgba(62,157,124,0.12)', fg: '#3E9D7C' }
+                        ? { bg: 'rgba(62,157,124,0.12)', fg: '#65B998' }
                         : i.status === 'requested'
                           ? { bg: 'rgba(217,141,76,0.12)', fg: '#D89D5C' }
-                          : { bg: 'rgba(255,255,255,0.04)', fg: '#8A8A95' };
+                          : { bg: 'rgba(255,255,255,0.05)', fg: '#A1A1AC' };
                     return (
                       <div
                         key={i.id}
@@ -2917,7 +2926,7 @@ function PaymentsTab({
                           padding: '12px 0',
                           borderTop:
                             idx > 0
-                              ? '1px solid rgba(255,255,255,0.06)'
+                              ? '1px solid rgba(255,255,255,0.12)'
                               : 'none',
                         }}
                       >
@@ -2931,7 +2940,7 @@ function PaymentsTab({
                               i.status === 'paid'
                                 ? 'rgba(62,157,124,0.18)'
                                 : 'rgba(201,168,76,0.12)',
-                            color: i.status === 'paid' ? '#3E9D7C' : '#C9A84C',
+                            color: i.status === 'paid' ? '#65B998' : '#C9A84C',
                             fontSize: 11,
                             fontWeight: 600,
                           }}
@@ -2948,7 +2957,7 @@ function PaymentsTab({
                           {i.dueDate?.toDate && (
                             <div
                               className="text-[10.5px] mt-[2px]"
-                              style={{ color: '#8A8A95' }}
+                              style={{ color: '#A1A1AC' }}
                             >
                               Due {formatDate(i.dueDate.toDate())}
                             </div>
@@ -2987,7 +2996,7 @@ function PaymentsTab({
           <WPanel title="Quick actions">
             <div className="flex flex-col gap-[6px]">
               <RecordCashButton onClick={() => setShowRecord(true)} />
-              <p className="text-[11px]" style={{ color: '#8A8A95' }}>
+              <p className="text-[11px]" style={{ color: '#A1A1AC' }}>
                 Marks the couple’s app as paid immediately.
               </p>
               <a
@@ -2998,7 +3007,7 @@ function PaymentsTab({
                 style={{
                   padding: '10px 12px',
                   background: 'rgba(255,255,255,0.02)',
-                  border: '1px solid rgba(255,255,255,0.06)',
+                  border: '1px solid rgba(255,255,255,0.12)',
                   borderRadius: 8,
                   fontSize: 11.5,
                   color: '#F5F2EA',
@@ -3006,7 +3015,7 @@ function PaymentsTab({
                 }}
               >
                 Download receipts (PDF)
-                <span style={{ color: '#55555F', fontSize: 14 }}>›</span>
+                <span style={{ color: '#8A8A95', fontSize: 14 }}>›</span>
               </a>
             </div>
           </WPanel>
@@ -3023,7 +3032,7 @@ function PaymentsTab({
                 .replace(/_/g, ' ')
                 .toUpperCase()}
               valueColor={
-                wedding.advance?.status === 'paid' ? '#3E9D7C' : '#C9A84C'
+                wedding.advance?.status === 'paid' ? '#65B998' : '#C9A84C'
               }
             />
             <KvSide
@@ -3065,7 +3074,7 @@ function BigNum({
     <div>
       <div
         className="font-semibold uppercase tracking-[0.5px]"
-        style={{ fontSize: 10.5, color: '#8A8A95' }}
+        style={{ fontSize: 10.5, color: '#A1A1AC' }}
       >
         {label}
       </div>
@@ -3124,7 +3133,7 @@ function AddInstallmentForm({
   }
 
   return (
-    <div className="bg-[#12121A]/60 border border-[#2A2A3A]/60 rounded-lg p-4 mb-3 space-y-2">
+    <div className="bg-[#121214]/60 border border-[#2A2A3A]/60 rounded-lg p-4 mb-3 space-y-2">
       <div className="grid grid-cols-3 gap-2">
         <input
           type="number"
@@ -3132,7 +3141,7 @@ function AddInstallmentForm({
           value={num}
           onChange={(e) => setNum(e.target.value)}
           placeholder="#"
-          className="bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+          className="bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
         />
         <input
           type="number"
@@ -3140,14 +3149,14 @@ function AddInstallmentForm({
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           placeholder="Amount (₹)"
-          className="col-span-2 bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+          className="col-span-2 bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
         />
       </div>
       <input
         type="date"
         value={due}
         onChange={(e) => setDue(e.target.value)}
-        className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+        className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
       />
       <div className="flex gap-2">
         <button
@@ -3279,10 +3288,10 @@ function TeamAssignModal({
         onClick={onClose}
       />
       <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-        <div className="bg-[#0D0D14] border border-[#2A2A3A] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-          <div className="flex items-center justify-between px-6 h-14 border-b border-[#2A2A3A] sticky top-0 bg-[#0D0D14]">
+        <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+          <div className="flex items-center justify-between px-6 h-14 border-b border-[#2A2A3A] sticky top-0 bg-[#121214]">
             <div>
-              <h3 className="text-white font-semibold">
+              <h3 className="text-[#F5F2EA] font-semibold">
                 Assign {side === 'bride' ? 'Bride' : 'Groom'} Side Team
               </h3>
               <p className="text-xs text-gray-500">
@@ -3308,7 +3317,7 @@ function TeamAssignModal({
               <select
                 value={leadId}
                 onChange={(e) => setLeadId(e.target.value)}
-                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-gold/50"
+                className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2.5 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
               >
                 <option value="">Select team lead…</option>
                 {teamLeads.map((tl) => (
@@ -3344,10 +3353,10 @@ function TeamAssignModal({
               </div>
             )}
 
-            <div className="flex gap-3 pt-2 sticky bottom-0 bg-[#0D0D14]">
+            <div className="flex gap-3 pt-2 sticky bottom-0 bg-[#121214]">
               <button
                 onClick={onClose}
-                className="flex-1 py-2.5 rounded-lg text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5"
+                className="flex-1 py-2.5 rounded-lg text-sm font-medium text-gray-400 hover:text-[#F5F2EA] hover:bg-white/5"
               >
                 Cancel
               </button>
@@ -3397,7 +3406,7 @@ function MultiSelectList({
         placeholder={`Search ${label.toLowerCase()}…`}
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        className="w-full mb-2 bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+        className="w-full mb-2 bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
       />
       <div className="max-h-48 overflow-y-auto border border-[#2A2A3A] rounded-lg">
         {filtered.length === 0 ? (
@@ -3425,7 +3434,7 @@ function MultiSelectList({
                   {on && <CheckCircle2 className="w-3 h-3 text-navy" />}
                 </div>
                 <div className="flex-1">
-                  <p className="text-sm text-white">{m.name}</p>
+                  <p className="text-sm text-[#F5F2EA]">{m.name}</p>
                   <p className="text-[11px] text-gray-500">{m.phone}</p>
                 </div>
               </button>
@@ -3449,7 +3458,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-[#12121A]/60 rounded-xl p-4 border border-[#2A2A3A]/60">
+    <div className="bg-[#121214]/60 rounded-xl p-4 border border-[#2A2A3A]/60">
       <h4 className="flex items-center gap-2 text-xs font-semibold text-gold uppercase tracking-wider mb-3">
         {icon}
         {title}
@@ -3469,7 +3478,7 @@ function Row({
   return (
     <div className="flex items-start gap-3">
       <span className="text-sm text-gray-400 w-28 shrink-0">{label}</span>
-      <span className="text-sm text-white flex-1">{value || '—'}</span>
+      <span className="text-sm text-[#F5F2EA] flex-1">{value || '—'}</span>
     </div>
   );
 }
@@ -3569,7 +3578,7 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
         className="flex flex-col"
         style={{
           background: '#121214',
-          border: '1px solid rgba(255,255,255,0.06)',
+          border: '1px solid rgba(255,255,255,0.12)',
           borderRadius: 12,
           overflow: 'hidden',
           height: 600,
@@ -3579,7 +3588,7 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
           className="flex items-center justify-between shrink-0"
           style={{
             padding: '14px 18px',
-            borderBottom: '1px solid rgba(255,255,255,0.06)',
+            borderBottom: '1px solid rgba(255,255,255,0.12)',
           }}
         >
           <div>
@@ -3591,7 +3600,7 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
             </div>
             <div
               className="text-[11px] mt-[2px]"
-              style={{ color: '#8A8A95' }}
+              style={{ color: '#A1A1AC' }}
             >
               {messages.length} {messages.length === 1 ? 'message' : 'messages'}
               {' · '}
@@ -3604,7 +3613,7 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
               padding: '3px 8px',
               borderRadius: 999,
               background: 'rgba(62,157,124,0.10)',
-              color: '#3E9D7C',
+              color: '#65B998',
             }}
           >
             <span
@@ -3613,7 +3622,7 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
                 width: 5,
                 height: 5,
                 borderRadius: 999,
-                background: '#3E9D7C',
+                background: '#65B998',
                 marginRight: 6,
               }}
             />
@@ -3647,7 +3656,7 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
               </div>
               <p
                 className="text-[11.5px] mt-[6px]"
-                style={{ color: '#8A8A95' }}
+                style={{ color: '#A1A1AC' }}
               >
                 Reach out to {wedding.brideName} &{' '}
                 {wedding.groomName} here.
@@ -3658,7 +3667,7 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
               <div key={gi}>
                 <div
                   className="text-[10px] font-semibold uppercase tracking-[0.5px] text-center"
-                  style={{ color: '#55555F', marginBottom: 12 }}
+                  style={{ color: '#8A8A95', marginBottom: 12 }}
                 >
                   {g.d}
                 </div>
@@ -3681,11 +3690,11 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
                             borderRadius: 14,
                             background: isAdmin
                               ? 'rgba(201,168,76,0.12)'
-                              : 'rgba(255,255,255,0.04)',
+                              : 'rgba(255,255,255,0.05)',
                             border: `1px solid ${
                               isAdmin
                                 ? 'rgba(201,168,76,0.20)'
-                                : 'rgba(255,255,255,0.06)'
+                                : 'rgba(255,255,255,0.12)'
                             }`,
                             borderBottomRightRadius: isAdmin ? 4 : 14,
                             borderBottomLeftRadius: isAdmin ? 14 : 4,
@@ -3694,7 +3703,7 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
                           <div
                             className="text-[10px] font-semibold uppercase tracking-[0.4px]"
                             style={{
-                              color: isAdmin ? '#C9A84C' : '#8A8A95',
+                              color: isAdmin ? '#C9A84C' : '#A1A1AC',
                               marginBottom: 4,
                             }}
                           >
@@ -3711,7 +3720,7 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
                               className="font-mono tabular-nums"
                               style={{
                                 fontSize: 9.5,
-                                color: '#55555F',
+                                color: '#8A8A95',
                                 marginTop: 6,
                                 textAlign: 'right',
                               }}
@@ -3739,7 +3748,7 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
             className="text-[11px] shrink-0"
             style={{
               padding: '8px 18px',
-              color: '#C95A4F',
+              color: '#E38178',
               background: 'rgba(201,90,79,0.10)',
               borderTop: '1px solid rgba(201,90,79,0.20)',
             }}
@@ -3753,8 +3762,8 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
           className="flex gap-[8px] shrink-0"
           style={{
             padding: 14,
-            borderTop: '1px solid rgba(255,255,255,0.06)',
-            background: '#0d0d0f',
+            borderTop: '1px solid rgba(255,255,255,0.12)',
+            background: '#121214',
           }}
         >
           <input
@@ -3764,8 +3773,8 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
             placeholder={`Message ${wedding.brideName} & ${wedding.groomName}…`}
             className="flex-1 outline-none"
             style={{
-              background: 'rgba(255,255,255,0.03)',
-              border: '1px solid rgba(255,255,255,0.06)',
+              background: 'rgba(255,255,255,0.035)',
+              border: '1px solid rgba(255,255,255,0.12)',
               borderRadius: 10,
               padding: '10px 14px',
               fontSize: 13,
@@ -3781,7 +3790,7 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
               height: 40,
               borderRadius: 10,
               background: text.trim() ? '#C9A84C' : 'rgba(201,168,76,0.20)',
-              color: text.trim() ? '#1a1408' : '#C9A84C',
+              color: text.trim() ? '#FFFFFF' : '#C9A84C',
               border: 'none',
               display: 'flex',
               alignItems: 'center',
@@ -3830,10 +3839,10 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
                 style={{
                   padding: '10px 12px',
                   background: 'rgba(255,255,255,0.02)',
-                  border: '1px solid rgba(255,255,255,0.06)',
+                  border: '1px solid rgba(255,255,255,0.12)',
                   borderRadius: 8,
                   fontSize: 11.5,
-                  color: '#8A8A95',
+                  color: '#A1A1AC',
                   lineHeight: 1.5,
                 }}
               >

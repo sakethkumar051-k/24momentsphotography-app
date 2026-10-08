@@ -56,3 +56,6 @@ yarn-error.log*
 
 # Misc
 *.pdf
+
+# Isolated local admin verification builds
+admin/.next-redesign/

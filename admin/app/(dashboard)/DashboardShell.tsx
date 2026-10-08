@@ -4,221 +4,74 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOut } from 'firebase/auth';
 import { clientAuth } from '@/lib/firebase-client';
-import { cn } from '@/lib/utils';
-import {
-  LayoutDashboard,
-  Calendar,
-  CalendarDays,
-  Camera,
-  Users,
-  HardDrive,
-  BarChart3,
-  Heart,
-  LogOut,
-  Menu,
-  Package,
-  Settings,
-  X,
-  Search as SearchIcon,
-} from 'lucide-react';
-import { useState } from 'react';
+import { LayoutDashboard, CalendarDays, Camera, Users, HardDrive, BarChart3, Heart, LogOut, Menu, Package, Settings, X, Search, Calendar, Plus, CircleHelp, ChevronRight } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { CommandPalette } from '@/components/CommandPalette';
+import StudioGuide from '@/components/studio/StudioGuide';
 
-const NAV_ITEMS = [
-  { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/schedule', label: 'Schedule', icon: CalendarDays },
-  { href: '/weddings', label: 'Weddings', icon: Heart },
-  { href: '/bookings', label: 'Bookings', icon: Calendar },
-  { href: '/photographers', label: 'Crew', icon: Camera },
-  { href: '/customers', label: 'Customers', icon: Users },
-  { href: '/packages', label: 'Packages', icon: Package },
-  { href: '/storage', label: 'Storage', icon: HardDrive },
-  { href: '/reports', label: 'Finance', icon: BarChart3 },
-  { href: '/settings', label: 'Settings', icon: Settings },
+const groups = [
+  { label: 'DAILY WORK', items: [
+    { href: '/', label: 'Home', icon: LayoutDashboard },
+    { href: '/schedule', label: 'Calendar', icon: CalendarDays },
+    { href: '/bookings', label: 'Bookings', icon: Calendar },
+    { href: '/weddings', label: 'Weddings', icon: Heart },
+  ] },
+  { label: 'YOUR STUDIO', items: [
+    { href: '/customers', label: 'Customers', icon: Users },
+    { href: '/photographers', label: 'Team members', icon: Camera },
+    { href: '/packages', label: 'Prices & packages', icon: Package },
+    { href: '/storage', label: 'Files & equipment', icon: HardDrive },
+    { href: '/reports', label: 'Money & reports', icon: BarChart3 },
+    { href: '/settings', label: 'Studio settings', icon: Settings },
+  ] },
 ];
-
-export default function DashboardShell({
-  children,
-  adminEmail,
-}: {
-  children: React.ReactNode;
-  adminEmail: string;
-}) {
+export default function DashboardShell({ children, adminEmail }: { children: React.ReactNode; adminEmail: string }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  function isActive(href: string) {
-    if (href === '/') return pathname === '/';
-    return pathname.startsWith(href);
-  }
-
-  async function handleLogout() {
-    try {
-      await fetch('/api/auth/logout', { method: 'POST' });
-    } catch {
-      /* ignore */
-    }
+  const [open, setOpen] = useState(false);
+  const [help, setHelp] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => { main.current?.scrollTo({ top: 0 }); }, [pathname]);
+  async function logout() {
+    const result = await fetch('/api/auth/logout', { method: 'POST' });
+    if (!result.ok) return;
     await signOut(clientAuth);
     router.push('/login');
     router.refresh();
   }
-
+  function search() { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })); }
   return (
-    <div className="flex h-screen overflow-hidden relative">
-      {/* Ambient gradients */}
-      <div
-        className="pointer-events-none fixed inset-0 -z-10"
-        style={{
-          background:
-            'radial-gradient(800px 400px at 90% -5%, rgba(201,168,76,0.07), transparent 50%),' +
-            'radial-gradient(600px 300px at -10% 110%, rgba(139,92,246,0.04), transparent 50%),' +
-            '#060608',
-        }}
-      />
-
+    <div className="studio-shell">
+      <a href="#studio-content" className="skip-link">Skip to page content</a>
       <CommandPalette />
-
-      {/* Mobile overlay */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      {/* Sidebar */}
-      <aside
-        className={cn(
-          'fixed lg:static inset-y-0 left-0 z-50 w-[224px] flex flex-col',
-          'bg-[#0d0d0f] border-r border-white/[0.06]',
-          'transform transition-transform duration-300 lg:translate-x-0',
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full',
-        )}
-      >
-        {/* Logo */}
-        <div className="flex items-center gap-[10px] px-5 py-[20px] border-b border-white/[0.06]">
-          <div
-            className="flex items-center justify-center w-7 h-7 rounded-lg font-serif font-semibold text-[14px]"
-            style={{
-              background: 'linear-gradient(135deg, #C9A84C, #8a6a26)',
-              color: '#1a1408',
-            }}
-          >
-            24
-          </div>
-          <div className="flex-1">
-            <div className="font-serif text-[14px] font-semibold leading-none text-[#F5F2EA]">
-              Moments
-            </div>
-            <div className="text-[9.5px] uppercase tracking-[0.4px] text-[#8A8A95] mt-[2px]">
-              Admin
-            </div>
-          </div>
-          <button
-            onClick={() => setSidebarOpen(false)}
-            className="ml-auto lg:hidden text-gray-400 hover:text-white"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Quick search trigger */}
-        <button
-          onClick={() => {
-            const event = new KeyboardEvent('keydown', {
-              key: 'k',
-              metaKey: true,
-              ctrlKey: true,
-              bubbles: true,
-            });
-            window.dispatchEvent(event);
-          }}
-          className="mx-3 mt-3 flex items-center gap-2 h-9 px-3 rounded-lg bg-white/[0.03] border border-white/[0.06] text-xs text-[#8A8A95] hover:text-white hover:border-gold/30 transition-colors"
-        >
-          <SearchIcon className="w-3.5 h-3.5" />
-          <span className="flex-1 text-left">Search…</span>
-          <kbd className="hidden sm:inline-flex text-[9px] bg-white/[0.04] px-1.5 py-0.5 rounded border border-white/10 text-[#8A8A95]">
-            ⌘K
-          </kbd>
-        </button>
-
-        {/* Navigation */}
-        <nav className="flex-1 py-4 px-3 overflow-y-auto">
-          <div className="px-[10px] pb-[6px] pt-[10px] text-[9.5px] font-semibold uppercase tracking-[0.6px] text-[#55555F]">
-            Workspace
-          </div>
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = isActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setSidebarOpen(false)}
-                className={cn(
-                  'group flex items-center gap-[11px] px-[10px] py-[8px] rounded-lg mb-px text-[12.5px] transition-colors duration-150',
-                  active
-                    ? 'text-gold bg-[rgba(201,168,76,0.10)] border border-[rgba(201,168,76,0.16)] font-medium'
-                    : 'text-[#8A8A95] hover:text-white hover:bg-white/[0.03] border border-transparent',
-                )}
-              >
-                <Icon
-                  className={cn(
-                    'w-[15px] h-[15px] shrink-0',
-                    active ? 'text-gold' : 'text-[#55555F] group-hover:text-gray-300',
-                  )}
-                />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
+      {open && <button aria-label="Close navigation" className="studio-scrim lg:hidden" onClick={() => setOpen(false)} />}
+      <aside className={`studio-sidebar ${open ? 'is-open' : ''}`}>
+        <Link href="/" className="studio-brand" onClick={() => setOpen(false)}>
+          <span className="studio-monogram">24<span>●</span></span>
+          <span><strong>Moments</strong><small>YOUR STUDIO DESK</small></span>
+        </Link>
+        <button className="sidebar-close lg:hidden" aria-label="Close menu" onClick={() => setOpen(false)}><X size={22} /></button>
+        <Link href="/new" className="studio-add" onClick={() => setOpen(false)}><Plus size={20} /> Add a booking</Link>
+        <button className="studio-search" onClick={search}><Search size={18} /> Find a customer or job</button>
+        <nav aria-label="Main navigation">
+          {groups.map(group => <div className="studio-nav-group" key={group.label}>
+            <p>{group.label}</p>
+            {group.items.map(({ href, label, icon: Icon }) => {
+              const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
+              return <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={`studio-nav-item ${active ? 'active' : ''}`} onClick={() => setOpen(false)}><Icon size={20} /><span>{label}</span>{active && <ChevronRight size={16} />}</Link>;
+            })}
+          </div>)}
         </nav>
-
-        {/* User card at bottom */}
-        <div className="p-3 border-t border-white/[0.06]">
-          {adminEmail && (
-            <div className="flex items-center gap-[10px] p-[10px] rounded-[10px] bg-white/[0.02] border border-white/[0.06]">
-              <div
-                className="flex items-center justify-center w-[30px] h-[30px] rounded-full text-[11px] font-bold text-white shrink-0"
-                style={{ background: '#7A6428' }}
-              >
-                {(adminEmail[0] ?? 'A').toUpperCase()}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-[12px] font-medium leading-[1.1] text-[#F5F2EA] truncate" title={adminEmail}>
-                  {adminEmail.split('@')[0]}
-                </div>
-                <div className="text-[10px] text-[#8A8A95] mt-[2px]">Studio admin</div>
-              </div>
-              <button
-                onClick={handleLogout}
-                className="text-[#8A8A95] hover:text-red-400 shrink-0 p-1"
-                aria-label="Sign out"
-                title="Sign out"
-              >
-                <LogOut className="w-[13px] h-[13px]" />
-              </button>
-            </div>
-          )}
+        <div className="studio-sidebar-bottom">
+          <button className="studio-help-button" onClick={() => { setHelp(true); setOpen(false); }}><CircleHelp size={21} /><span><strong>Need a little help?</strong><small>See the steps for this page</small></span></button>
+          <div className="studio-account"><span className="studio-avatar">{adminEmail[0]?.toUpperCase() || 'S'}</span><span><strong>Studio owner</strong><small title={adminEmail}>{adminEmail}</small></span><button aria-label="Sign out" title="Sign out" onClick={logout}><LogOut size={18} /></button></div>
         </div>
       </aside>
-
-      {/* Main content — no padding here; pages render their own AdminTopbar + content */}
-      <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        {/* Mobile burger (only shows when sidebar is hidden on small screens) */}
-        <header className="flex items-center gap-4 px-5 h-12 border-b border-white/[0.06] bg-[#0d0d0f] shrink-0 lg:hidden">
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="text-gray-400 hover:text-white"
-            aria-label="Open menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-        </header>
-
-        <div className="flex-1 overflow-y-auto">{children}</div>
+      <main ref={main} className="studio-main" id="studio-content">
+        <header className="studio-mobile-header"><button onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={23} /></button><Link href="/">24 Moments</Link><button onClick={() => setHelp(true)} aria-label="Help"><CircleHelp size={23} /></button></header>
+        <div className="studio-page">{children}</div>
       </main>
+      {help && <StudioGuide pathname={pathname} onClose={() => setHelp(false)} />}
     </div>
   );
 }

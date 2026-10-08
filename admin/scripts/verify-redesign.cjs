@@ -1,0 +1,138 @@
+// Read-only browser verification. Never saves a real booking or changes real data.
+const { loadEnvConfig } = require('@next/env');
+const { initializeApp: initializeAdmin, cert } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+const { getFirestore } = require('firebase-admin/firestore');
+const { initializeApp } = require('firebase/app');
+const { getAuth: clientAuth, signInWithCustomToken } = require('firebase/auth');
+const { chromium } = require('playwright');
+const fs = require('node:fs');
+const path = require('node:path');
+loadEnvConfig(path.resolve(__dirname, '..'));
+const base = process.env.VERIFY_URL || 'http://localhost:3100';
+const output = path.resolve(__dirname, '../../output/admin-redesign');
+(async () => {
+  console.log('Preparing read-only admin browser session');
+  const admin = initializeAdmin({ credential: cert({ projectId: process.env.FIREBASE_PROJECT_ID, clientEmail: process.env.FIREBASE_CLIENT_EMAIL, privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n') }) });
+  const users = await getFirestore(admin).collection('users').where('role', '==', 'admin').limit(1).get();
+  if (users.empty) throw new Error('No admin account available for read-only verification');
+  const uid = users.docs[0].id;
+  const token = await getAuth(admin).createCustomToken(uid);
+  const client = initializeApp({ apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY, authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN, projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID });
+  const credential = await signInWithCustomToken(clientAuth(client), token);
+  const idToken = await credential.user.getIdToken();
+  const session = await getAuth(admin).createSessionCookie(idToken, { expiresIn: 3600000 });
+  const browser = await chromium.launch({ headless: true, args: ['--disk-cache-size=1', '--media-cache-size=1'] });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await context.addCookies([{ name: 'firebase-token', value: session, url: base, httpOnly: true }]);
+  const serialized = credential.user.toJSON();
+  await context.addInitScript(async ({ user, key, origin }) => {
+    if (location.origin !== origin) return;
+    await new Promise((resolve, reject) => {
+      const request = indexedDB.open('firebaseLocalStorageDb', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('firebaseLocalStorage', { keyPath: 'fbase_key' });
+      request.onerror = reject;
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction('firebaseLocalStorage', 'readwrite');
+        tx.objectStore('firebaseLocalStorage').put({ fbase_key: key, value: user });
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = reject;
+      };
+    });
+  }, { user: serialized, key: `firebase:authUser:${process.env.NEXT_PUBLIC_FIREBASE_API_KEY}:[DEFAULT]`, origin: new URL(base).origin });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  fs.mkdirSync(output, { recursive: true });
+  const results = [];
+  for (const width of (process.env.VERIFY_ONLY ? [] : [1440, 390])) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+    for (const route of ['/', '/bookings', '/weddings', '/new', '/packages', '/schedule', '/customers', '/photographers', '/storage', '/reports', '/settings']) {
+      console.log(`Checking ${width}px ${route}`);
+      await page.goto(base + route, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await page.waitForTimeout(2200);
+      const dimensions = await page.evaluate(() => ({ viewport: innerWidth, pageWidth: document.documentElement.scrollWidth, title: document.querySelector('h1')?.textContent, mainWidth: document.querySelector('main')?.scrollWidth, mainClient: document.querySelector('main')?.clientWidth }));
+      results.push({ width, route, ...dimensions });
+      await page.screenshot({ path: path.join(output, `${width}-${route === '/' ? 'home' : route.slice(1)}.png`), fullPage: true });
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(base + '/new', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2000);
+  await page.getByLabel('Customer’s name', { exact: true }).fill('UI verification only');
+  await page.getByLabel('Mobile number', { exact: true }).fill('9876543210');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.screenshot({ path: path.join(output, 'wizard-step2-debug.png'), fullPage: true });
+  await page.getByLabel('Event date', { exact: true }).fill('2026-10-20');
+  await page.getByLabel('Venue or address', { exact: true }).fill('UI verification venue');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('heading', { name: 'Everything look right?' }).waitFor();
+  await page.screenshot({ path: path.join(output, 'booking-review.png'), fullPage: true });
+  // Save uses a mocked endpoint so verification cannot write to the studio's database.
+  let submitted;
+  await page.route('**/api/admin/new-job', route => {
+    if (route.request().method() === 'POST') { submitted = route.request().postDataJSON(); return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Test save failed. Safe to retry.' }) }); }
+    return route.continue();
+  });
+  await page.getByRole('button', { name: 'Save booking', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Test save failed' }).waitFor();
+  if (!submitted?.requestId || submitted.customerName !== 'UI verification only') throw new Error('Wizard submission missing expected values');
+  const originalId = submitted.requestId;
+  await page.getByRole('button', { name: 'Save booking', exact: true }).click();
+  await page.waitForTimeout(300);
+  if (submitted.requestId !== originalId) throw new Error('Retry changed request id');
+  await page.unroute('**/api/admin/new-job');
+  await page.route('**/api/admin/new-job', route => route.request().method() === 'POST'
+    ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'ui-verification', href: '/bookings?open=ui-verification' }) })
+    : route.continue());
+  await page.getByRole('button', { name: 'Save booking', exact: true }).click();
+  await page.waitForURL(url => url.pathname === '/bookings' && url.searchParams.get('open') === 'ui-verification');
+  await page.unroute('**/api/admin/new-job');
+  await page.goto(base + '/new?kind=wedding', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2000);
+  await page.getByLabel('Customer’s name', { exact: true }).fill('Wedding verification only');
+  await page.getByLabel('Mobile number', { exact: true }).fill('9876543210');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByLabel('Bride’s name', { exact: true }).fill('Test Bride');
+  await page.getByLabel('Groom’s name', { exact: true }).fill('Test Groom');
+  await page.getByLabel('Wedding date', { exact: true }).fill('2026-10-20');
+  await page.getByLabel('Venue or address', { exact: true }).fill('Wedding verification venue');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Save wedding', exact: true }).waitFor();
+  await page.screenshot({ path: path.join(output, 'wedding-review.png'), fullPage: true });
+  await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2000);
+  await page.getByRole('button', { name: /Need a little help/ }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.keyboard.press('Escape');
+  if (await page.getByRole('dialog').count()) throw new Error('Help did not close with Escape');
+  for (const route of ['/bookings', '/weddings']) {
+    await page.goto(base + route, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(2000);
+    const first = page.getByRole('button', { name: route === '/bookings' ? /Open booking for/ : /Open wedding for/ }).first();
+    if (await first.count()) {
+      await first.click();
+      await page.waitForTimeout(2200);
+      await page.screenshot({ path: path.join(output, `1440-${route.slice(1)}-detail.png`), fullPage: true });
+      await page.setViewportSize({ width: 390, height: 844 });
+      results.push({ width: 390, route: route + '-detail', ...await page.evaluate(() => ({ viewport: innerWidth, pageWidth: document.documentElement.scrollWidth, mainWidth: document.querySelector('main')?.scrollWidth, mainClient: document.querySelector('main')?.clientWidth })) });
+      await page.screenshot({ path: path.join(output, `390-${route.slice(1)}-detail.png`), fullPage: true });
+      await page.setViewportSize({ width: 1440, height: 1000 });
+    }
+  }
+  const publicContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const login = await publicContext.newPage();
+  await login.goto(base + '/login', { waitUntil: 'domcontentloaded' });
+  await login.waitForTimeout(1500);
+  await login.screenshot({ path: path.join(output, '1440-login.png'), fullPage: true });
+  await login.setViewportSize({ width: 390, height: 844 });
+  await login.screenshot({ path: path.join(output, '390-login.png'), fullPage: true });
+  const unauthorized = await publicContext.request.post(base + '/api/admin/new-job', { data: {} });
+  if (unauthorized.status() !== 401) throw new Error('Unauthenticated write was not rejected');
+  const overflow = results.filter(result => result.pageWidth > result.viewport + 1 || result.mainWidth > result.mainClient + 1);
+  fs.writeFileSync(path.join(output, 'verification.json'), JSON.stringify({ results, errors, overflow, wizardReview: true, weddingReview: true, successNavigates: true, retryIdStable: true, unauthorizedWriteRejected: true }, null, 2));
+  console.log(JSON.stringify({ results, errors, overflow, wizardReview: true, weddingReview: true, successNavigates: true, retryIdStable: true, unauthorizedWriteRejected: true }, null, 2));
+  await browser.close();
+  process.exit(errors.length || overflow.length ? 1 : 0);
+})().catch(error => { console.error(error.message); process.exit(1); });

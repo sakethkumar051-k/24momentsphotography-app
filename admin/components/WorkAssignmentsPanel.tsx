@@ -165,7 +165,7 @@ export function WorkAssignmentsPanel({ target, onToast }: Props) {
                       {a.workDate ? formatDate(a.workDate) : ''}
                     </span>
                   </div>
-                  <p className="text-sm text-white mt-1 truncate">{a.title}</p>
+                  <p className="text-sm text-[#F5F2EA] mt-1 truncate">{a.title}</p>
                   <p className="text-[11px] text-gray-500 mt-0.5">
                     {ROLE_LABELS[a.assigneeRole] ?? a.assigneeRole} ·{' '}
                     {a.assigneeName}
@@ -255,7 +255,7 @@ function StatusButton({
         'flex items-center gap-1 px-2 py-1 rounded text-[11px] transition-colors',
         active
           ? 'bg-gold/20 text-gold'
-          : 'text-gray-400 hover:text-white hover:bg-white/5',
+          : 'text-gray-400 hover:text-[#F5F2EA] hover:bg-white/5',
       )}
     >
       {icon}
@@ -377,14 +377,14 @@ function AssignmentEditorModal({
         className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
         onClick={onClose}
       />
-      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#0D0D14] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
-          <h3 className="text-sm font-semibold text-white">
+          <h3 className="text-sm font-semibold text-[#F5F2EA]">
             {isEdit ? 'Edit assignment' : 'New assignment'}
           </h3>
           <button
             onClick={onClose}
-            className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-white"
+            className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -398,7 +398,7 @@ function AssignmentEditorModal({
               value={assigneeUid}
               onChange={(e) => setAssigneeUid(e.target.value)}
               disabled={loadingCrew}
-              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+              className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
             >
               <option value="">
                 {loadingCrew ? 'Loading…' : 'Select crew member'}
@@ -418,7 +418,7 @@ function AssignmentEditorModal({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Color grade reel 1"
-              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
+              className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
             />
           </div>
           <div>
@@ -429,7 +429,7 @@ function AssignmentEditorModal({
               type="date"
               value={dateStr}
               onChange={(e) => setDateStr(e.target.value)}
-              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+              className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
             />
           </div>
           <div>
@@ -440,7 +440,7 @@ function AssignmentEditorModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Specifics about deliverables, drives, deadlines"
-              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[80px]"
+              className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[80px]"
             />
           </div>
         </div>

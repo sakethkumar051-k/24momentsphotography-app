@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
-import { Inter, Outfit, Newsreader, JetBrains_Mono } from 'next/font/google';
+import { Nunito_Sans, Outfit, Newsreader, JetBrains_Mono } from 'next/font/google';
 import Providers from '@/components/Providers';
 import './globals.css';
 
-const inter = Inter({
+const inter = Nunito_Sans({
   subsets: ['latin'],
   variable: '--font-inter',
+  adjustFontFallback: false,
 });
 
 const outfit = Outfit({
@@ -17,6 +18,7 @@ const outfit = Outfit({
 const newsreader = Newsreader({
   subsets: ['latin'],
   variable: '--font-newsreader',
+  adjustFontFallback: false,
   weight: ['400', '500', '600'],
   style: ['normal', 'italic'],
 });

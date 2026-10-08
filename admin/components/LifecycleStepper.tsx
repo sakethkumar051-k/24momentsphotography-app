@@ -135,7 +135,7 @@ export function LifecycleStepper({
                 ? 'Album tracking # (optional)'
                 : 'Courier tracking # (optional)'
             }
-            className="flex-1 bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-1.5 text-xs text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
+            className="flex-1 bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-1.5 text-xs text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
           />
           <button
             type="button"
@@ -185,7 +185,7 @@ export function LifecycleStepper({
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
           {picker && (
-            <div className="absolute z-10 right-0 mt-1 min-w-[220px] bg-[#0D0D14] border border-[#2A2A3A] rounded-lg shadow-xl py-1">
+            <div className="absolute z-10 right-0 mt-1 min-w-[220px] bg-[#121214] border border-[#2A2A3A] rounded-lg shadow-xl py-1">
               {order.map((s) => (
                 <button
                   key={s}

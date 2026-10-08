@@ -88,12 +88,12 @@ export default function EventCrewChat({
       <p className="text-[11px] uppercase tracking-wider text-gold mb-1">
         Crew chat
       </p>
-      <p className="text-[11px] text-[#8A8A95] mb-2">
+      <p className="text-[11px] text-[#A1A1AC] mb-2">
         Photographers and editors on this event. The couple cannot see this.
       </p>
       <div className="max-h-[220px] overflow-y-auto space-y-2 rounded-lg bg-black/20 p-2 border border-white/5">
         {messages.length === 0 ? (
-          <p className="text-[12px] text-[#8A8A95] px-1 py-3 text-center">
+          <p className="text-[12px] text-[#A1A1AC] px-1 py-3 text-center">
             No messages yet.
           </p>
         ) : (
@@ -104,7 +104,7 @@ export default function EventCrewChat({
                 key={m.id}
                 className={`text-[12px] ${mine ? 'text-right' : 'text-left'}`}
               >
-                <p className="text-[10px] text-[#8A8A95] mb-0.5">
+                <p className="text-[10px] text-[#A1A1AC] mb-0.5">
                   {m.senderName}
                 </p>
                 <span

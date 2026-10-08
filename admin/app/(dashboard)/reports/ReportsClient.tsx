@@ -54,8 +54,8 @@ import { adminGet } from '@/lib/admin-fetch';
 
 const CHART_THEME = {
   gridColor: '#2A2A3A',
-  axisColor: '#4A4A5A',
-  tickColor: '#8A8A9A',
+  axisColor: '#6E6E78',
+  tickColor: '#A1A1AC',
   tooltipBg: '#1A1A26',
   tooltipBorder: '#2A2A3A',
   barFill: '#C9A84C',
@@ -82,20 +82,20 @@ const SERVICE_LABELS: Record<string, string> = {
 };
 
 const AGING_COLORS: Record<AgingKey, string> = {
-  current: '#3E9D7C',
+  current: '#65B998',
   '1-30': '#C9A84C',
   '31-60': '#D89D5C',
-  '61-90': '#C95A4F',
+  '61-90': '#E38178',
   '90+': '#EF4444',
 };
 
 const METHOD_COLORS = [
   '#C9A84C',
-  '#3E9D7C',
+  '#65B998',
   '#5A8AC9',
-  '#9C7BC4',
+  '#B194D4',
   '#D89D5C',
-  '#C95A4F',
+  '#E38178',
   '#6B7280',
 ];
 
@@ -135,7 +135,7 @@ function ChartTooltip({
         border: `1px solid ${CHART_THEME.tooltipBorder}`,
       }}
     >
-      {label ? <p className="text-[#8A8A9A] text-xs mb-1">{label}</p> : null}
+      {label ? <p className="text-[#A1A1AC] text-xs mb-1">{label}</p> : null}
       {payload.map((p, i) => (
         <p
           key={i}
@@ -168,8 +168,8 @@ function PieTooltip({
         border: `1px solid ${CHART_THEME.tooltipBorder}`,
       }}
     >
-      <p className="text-white font-medium">{item.name}</p>
-      <p className="text-[#8A8A9A]">
+      <p className="text-[#F5F2EA] font-medium">{item.name}</p>
+      <p className="text-[#A1A1AC]">
         {typeof item.value === 'number'
           ? unit === 'rupees'
             ? `₹${item.value.toLocaleString('en-IN')}`
@@ -466,8 +466,8 @@ export default function ReportsClient({
         sub={`${bookingCount} bookings · ${weddingCount} weddings · ${formatRupees(collected.paid)} collected`}
         actions={
           <div className="flex items-center gap-2">
-            <ExportBtn onClick={exportJobsCSV} label="Jobs CSV" />
-            <ExportBtn onClick={exportArCSV} label="AR CSV" />
+            <ExportBtn onClick={exportJobsCSV} label="Download jobs" />
+            <ExportBtn onClick={exportArCSV} label="Download balances" />
           </div>
         }
       />
@@ -475,7 +475,7 @@ export default function ReportsClient({
       <div className="flex-1 overflow-auto" style={{ padding: 22 }}>
         <div className="space-y-[14px]">
           {isError ? (
-            <p className="text-[13px] text-[#C95A4F]">
+            <p className="text-[13px] text-[#E38178]">
               {error instanceof Error
                 ? error.message
                 : 'Could not load finance data.'}
@@ -488,15 +488,14 @@ export default function ReportsClient({
               onChange={setStartDate}
             />
             <DateField label="To" value={endDate} onChange={setEndDate} />
-            <p className="text-[11px] text-[#8A8A9A] pb-2">
-              Collected and mix use this range. Outstanding and aging are
-              live.
+            <p className="text-[11px] text-[#A1A1AC] pb-2">
+              Money received uses these dates. Customer balances show what is owed now.
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <Kpi
-              label="Collected in range"
+              label="Money received"
               value={formatRupees(collected.paid)}
               icon={IndianRupee}
               color="text-emerald-400"
@@ -506,7 +505,7 @@ export default function ReportsClient({
               sub={`Advance ${formatRupees(collected.advancePaid)} · Parts ${formatRupees(collected.installmentPaid)}`}
             />
             <Kpi
-              label="Outstanding AR"
+              label="Customers still owe"
               value={formatRupees(outstandingPaise)}
               icon={Wallet}
               color="text-amber-400"
@@ -515,7 +514,7 @@ export default function ReportsClient({
               loading={chartsLoading}
               sub={
                 collectionRate != null
-                  ? `${collectionRate}% collected vs open books`
+                  ? `${collectionRate}% of quoted prices received`
                   : 'No contracted jobs yet'
               }
             />
@@ -542,8 +541,8 @@ export default function ReportsClient({
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
-            <div className="xl:col-span-3 bg-[#12121A] border border-[#2A2A3A] rounded-2xl p-6">
-              <h3 className="font-semibold text-white mb-6 flex items-center gap-2">
+            <div className="xl:col-span-3 bg-[#121214] border border-[#2A2A3A] rounded-2xl p-6">
+              <h3 className="font-semibold text-[#F5F2EA] mb-6 flex items-center gap-2">
                 <TrendingUp className="w-5 h-5 text-gold" />
                 Monthly collections
               </h3>
@@ -587,8 +586,8 @@ export default function ReportsClient({
               )}
             </div>
 
-            <div className="xl:col-span-2 bg-[#12121A] border border-[#2A2A3A] rounded-2xl p-6">
-              <h3 className="font-semibold text-white mb-6">Jobs by service</h3>
+            <div className="xl:col-span-2 bg-[#121214] border border-[#2A2A3A] rounded-2xl p-6">
+              <h3 className="font-semibold text-[#F5F2EA] mb-6">Jobs by service</h3>
               {bookingsByService.length > 0 ? (
                 <ResponsiveContainer width="100%" height={320}>
                   <PieChart>
@@ -624,12 +623,12 @@ export default function ReportsClient({
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
-            <div className="xl:col-span-3 bg-[#12121A] border border-[#2A2A3A] rounded-2xl p-6">
-              <h3 className="font-semibold text-white mb-2 flex items-center gap-2">
+            <div className="xl:col-span-3 bg-[#121214] border border-[#2A2A3A] rounded-2xl p-6">
+              <h3 className="font-semibold text-[#F5F2EA] mb-2 flex items-center gap-2">
                 <Clock className="w-5 h-5 text-gold" />
-                Receivables aging
+                How long payments have been due
               </h3>
-              <p className="text-[11px] text-[#8A8A9A] mb-6">
+              <p className="text-[11px] text-[#A1A1AC] mb-6">
                 Open contract balance after paid advances and installments.
               </p>
               {arRows.length > 0 ? (
@@ -675,8 +674,8 @@ export default function ReportsClient({
               )}
             </div>
 
-            <div className="xl:col-span-2 bg-[#12121A] border border-[#2A2A3A] rounded-2xl p-6">
-              <h3 className="font-semibold text-white mb-6 flex items-center gap-2">
+            <div className="xl:col-span-2 bg-[#121214] border border-[#2A2A3A] rounded-2xl p-6">
+              <h3 className="font-semibold text-[#F5F2EA] mb-6 flex items-center gap-2">
                 <CreditCard className="w-5 h-5 text-gold" />
                 How money arrived
               </h3>
@@ -735,11 +734,11 @@ export default function ReportsClient({
             />
           </div>
 
-          <div className="bg-[#12121A] border border-[#2A2A3A] rounded-2xl overflow-hidden">
+          <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-[#2A2A3A] flex items-center gap-2">
               <AlertTriangle className="w-5 h-5 text-gold" />
               <h3
-                className="font-semibold text-white"
+                className="font-semibold text-[#F5F2EA]"
                 style={{ fontFamily: 'Outfit, sans-serif' }}
               >
                 Largest open balances
@@ -748,7 +747,7 @@ export default function ReportsClient({
             <SimpleTable
               loading={chartsLoading}
               empty="No outstanding contracts."
-              cols={['Customer', 'Type', 'Aging', 'Received', 'Outstanding']}
+              cols={['Customer', 'Type', 'Due since', 'Received', 'Still owed']}
               rows={arRows.slice(0, 12).map((r) => [
                 r.name,
                 r.kind,
@@ -761,11 +760,11 @@ export default function ReportsClient({
             />
           </div>
 
-          <div className="bg-[#12121A] border border-[#2A2A3A] rounded-2xl overflow-hidden">
+          <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-[#2A2A3A] flex items-center gap-2">
               <Calendar className="w-5 h-5 text-gold" />
               <h3
-                className="font-semibold text-white"
+                className="font-semibold text-[#F5F2EA]"
                 style={{ fontFamily: 'Outfit, sans-serif' }}
               >
                 Installments due in 60 days
@@ -787,11 +786,11 @@ export default function ReportsClient({
             />
           </div>
 
-          <div className="bg-[#12121A] border border-[#2A2A3A] rounded-2xl overflow-hidden">
+          <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-[#2A2A3A] flex items-center gap-2">
               <Camera className="w-5 h-5 text-gold" />
               <h3
-                className="font-semibold text-white"
+                className="font-semibold text-[#F5F2EA]"
                 style={{ fontFamily: 'Outfit, sans-serif' }}
               >
                 Photographer performance
@@ -805,7 +804,7 @@ export default function ReportsClient({
                       (h) => (
                         <th
                           key={h}
-                          className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium"
+                          className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium"
                         >
                           {h}
                         </th>
@@ -835,7 +834,7 @@ export default function ReportsClient({
                             <div className="w-7 h-7 rounded-full bg-gradient-to-br from-gold/20 to-gold/5 flex items-center justify-center text-[10px] font-bold text-gold border border-gold/20">
                               {p.name?.charAt(0)?.toUpperCase()}
                             </div>
-                            <span className="text-white font-medium">
+                            <span className="text-[#F5F2EA] font-medium">
                               {p.name}
                             </span>
                           </div>
@@ -881,10 +880,10 @@ function ExportBtn({ onClick, label }: { onClick: () => void; label: string }) {
       style={{
         padding: '8px 14px',
         background: 'transparent',
-        border: '1px solid rgba(255,255,255,0.06)',
+        border: '1px solid rgba(255,255,255,0.12)',
         borderRadius: 8,
         fontSize: 12,
-        color: '#8A8A95',
+        color: '#A1A1AC',
         fontWeight: 500,
       }}
     >
@@ -914,7 +913,7 @@ function DateField({
           type="date"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="bg-[#12121A] border border-[#2A2A3A] rounded-lg pl-10 pr-4 py-2.5 text-sm text-white outline-none transition-all focus:border-gold/50 w-44"
+          className="bg-[#121214] border border-[#2A2A3A] rounded-lg pl-10 pr-4 py-2.5 text-sm text-[#F5F2EA] outline-none transition-all focus:border-gold/50 w-44"
         />
       </div>
     </div>
@@ -943,16 +942,16 @@ function Kpi({
   return (
     <div
       className={cn(
-        'bg-[#12121A] border rounded-2xl p-6 relative overflow-hidden',
+        'bg-[#121214] border rounded-2xl p-6 relative overflow-hidden',
         border,
       )}
     >
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-[11px] font-medium text-[#8A8A9A] uppercase tracking-wider">
+          <p className="text-[11px] font-medium text-[#A1A1AC] uppercase tracking-wider">
             {label}
           </p>
-          <p className="text-2xl font-bold mt-2 text-white">
+          <p className="text-2xl font-bold mt-2 text-[#F5F2EA]">
             {loading ? (
               <span className="inline-block w-16 h-7 bg-white/5 rounded animate-pulse" />
             ) : (
@@ -960,7 +959,7 @@ function Kpi({
             )}
           </p>
           {sub ? (
-            <p className="text-[11px] text-[#8A8A9A] mt-1.5">{sub}</p>
+            <p className="text-[11px] text-[#A1A1AC] mt-1.5">{sub}</p>
           ) : null}
         </div>
         <div className={cn('p-3 rounded-xl', bg)}>
@@ -982,10 +981,10 @@ function FunnelCard({
 }) {
   const max = Math.max(1, ...steps.map((s) => s.count));
   return (
-    <div className="bg-[#12121A] border border-[#2A2A3A] rounded-2xl p-6">
-      <h3 className="font-semibold text-white mb-1">{title}</h3>
+    <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl p-6">
+      <h3 className="font-semibold text-[#F5F2EA] mb-1">{title}</h3>
       {hint ? (
-        <p className="text-[11px] text-[#8A8A9A] mb-4">{hint}</p>
+        <p className="text-[11px] text-[#A1A1AC] mb-4">{hint}</p>
       ) : (
         <div className="mb-4" />
       )}
@@ -993,8 +992,8 @@ function FunnelCard({
         {steps.map((s) => (
           <div key={s.key}>
             <div className="flex justify-between text-[12px] mb-1">
-              <span className="text-[#8A8A9A]">{s.label}</span>
-              <span className="text-white tabular-nums">{s.count}</span>
+              <span className="text-[#A1A1AC]">{s.label}</span>
+              <span className="text-[#F5F2EA] tabular-nums">{s.count}</span>
             </div>
             <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">
               <div
@@ -1028,7 +1027,7 @@ function SimpleTable({
             {cols.map((h) => (
               <th
                 key={h}
-                className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium"
+                className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium"
               >
                 {h}
               </th>

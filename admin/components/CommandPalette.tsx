@@ -48,7 +48,7 @@ const NAV_ITEMS: Result[] = [
   {
     id: 'nav-dashboard',
     kind: 'nav',
-    label: 'Dashboard',
+    label: 'Home',
     href: '/',
     icon: LayoutDashboard,
   },
@@ -83,14 +83,14 @@ const NAV_ITEMS: Result[] = [
   {
     id: 'nav-storage',
     kind: 'nav',
-    label: 'Storage',
+    label: 'Files & equipment',
     href: '/storage',
     icon: HardDrive,
   },
   {
     id: 'nav-reports',
     kind: 'nav',
-    label: 'Reports',
+    label: 'Money & reports',
     href: '/reports',
     icon: BarChart3,
   },
@@ -130,6 +130,8 @@ export function CommandPalette() {
   // Quick actions
   const quickActions = useMemo<Result[]>(
     () => [
+      { id: 'action-new-booking', kind: 'action', label: 'Add a booking', sub: 'Customer, date, and venue in three steps', href: '/new', icon: Plus },
+      { id: 'action-new-wedding', kind: 'action', label: 'Add a wedding', sub: 'Create a wedding for a couple', href: '/new?kind=wedding', icon: Heart },
       {
         id: 'action-new-photographer',
         kind: 'action',
@@ -338,10 +340,10 @@ export function CommandPalette() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl rounded-2xl border border-white/[0.08] bg-[rgba(13,13,20,0.92)] backdrop-blur-2xl shadow-2xl overflow-hidden"
+        className="w-full max-w-xl rounded-2xl border border-white/[0.08] bg-[rgba(13,13,20,0.96)] backdrop-blur-2xl shadow-2xl overflow-hidden"
         style={{
           boxShadow:
-            '0 30px 80px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.06)',
+            '0 30px 80px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.12)',
         }}
       >
         <div className="flex items-center gap-3 px-4 h-14 border-b border-[#2A2A3A]">
@@ -353,7 +355,7 @@ export function CommandPalette() {
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Search weddings, bookings, customers, team…"
-            className="flex-1 bg-transparent text-white placeholder:text-gray-500 outline-none text-sm"
+            className="flex-1 bg-transparent text-[#F5F2EA] placeholder:text-gray-500 outline-none text-sm"
           />
           {loading && (
             <div className="w-3 h-3 border-2 border-gold/30 border-t-gold rounded-full animate-spin" />
@@ -414,7 +416,7 @@ export function CommandPalette() {
           ))}
         </div>
 
-        <div className="h-10 border-t border-[#2A2A3A] bg-[#0A0A10] px-4 flex items-center justify-between text-[10px] text-gray-500">
+        <div className="h-10 border-t border-[#2A2A3A] bg-[#17171B] px-4 flex items-center justify-between text-[10px] text-gray-500">
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
               <ArrowUp className="w-3 h-3" />

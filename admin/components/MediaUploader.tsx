@@ -240,7 +240,7 @@ export default function MediaUploader({
         <p className="text-[12.5px] text-[#F5F2EA] font-medium">
           Drop photos and videos here, or click to choose
         </p>
-        <p className="text-[11px] text-[#55555F]">
+        <p className="text-[11px] text-[#8A8A95]">
           Photos up to 50 MB, films up to 2 GB. They upload straight to storage.
         </p>
       </div>
@@ -260,7 +260,7 @@ export default function MediaUploader({
       {items.length > 0 && (
         <div className="space-y-[6px]">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[#8A8A95]">
+            <span className="text-[#A1A1AC]">
               {busy
                 ? `Uploading… ${doneCount} of ${items.length} done`
                 : `${doneCount} of ${items.length} uploaded`}
@@ -272,7 +272,7 @@ export default function MediaUploader({
               <button
                 type="button"
                 onClick={() => setItems([])}
-                className="text-[#55555F] hover:text-white"
+                className="text-[#8A8A95] hover:text-[#F5F2EA]"
               >
                 Clear list
               </button>
@@ -293,7 +293,7 @@ export default function MediaUploader({
                   ) : item.state === 'uploading' ? (
                     <Loader2 className="w-[13px] h-[13px] text-gold animate-spin" />
                   ) : (
-                    <X className="w-[13px] h-[13px] text-[#55555F]" />
+                    <X className="w-[13px] h-[13px] text-[#8A8A95]" />
                   )}
                 </span>
                 <div className="flex-1 min-w-0">
@@ -301,7 +301,7 @@ export default function MediaUploader({
                     <span className="text-[11.5px] text-[#F5F2EA] truncate">
                       {item.file.name}
                     </span>
-                    <span className="text-[10px] text-[#55555F] tabular-nums shrink-0">
+                    <span className="text-[10px] text-[#8A8A95] tabular-nums shrink-0">
                       {item.state === 'error'
                         ? item.error
                         : item.state === 'uploading'

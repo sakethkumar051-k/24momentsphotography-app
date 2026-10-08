@@ -301,7 +301,7 @@ export default function SchedulePage() {
                         : 'rgba(90,140,220,0.12)',
                   }}
                 >
-                  <p className="text-[11px] text-[#8A8A95]">
+                  <p className="text-[11px] text-[#A1A1AC]">
                     {j.date.toLocaleDateString('en-IN', {
                       day: 'numeric',
                       month: 'short',
@@ -311,7 +311,7 @@ export default function SchedulePage() {
                   <p className="text-[13px] text-[#F5F2EA] truncate capitalize">
                     {j.title}
                   </p>
-                  <p className="text-[11px] text-[#8A8A95] truncate">
+                  <p className="text-[11px] text-[#A1A1AC] truncate">
                     {j.subtitle}
                   </p>
                 </Link>
@@ -496,7 +496,7 @@ export default function SchedulePage() {
                     <span
                       className="text-[11.5px] tabular-nums"
                       style={{
-                        color: key === todayKey ? '#C9A84C' : '#8A8A95',
+                        color: key === todayKey ? '#C9A84C' : '#A1A1AC',
                         fontWeight: key === todayKey ? 600 : 400,
                       }}
                     >
@@ -525,7 +525,7 @@ export default function SchedulePage() {
                         <p
                           className="text-[10.5px] truncate capitalize"
                           style={{
-                            color: j.kind === 'wedding' ? '#C9A84C' : '#7FA8E8',
+                            color: j.kind === 'wedding' ? '#C9A84C' : '#8DB7EE',
                           }}
                         >
                           {j.time ? `${j.time} · ` : ''}

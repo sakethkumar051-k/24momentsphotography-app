@@ -75,7 +75,7 @@ export function StatCard({
       <div className="font-display text-[26px] font-semibold mt-[10px] tracking-[-0.5px] tabular-nums text-[#F5F2EA]">
         {value}
       </div>
-      {sub && <div className="text-[10.5px] text-[#8A8A95] mt-1">{sub}</div>}
+      {sub && <div className="text-[10.5px] text-[#A1A1AC] mt-1">{sub}</div>}
     </div>
   );
 }
@@ -87,7 +87,7 @@ const PILL_TONES = {
   red: 'bg-error/12 text-error',
   blue: 'bg-info/12 text-info',
   purple: 'bg-purple/12 text-purple',
-  mute: 'bg-white/[0.04] text-[#8A8A95]',
+  mute: 'bg-white/[0.04] text-[#A1A1AC]',
 } as const;
 
 export type PillTone = keyof typeof PILL_TONES;
@@ -111,7 +111,7 @@ export function Pill({
     red: 'bg-error',
     blue: 'bg-info',
     purple: 'bg-purple',
-    mute: 'bg-[#8A8A95]',
+    mute: 'bg-[#A1A1AC]',
   };
   return (
     <span
@@ -138,7 +138,7 @@ export function SectionEyebrow({
     <div
       className={cn(
         'text-[10px] font-semibold uppercase tracking-[1.4px]',
-        accent ? 'text-gold' : 'text-[#8A8A95]',
+        accent ? 'text-gold' : 'text-[#A1A1AC]',
       )}
     >
       {children}

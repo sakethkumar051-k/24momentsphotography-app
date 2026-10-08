@@ -62,7 +62,7 @@ fi
 # ─── 3. Unit tests ───────────────────────────────────────
 step "3/6  Unit tests"
 
-if node --experimental-strip-types --test admin/tests/*.test.mjs > /tmp/admin-tests.log 2>&1; then
+if node --experimental-strip-types --test admin/tests/*.test.mjs admin/tests/*.test.cjs > /tmp/admin-tests.log 2>&1; then
   PASSED=$(grep -E '^ℹ pass' /tmp/admin-tests.log | tail -1 | awk '{print $3}')
   ok "admin unit tests · ${PASSED:-?} pass"
 else

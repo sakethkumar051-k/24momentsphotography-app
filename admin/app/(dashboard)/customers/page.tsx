@@ -13,6 +13,7 @@ import {
 import { clientDb } from '@/lib/firebase-client';
 import { formatDate, formatCurrency, shortId, bookingStatusColor, cn } from '@/lib/utils';
 import AdminTopbar from '@/components/ui/AdminTopbar';
+import LoadError from '@/components/studio/LoadError';
 import {
   Search,
   Users,
@@ -147,7 +148,7 @@ function useCustomerStats(customers: CustomerRow[] | undefined) {
 // MAIN PAGE
 // ═══════════════════════════════════════════════════════════════
 export default function CustomersPage() {
-  const { data: customers, isLoading } = useCustomers();
+  const { data: customers, isLoading, isError, refetch } = useCustomers();
   const { data: statsMap } = useCustomerStats(customers);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerRow | null>(null);
@@ -173,6 +174,7 @@ export default function CustomersPage() {
 
       <div className="flex-1 overflow-auto" style={{ padding: 22 }}>
         <div className="space-y-[14px]">
+        {isError && <LoadError subject="customers" retry={() => { void refetch(); }} />}
 
       {/* Search */}
       <div className="relative max-w-md">
@@ -182,32 +184,32 @@ export default function CustomersPage() {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search by name, email, phone..."
-          className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-gray-500 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
+          className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg pl-10 pr-4 py-2.5 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
         />
       </div>
 
       {/* Table */}
-      <div className="bg-[#12121A] border border-[#2A2A3A] rounded-2xl overflow-hidden">
+      <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table aria-label="customers" className="studio-mobile-table w-full text-sm">
             <thead>
               <tr className="text-left bg-[#1A1A26]">
-                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
                   Name
                 </th>
-                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
                   Email
                 </th>
-                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
                   Phone
                 </th>
-                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
                   Total Bookings
                 </th>
-                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
                   Total Paid
                 </th>
-                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
                   Joined Date
                 </th>
               </tr>
@@ -229,35 +231,35 @@ export default function CustomersPage() {
                         className="border-b border-white/5 hover:bg-[#1A1A26] transition-colors duration-150 cursor-pointer"
                         onClick={() => setSelectedCustomer(c)}
                       >
-                        <td className="px-5 py-4">
+                        <td data-label="Name" className="px-5 py-4">
                           <div className="flex items-center gap-3">
                             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-gold/20 to-gold/5 flex items-center justify-center text-xs font-semibold text-gold border border-gold/20">
                               {c.name?.charAt(0)?.toUpperCase() || '?'}
                             </div>
-                            <span className="text-white font-medium">{c.name}</span>
+                            <button className="text-[#F5F2EA] font-semibold text-left" aria-label={`Open customer ${c.name}`} onClick={() => setSelectedCustomer(c)}>{c.name}</button>
                           </div>
                         </td>
-                        <td className="px-5 py-4 text-gray-400">
+                        <td data-label="Email" className="px-5 py-4 text-gray-400">
                           <span className="flex items-center gap-1.5">
                             <Mail className="w-3 h-3 text-gray-500" />
                             {c.email}
                           </span>
                         </td>
-                        <td className="px-5 py-4 text-gray-400">
+                        <td data-label="Phone" className="px-5 py-4 text-gray-400">
                           <span className="flex items-center gap-1.5">
                             <Phone className="w-3 h-3 text-gray-500" />
                             {c.phone || '—'}
                           </span>
                         </td>
-                        <td className="px-5 py-4 text-gray-300 text-center">
+                        <td data-label="Bookings" className="px-5 py-4 text-gray-300 text-center">
                           {stats?.totalBookings ?? 0}
                         </td>
-                        <td className="px-5 py-4">
+                        <td data-label="Money received" className="px-5 py-4">
                           <span className="text-gold font-medium">
                             {stats?.totalPaid ? formatRupees(stats.totalPaid) : '₹0'}
                           </span>
                         </td>
-                        <td className="px-5 py-4 text-gray-400">
+                        <td data-label="Customer since" className="px-5 py-4 text-gray-400">
                           {c.createdAt ? formatDate(c.createdAt) : '—'}
                         </td>
                       </tr>
@@ -267,7 +269,7 @@ export default function CustomersPage() {
           </table>
         </div>
 
-        {!isLoading && filtered.length === 0 && (
+        {!isLoading && !isError && filtered.length === 0 && (
           <div className="text-center py-16 text-gray-500">
             No customers found.
           </div>
@@ -328,7 +330,7 @@ function CustomerDetail({
       />
 
       {/* Panel */}
-      <div className="fixed top-0 right-0 bottom-0 w-full max-w-[480px] z-50 bg-[#0D0D14] border-l border-[#2A2A3A] flex flex-col animate-slide-in-right">
+      <div className="fixed top-0 right-0 bottom-0 w-full max-w-[480px] z-50 bg-[#121214] border-l border-[#2A2A3A] flex flex-col animate-slide-in-right">
         {/* Header */}
         <div className="flex items-center justify-between px-6 h-16 border-b border-[#2A2A3A] shrink-0">
           <div className="flex items-center gap-3">
@@ -337,7 +339,7 @@ function CustomerDetail({
             </div>
             <div>
               <h3
-                className="font-semibold text-white text-sm"
+                className="font-semibold text-[#F5F2EA] text-sm"
                 style={{ fontFamily: 'Outfit, sans-serif' }}
               >
                 {customer.name}
@@ -347,7 +349,7 @@ function CustomerDetail({
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
+            className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -356,7 +358,7 @@ function CustomerDetail({
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {/* Contact Info */}
-          <div className="bg-[#12121A]/60 rounded-xl p-4 border border-[#2A2A3A]/60 space-y-3">
+          <div className="bg-[#121214]/60 rounded-xl p-4 border border-[#2A2A3A]/60 space-y-3">
             <h4 className="text-xs font-semibold text-gold uppercase tracking-wider mb-3">
               Contact
             </h4>
@@ -377,11 +379,11 @@ function CustomerDetail({
 
           {/* Stats */}
           <div className="grid grid-cols-2 gap-3">
-            <div className="bg-[#12121A]/60 rounded-xl p-4 border border-[#2A2A3A]/60 text-center">
-              <p className="text-2xl font-bold text-white">{stats?.totalBookings ?? 0}</p>
+            <div className="bg-[#121214]/60 rounded-xl p-4 border border-[#2A2A3A]/60 text-center">
+              <p className="text-2xl font-bold text-[#F5F2EA]">{stats?.totalBookings ?? 0}</p>
               <p className="text-xs text-gray-500 mt-1">Total Bookings</p>
             </div>
-            <div className="bg-[#12121A]/60 rounded-xl p-4 border border-[#2A2A3A]/60 text-center">
+            <div className="bg-[#121214]/60 rounded-xl p-4 border border-[#2A2A3A]/60 text-center">
               <p className="text-2xl font-bold text-gold">
                 {stats?.totalPaid ? formatRupees(stats.totalPaid) : '₹0'}
               </p>
@@ -413,11 +415,11 @@ function CustomerDetail({
                 {bookings.map((b) => (
                   <div
                     key={b.id}
-                    className="bg-[#12121A] rounded-xl p-4 border border-[#2A2A3A]/60 hover:border-[#3A3A4A] transition-colors"
+                    className="bg-[#121214] rounded-xl p-4 border border-[#2A2A3A]/60 hover:border-[#3A3A4A] transition-colors"
                   >
                     <div className="flex items-start justify-between mb-2">
                       <div>
-                        <span className="text-white font-medium text-sm">
+                        <span className="text-[#F5F2EA] font-medium text-sm">
                           {SERVICE_LABELS[b.serviceType] || b.serviceType}
                         </span>
                         <span className="font-mono text-[10px] text-gray-500 ml-2">

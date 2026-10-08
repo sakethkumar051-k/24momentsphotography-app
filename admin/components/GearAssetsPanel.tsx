@@ -181,7 +181,7 @@ export function GearAssetsPanel({ onToast }: Props) {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm text-white font-medium">{a.name}</p>
+                      <p className="text-sm text-[#F5F2EA] font-medium">{a.name}</p>
                       <span
                         className={cn(
                           'badge text-[10px] px-1.5 py-0.5 rounded',
@@ -242,7 +242,7 @@ export function GearAssetsPanel({ onToast }: Props) {
         {checkouts.length === 0 ? (
           <p className="text-sm text-gray-500 italic">No checkouts yet.</p>
         ) : (
-          <div className="bg-[#12121A] border border-[#2A2A3A] rounded-xl overflow-hidden">
+          <div className="bg-[#121214] border border-[#2A2A3A] rounded-xl overflow-hidden">
             <div className="divide-y divide-[#2A2A3A]/60">
               {checkouts.map((c) => (
                 <div
@@ -250,7 +250,7 @@ export function GearAssetsPanel({ onToast }: Props) {
                   className="px-4 py-3 flex items-start justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm text-white">
+                    <p className="text-sm text-[#F5F2EA]">
                       {c.assetName}{' '}
                       <span className="text-[10px] uppercase text-gray-500">
                         {c.assetKind}
@@ -576,7 +576,7 @@ function CheckoutModal({
                   'flex-1 py-2 rounded-lg text-xs font-medium border transition-colors',
                   parentType === t
                     ? 'border-gold/50 bg-gold/10 text-gold'
-                    : 'border-[#2A2A3A] text-gray-400 hover:text-white',
+                    : 'border-[#2A2A3A] text-gray-400 hover:text-[#F5F2EA]',
                 )}
               >
                 {t === 'booking' ? 'Booking' : 'Wedding event'}
@@ -609,7 +609,7 @@ function CheckoutModal({
               </div>
             </Field>
             {showHits && bookingHits.length > 0 && (
-              <div className="absolute left-0 right-0 mt-1 bg-[#12121A] border border-[#2A2A3A] rounded-lg max-h-48 overflow-y-auto z-10 shadow-xl">
+              <div className="absolute left-0 right-0 mt-1 bg-[#121214] border border-[#2A2A3A] rounded-lg max-h-48 overflow-y-auto z-10 shadow-xl">
                 {bookingHits.map((b) => (
                   <button
                     key={b.id}
@@ -624,7 +624,7 @@ function CheckoutModal({
                     }}
                     className="w-full text-left px-4 py-2.5 hover:bg-[#1A1A26] transition-colors flex justify-between"
                   >
-                    <span className="text-sm text-white">
+                    <span className="text-sm text-[#F5F2EA]">
                       {b.customerName}{' '}
                       <span className="text-xs text-gray-500 capitalize">
                         {b.serviceType}
@@ -788,7 +788,7 @@ function ReturnModal({
                   'flex-1 py-2 rounded-lg text-xs font-medium border transition-colors',
                   status === s.value
                     ? 'border-gold/50 bg-gold/10 text-gold'
-                    : 'border-[#2A2A3A] text-gray-400 hover:text-white',
+                    : 'border-[#2A2A3A] text-gray-400 hover:text-[#F5F2EA]',
                 )}
               >
                 {s.label}
@@ -812,7 +812,7 @@ function ReturnModal({
 }
 
 const inputClass =
-  'w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20';
+  'w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3.5 py-2.5 text-sm text-[#F5F2EA] placeholder:text-gray-600 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20';
 
 function Field({
   label,
@@ -850,10 +850,10 @@ function ModalShell({
         onClick={onClose}
       />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="bg-[#0D0D14] border border-[#2A2A3A] rounded-2xl w-full max-w-lg animate-slide-in-up shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-lg animate-slide-in-up shadow-2xl max-h-[90vh] overflow-y-auto">
           <div className="flex items-center justify-between px-6 py-4 border-b border-[#2A2A3A]">
             <h3
-              className="text-lg font-semibold text-white"
+              className="text-lg font-semibold text-[#F5F2EA]"
               style={{ fontFamily: 'Outfit, sans-serif' }}
             >
               {title}
@@ -861,7 +861,7 @@ function ModalShell({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
+              className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA] transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -887,7 +887,7 @@ function ModalActions({
       <button
         type="button"
         onClick={onClose}
-        className="flex-1 py-2.5 rounded-lg text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-all"
+        className="flex-1 py-2.5 rounded-lg text-sm font-medium text-gray-400 hover:text-[#F5F2EA] hover:bg-white/5 transition-all"
       >
         Cancel
       </button>

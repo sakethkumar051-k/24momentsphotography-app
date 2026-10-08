@@ -7,6 +7,7 @@ import { clientDb } from '@/lib/firebase-client';
 import { callFn } from '@/lib/call-fn';
 import { formatCurrency } from '@/lib/utils';
 import AdminTopbar from '@/components/ui/AdminTopbar';
+import LoadError from '@/components/studio/LoadError';
 import { Panel, PanelHeader } from '@/components/ui/AdminPanel';
 import {
   Archive,
@@ -69,7 +70,7 @@ const BLANK: Omit<PackageDoc, 'id' | 'totalAmount'> = {
 };
 
 export default function PackagesPage() {
-  const { data: packages, isLoading, refetch } = usePackages();
+  const { data: packages, isLoading, isError, refetch } = usePackages();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Omit<PackageDoc, 'id' | 'totalAmount'>>(BLANK);
   const [showForm, setShowForm] = useState(false);
@@ -169,13 +170,14 @@ export default function PackagesPage() {
       />
 
       <div className="p-6 space-y-5">
+        {isError && <LoadError subject="packages" retry={() => { void refetch(); }} />}
         <div className="flex items-center gap-3">
           <button
             onClick={startNew}
             className="btn-primary flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
-            New package
+            Add package
           </button>
           <label className="flex items-center gap-2 text-xs text-gray-400 ml-auto cursor-pointer">
             <input
@@ -194,7 +196,7 @@ export default function PackagesPage() {
         {showForm && (
           <Panel>
             <PanelHeader
-              title={editingId ? 'Edit package' : 'New package'}
+              title={editingId ? 'Edit package' : 'Add package'}
               sub="Add each thing you charge for on its own line. The total adds up automatically."
             />
             <div className="p-5 space-y-4">
@@ -395,7 +397,7 @@ export default function PackagesPage() {
             <Loader2 className="w-4 h-4 animate-spin" />
             Loading packages…
           </div>
-        ) : visible.length === 0 ? (
+        ) : !isError && visible.length === 0 ? (
           <Panel>
             <div className="p-10 text-center">
               <Package className="w-8 h-8 mx-auto mb-3 text-gray-600" />

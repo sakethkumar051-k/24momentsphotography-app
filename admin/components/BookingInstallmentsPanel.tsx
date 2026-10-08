@@ -114,7 +114,7 @@ export function BookingInstallmentsPanel({
                 #{i.installmentNumber}
               </span>
               <div className="flex-1 min-w-0">
-                <p className="text-sm text-white tabular-nums">
+                <p className="text-sm text-[#F5F2EA] tabular-nums">
                   {formatRupees(i.amount)}
                 </p>
                 <p className="text-[11px] text-gray-500">
@@ -239,14 +239,14 @@ function NewInstallmentModal({
         className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
         onClick={onClose}
       />
-      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-sm bg-[#0D0D14] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-sm bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
-          <h3 className="text-sm font-semibold text-white">
+          <h3 className="text-sm font-semibold text-[#F5F2EA]">
             Schedule installment #{installmentNumber}
           </h3>
           <button
             onClick={onClose}
-            className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-white"
+            className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -264,7 +264,7 @@ function NewInstallmentModal({
                 value={rupees}
                 onChange={(e) => setRupees(e.target.value)}
                 placeholder={`Max ${paiseToRupees(maxPaise).toLocaleString('en-IN')}`}
-                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg pl-9 pr-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50 tabular-nums"
+                className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg pl-9 pr-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50 tabular-nums"
               />
             </div>
             {valuePaise > maxPaise && (
@@ -281,7 +281,7 @@ function NewInstallmentModal({
               type="date"
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
-              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+              className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
             />
           </div>
         </div>

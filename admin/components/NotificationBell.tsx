@@ -102,7 +102,7 @@ export default function NotificationBell() {
           unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'
         }
       >
-        <Bell className="w-[14px] h-[14px] text-[#8A8A95]" />
+        <Bell className="w-[14px] h-[14px] text-[#A1A1AC]" />
         {unread > 0 && (
           <span className="absolute top-[7px] right-[7px] w-[6px] h-[6px] rounded-full bg-gold" />
         )}
@@ -119,14 +119,14 @@ export default function NotificationBell() {
             className="absolute right-0 top-[38px] z-50 rounded-[10px] overflow-hidden"
             style={{
               width: 340,
-              background: '#15151A',
+              background: '#17171B',
               border: '1px solid rgba(255,255,255,0.08)',
               boxShadow: '0 14px 40px rgba(0,0,0,0.55)',
             }}
           >
             <div
               className="flex items-center justify-between px-4 py-3"
-              style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}
+              style={{ borderBottom: '1px solid rgba(255,255,255,0.12)' }}
             >
               <span className="text-[12.5px] text-[#F5F2EA]">
                 Notifications
@@ -134,7 +134,7 @@ export default function NotificationBell() {
               {unread > 0 && (
                 <button
                   onClick={() => void markAllRead()}
-                  className="flex items-center gap-1 text-[11px] text-[#8A8A95] hover:text-[#F5F2EA]"
+                  className="flex items-center gap-1 text-[11px] text-[#A1A1AC] hover:text-[#F5F2EA]"
                 >
                   <CheckCheck className="w-3 h-3" />
                   Mark all read
@@ -144,7 +144,7 @@ export default function NotificationBell() {
 
             <div style={{ maxHeight: 380, overflowY: 'auto' }}>
               {items.length === 0 ? (
-                <p className="px-4 py-6 text-[12px] text-[#6E6E78] text-center">
+                <p className="px-4 py-6 text-[12px] text-[#A1A1AC] text-center">
                   Nothing yet.
                 </p>
               ) : (
@@ -162,7 +162,7 @@ export default function NotificationBell() {
                       }}
                       className="w-full text-left px-4 py-3 hover:bg-white/[0.04] block"
                       style={{
-                        borderBottom: '1px solid rgba(255,255,255,0.04)',
+                        borderBottom: '1px solid rgba(255,255,255,0.05)',
                         background: n.read
                           ? undefined
                           : 'rgba(201,168,76,0.05)',
@@ -179,10 +179,10 @@ export default function NotificationBell() {
                           <p className="text-[12.5px] text-[#F5F2EA]">
                             {n.title}
                           </p>
-                          <p className="text-[11.5px] text-[#8A8A95] mt-0.5">
+                          <p className="text-[11.5px] text-[#A1A1AC] mt-0.5">
                             {n.body}
                           </p>
-                          <p className="text-[10.5px] text-[#55555F] mt-1">
+                          <p className="text-[10.5px] text-[#8A8A95] mt-1">
                             {ago(n.createdAt)}
                           </p>
                         </div>

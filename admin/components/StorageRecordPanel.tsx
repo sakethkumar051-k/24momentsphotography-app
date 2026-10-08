@@ -135,7 +135,7 @@ export function StorageRecordPanel({ target, onToast }: Props) {
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm text-white">
+                  <p className="text-sm text-[#F5F2EA]">
                     {r.diskName}{' '}
                     <span className="text-gray-500 text-xs">
                       #{r.driveNumber}
@@ -287,14 +287,14 @@ function RecordEditorModal({
         className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
         onClick={onClose}
       />
-      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#0D0D14] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
-          <h3 className="text-sm font-semibold text-white">
+          <h3 className="text-sm font-semibold text-[#F5F2EA]">
             {isEdit ? 'Edit storage record' : 'New storage record'}
           </h3>
           <button
             onClick={onClose}
-            className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-white"
+            className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -316,7 +316,7 @@ function RecordEditorModal({
               <input
                 value={form[k]}
                 onChange={set(k)}
-                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
+                className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
               />
             </div>
           ))}
@@ -327,7 +327,7 @@ function RecordEditorModal({
             <textarea
               value={form.notes}
               onChange={set('notes')}
-              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[60px]"
+              className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[60px]"
             />
           </div>
         </div>

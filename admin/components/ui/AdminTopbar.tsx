@@ -1,71 +1,19 @@
 'use client';
-
 import React from 'react';
 import { Search } from 'lucide-react';
 import NotificationBell from '@/components/NotificationBell';
-
-/**
- * Top bar that mirrors the design's `AdminTopbar`:
- *   56px height · title + sub on left · 280px search · bell · primary action(s).
- * Pages render this immediately above their content area.
- */
-export default function AdminTopbar({
-  title,
-  sub,
-  actions,
-  onSearchClick,
-}: {
-  title: string;
-  sub?: string;
-  actions?: React.ReactNode;
-  onSearchClick?: () => void;
-}) {
-  function triggerCommandPalette() {
-    const event = new KeyboardEvent('keydown', {
-      key: 'k',
-      metaKey: true,
-      ctrlKey: true,
-      bubbles: true,
-    });
-    window.dispatchEvent(event);
-  }
-
-  return (
-    <div
-      className="flex items-center gap-[16px] shrink-0"
-      style={{
-        height: 56,
-        padding: '0 28px',
-        borderBottom: '1px solid rgba(255,255,255,0.06)',
-      }}
-    >
-      <div className="flex-1 min-w-0">
-        <div className="font-display text-[16px] font-semibold tracking-[-0.2px] text-[#F5F2EA] truncate">
-          {title}
-        </div>
-        {sub && (
-          <div className="text-[11px] text-[#8A8A95] mt-[1px] truncate">{sub}</div>
-        )}
-      </div>
-
-      {/* Search trigger */}
-      <button
-        type="button"
-        onClick={onSearchClick ?? triggerCommandPalette}
-        className="hidden md:flex items-center gap-[8px] h-[32px] px-[12px] w-[280px] rounded-[8px] bg-white/[0.03] border border-white/[0.06] hover:border-gold/30 transition-colors"
-      >
-        <Search className="w-[13px] h-[13px] text-[#55555F]" />
-        <span className="flex-1 text-left text-[12px] text-[#55555F]">
-          Search bookings, weddings, crew…
-        </span>
-        <span className="text-[10px] text-[#55555F] px-[6px] py-[2px] bg-white/[0.04] rounded border border-white/[0.06]">
-          ⌘K
-        </span>
-      </button>
-
-      <NotificationBell />
-
-      {actions}
-    </div>
-  );
+const copy: Record<string, [string, string]> = {
+  Schedule: ['Calendar', 'Know the date, venue, and team for every shoot.'],
+  Dashboard: ['Home', 'Your next step, all in one place.'],
+  Bookings: ['Bookings', 'Find a customer. Open their job. Take the next step.'],
+  Weddings: ['Weddings', 'Functions, team, prices, and delivery for each couple.'],
+  Crew: ['Team members', 'The people who make every moment happen.'],
+  Packages: ['Prices & packages', 'Save your usual prices. Reuse them in a quote.'],
+  Storage: ['Files & equipment', 'Know where your files are and who has your equipment.'],
+  Finance: ['Money & reports', 'See what you received and what customers still owe.'],
+  Settings: ['Studio settings', 'Your studio details, in one place.'],
+};
+export default function AdminTopbar({ title, sub, actions, onSearchClick }: { title: string; sub?: string; actions?: React.ReactNode; onSearchClick?: () => void }) {
+  const content = copy[title];
+  return <div className="studio-topbar"><div className="min-w-0 flex-1"><h1>{content?.[0] || title}</h1>{(sub || content) && <p>{content?.[1] || sub}</p>}</div><div className="studio-topbar-actions"><button type="button" className="studio-search-icon" aria-label="Search customers and jobs" onClick={onSearchClick || (() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })))}><Search size={21} /></button><NotificationBell />{actions}</div></div>;
 }

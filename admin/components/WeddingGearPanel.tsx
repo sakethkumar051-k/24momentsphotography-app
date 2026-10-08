@@ -171,7 +171,7 @@ export function WeddingGearPanel({
                   className="bg-[#0F0F17] rounded-lg border border-[#2A2A3A]/60 p-3 flex items-start justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm text-white">{c.assetName}</p>
+                    <p className="text-sm text-[#F5F2EA]">{c.assetName}</p>
                     <p className="text-[11px] text-gray-500 mt-0.5">
                       {c.assetKind} · by {c.checkedOutByName}
                       {c.checkedOutAt
@@ -335,9 +335,9 @@ function QuickCheckoutModal({
         onClick={onClose}
       />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="bg-[#0D0D14] border border-[#2A2A3A] rounded-2xl w-full max-w-md shadow-2xl">
+        <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-md shadow-2xl">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#2A2A3A]">
-            <h3 className="text-sm font-semibold text-white">
+            <h3 className="text-sm font-semibold text-[#F5F2EA]">
               Check out gear
             </h3>
             <button
@@ -356,7 +356,7 @@ function QuickCheckoutModal({
               <select
                 value={assetId}
                 onChange={(e) => setAssetId(e.target.value)}
-                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-gold/50"
+                className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2.5 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
               >
                 {assets.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -374,7 +374,7 @@ function QuickCheckoutModal({
                 onChange={(e) => setConditionOut(e.target.value)}
                 rows={2}
                 placeholder="Optional…"
-                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-gold/50 resize-none"
+                className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2.5 text-sm text-[#F5F2EA] outline-none focus:border-gold/50 resize-none"
               />
             </div>
             <div className="flex gap-2 pt-1">
@@ -453,9 +453,9 @@ function QuickReturnModal({
         onClick={onClose}
       />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="bg-[#0D0D14] border border-[#2A2A3A] rounded-2xl w-full max-w-md shadow-2xl">
+        <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-md shadow-2xl">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#2A2A3A]">
-            <h3 className="text-sm font-semibold text-white">
+            <h3 className="text-sm font-semibold text-[#F5F2EA]">
               Return · {checkout.assetName}
             </h3>
             <button
@@ -495,7 +495,7 @@ function QuickReturnModal({
               onChange={(e) => setConditionIn(e.target.value)}
               rows={2}
               placeholder="Condition in…"
-              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-gold/50 resize-none"
+              className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2.5 text-sm text-[#F5F2EA] outline-none focus:border-gold/50 resize-none"
             />
             <div className="flex gap-2">
               <button

@@ -37,7 +37,7 @@ const config: Config = {
         textMute: '#55555F',
       },
       fontFamily: {
-        sans: ['var(--font-inter)', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-inter)', 'Nunito Sans', 'system-ui', 'sans-serif'],
         display: ['var(--font-outfit)', 'Outfit', 'system-ui', 'sans-serif'],
         serif: ['var(--font-newsreader)', 'Newsreader', 'serif'],
         mono: ['var(--font-mono)', 'JetBrains Mono', 'monospace'],

@@ -133,7 +133,7 @@ function ModalInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         required={required}
-        className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
+        className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3.5 py-2.5 text-sm text-[#F5F2EA] placeholder:text-gray-600 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
       />
     </div>
   );
@@ -276,7 +276,7 @@ export default function StoragePage() {
         className="flex shrink-0"
         style={{
           padding: '0 22px',
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
           gap: 4,
         }}
       >
@@ -293,7 +293,7 @@ export default function StoragePage() {
             className="text-[12px] font-medium transition-colors"
             style={{
               padding: '12px 14px',
-              color: tab === t.id ? '#C9A84C' : '#8A8A95',
+              color: tab === t.id ? '#C9A84C' : '#A1A1AC',
               borderBottom:
                 tab === t.id ? '2px solid #C9A84C' : '2px solid transparent',
               marginBottom: -1,
@@ -329,32 +329,32 @@ export default function StoragePage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search by booking, disk, location..."
-                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-gray-500 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
+                className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg pl-10 pr-4 py-2.5 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
               />
             </div>
 
             {/* Table */}
-            <div className="bg-[#12121A] border border-[#2A2A3A] rounded-2xl overflow-hidden">
+            <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table aria-label="storage" className="studio-mobile-table w-full text-sm">
                   <thead>
                     <tr className="text-left bg-[#1A1A26]">
-                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
                         Booking
                       </th>
-                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
                         Disk / Drive
                       </th>
-                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
                         Location
                       </th>
-                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
                         Folder
                       </th>
-                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
                         Created
                       </th>
-                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#8A8A9A] font-medium">
+                      <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
                         Actions
                       </th>
                     </tr>
@@ -373,8 +373,8 @@ export default function StoragePage() {
                             key={r.id}
                             className="border-b border-white/5 hover:bg-[#1A1A26] transition-colors duration-150"
                           >
-                            <td className="px-5 py-4">
-                              <p className="text-white font-medium">
+                            <td data-label="Booking" className="px-5 py-4">
+                              <p className="text-[#F5F2EA] font-medium">
                                 {r.bookingRef ||
                                   (r.weddingId
                                     ? `Wedding ${shortId(r.weddingId)}`
@@ -386,7 +386,7 @@ export default function StoragePage() {
                                   : shortId(r.bookingId)}
                               </p>
                             </td>
-                            <td className="px-5 py-4">
+                            <td data-label="Disk / drive" className="px-5 py-4">
                               <div className="flex items-center gap-2">
                                 <HardDrive className="w-4 h-4 text-gray-500" />
                                 <div>
@@ -397,22 +397,22 @@ export default function StoragePage() {
                                 </div>
                               </div>
                             </td>
-                            <td className="px-5 py-4">
+                            <td data-label="Location" className="px-5 py-4">
                               <span className="flex items-center gap-1.5 text-gray-300">
                                 <MapPin className="w-3 h-3 text-gray-500" />
                                 {r.physicalLocation || '—'}
                               </span>
                             </td>
-                            <td className="px-5 py-4">
+                            <td data-label="Folder" className="px-5 py-4">
                               <span className="flex items-center gap-1.5 text-gray-400 font-mono text-xs">
                                 <FolderOpen className="w-3 h-3 text-gray-500" />
                                 {r.folderPath || '—'}
                               </span>
                             </td>
-                            <td className="px-5 py-4 text-gray-400">
+                            <td data-label="Created" className="px-5 py-4 text-gray-400">
                               {r.createdAt ? formatDate(r.createdAt) : '—'}
                             </td>
-                            <td className="px-5 py-4">
+                            <td data-label="Actions" className="px-5 py-4">
                               <button
                                 onClick={() => openEdit(r)}
                                 className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-gold transition-colors"
@@ -510,18 +510,18 @@ function StorageModal({
         onClick={onClose}
       />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="bg-[#0D0D14] border border-[#2A2A3A] rounded-2xl w-full max-w-lg animate-slide-in-up shadow-2xl">
+        <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-lg animate-slide-in-up shadow-2xl">
           {/* Modal Header */}
           <div className="flex items-center justify-between px-6 py-4 border-b border-[#2A2A3A]">
             <h3
-              className="text-lg font-semibold text-white"
+              className="text-lg font-semibold text-[#F5F2EA]"
               style={{ fontFamily: 'Outfit, sans-serif' }}
             >
               {isEditing ? 'Edit Record' : 'Add Storage Record'}
             </h3>
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
+              className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA] transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -546,13 +546,13 @@ function StorageModal({
                   }}
                   onFocus={() => setShowSuggestions(true)}
                   placeholder="Search by customer name or booking ID..."
-                  className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-gray-600 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
+                  className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg pl-10 pr-4 py-2.5 text-sm text-[#F5F2EA] placeholder:text-gray-600 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
                 />
               </div>
 
               {/* Suggestions dropdown */}
               {showSuggestions && filteredBookings.length > 0 && (
-                <div className="absolute top-full left-0 right-0 mt-1 bg-[#12121A] border border-[#2A2A3A] rounded-lg max-h-48 overflow-y-auto z-10 shadow-xl">
+                <div className="absolute top-full left-0 right-0 mt-1 bg-[#121214] border border-[#2A2A3A] rounded-lg max-h-48 overflow-y-auto z-10 shadow-xl">
                   {filteredBookings.map((b) => (
                     <button
                       key={b.id}
@@ -561,7 +561,7 @@ function StorageModal({
                       className="w-full text-left px-4 py-2.5 hover:bg-[#1A1A26] transition-colors flex items-center justify-between"
                     >
                       <div>
-                        <span className="text-sm text-white">{b.customerName}</span>
+                        <span className="text-sm text-[#F5F2EA]">{b.customerName}</span>
                         <span className="text-xs text-gray-500 ml-2 capitalize">
                           {b.serviceType}
                         </span>
@@ -615,7 +615,7 @@ function StorageModal({
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
                 placeholder="Optional notes..."
                 rows={3}
-                className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20 resize-none"
+                className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3.5 py-2.5 text-sm text-[#F5F2EA] placeholder:text-gray-600 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20 resize-none"
               />
             </div>
 
@@ -630,7 +630,7 @@ function StorageModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 py-2.5 rounded-lg text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-all"
+                className="flex-1 py-2.5 rounded-lg text-sm font-medium text-gray-400 hover:text-[#F5F2EA] hover:bg-white/5 transition-all"
               >
                 Cancel
               </button>

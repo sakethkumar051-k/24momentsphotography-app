@@ -259,7 +259,7 @@ export default function RecordPaymentDialog({
           <button
             type="button"
             onClick={onClose}
-            className="text-[#8A8A95] hover:text-white p-1"
+            className="text-[#A1A1AC] hover:text-[#F5F2EA] p-1"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -268,14 +268,14 @@ export default function RecordPaymentDialog({
 
         <div className="p-[18px] space-y-[16px]">
           {installmentsStatus === 'loading' ? (
-            <p className="text-[12.5px] text-[#8A8A95]">Loading part payments…</p>
+            <p className="text-[12.5px] text-[#A1A1AC]">Loading part payments…</p>
           ) : installmentsStatus === 'error' ? (
             <div role="alert" className="space-y-3 text-[12.5px] text-error">
               <p>Could not load part payments. No cash has been recorded.</p>
               <button type="button" className="btn-subtle px-3 py-2" onClick={() => setLoadAttempt((n) => n + 1)}>Retry loading</button>
             </div>
           ) : targets.length === 0 ? (
-            <p className="text-[12.5px] text-[#8A8A95]">
+            <p className="text-[12.5px] text-[#A1A1AC]">
               No cash amount is due yet. Set an advance or part payment first,
               or download a receipt from the Payments tab if this record is paid.
             </p>
@@ -294,7 +294,7 @@ export default function RecordPaymentDialog({
                       className={`flex items-center justify-between px-[12px] py-[10px] rounded-lg border text-[12.5px] text-left transition-colors ${
                         target === t.value
                           ? 'border-gold/40 bg-gold/[0.08] text-[#F5F2EA]'
-                          : 'border-white/[0.06] bg-white/[0.02] text-[#8A8A95] hover:text-white'
+                          : 'border-white/[0.06] bg-white/[0.02] text-[#A1A1AC] hover:text-[#F5F2EA]'
                       }`}
                     >
                       <span>{t.label}</span>

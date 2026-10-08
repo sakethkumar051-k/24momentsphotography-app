@@ -202,7 +202,7 @@ export default function SettingsPage() {
                 }
                 className="input-field w-full"
               />
-              <p className="text-[10.5px] text-[#55555F] mt-[5px]">
+              <p className="text-[10.5px] text-[#8A8A95] mt-[5px]">
                 Pre-filled when you set a cash advance. You can still change it
                 per booking.
               </p>
@@ -242,7 +242,7 @@ function Field({
         className="input-field w-full"
       />
       {hint && (
-        <p className="text-[10.5px] text-[#55555F] mt-[5px]">{hint}</p>
+        <p className="text-[10.5px] text-[#8A8A95] mt-[5px]">{hint}</p>
       )}
     </div>
   );

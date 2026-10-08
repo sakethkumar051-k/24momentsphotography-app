@@ -6,6 +6,7 @@ import { adminGet, adminSend } from '@/lib/admin-fetch';
 import { cn } from '@/lib/utils';
 import { emailError, nameError, passwordError, phoneError } from '@/lib/validators';
 import AdminTopbar from '@/components/ui/AdminTopbar';
+import LoadError from '@/components/studio/LoadError';
 import {
   UserPlus,
   X,
@@ -72,7 +73,7 @@ function useTeamMembers() {
 }
 
 export default function PhotographersPage() {
-  const { data: photographers, isLoading } = useTeamMembers();
+  const { data: photographers, isLoading, isError, refetch } = useTeamMembers();
   const queryClient = useQueryClient();
   const [showAddModal, setShowAddModal] = useState<null | TeamRole>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
@@ -143,7 +144,7 @@ export default function PhotographersPage() {
               style={{ background: '#C9A84C', color: '#1a1408' }}
             >
               <UserPlus className="w-[12px] h-[12px]" strokeWidth={2.5} />
-              Invite crew
+              Add team member
             </button>
             {addMenuOpen && (
               <>
@@ -151,7 +152,7 @@ export default function PhotographersPage() {
                   className="fixed inset-0 z-30"
                   onClick={() => setAddMenuOpen(false)}
                 />
-                <div className="absolute right-0 mt-2 w-56 bg-[#0D0D14] border border-[#2A2A3A] rounded-xl shadow-2xl z-40 overflow-hidden">
+                <div className="absolute right-0 mt-2 w-56 bg-[#121214] border border-[#2A2A3A] rounded-xl shadow-2xl z-40 overflow-hidden">
                   {(Object.keys(ROLE_LABELS) as TeamRole[]).map((role) => (
                     <button
                       key={role}
@@ -159,7 +160,7 @@ export default function PhotographersPage() {
                         setAddMenuOpen(false);
                         setShowAddModal(role);
                       }}
-                      className="w-full text-left px-4 py-2.5 text-sm text-white hover:bg-[#1A1A26] transition-colors"
+                      className="w-full text-left px-4 py-2.5 text-sm text-[#F5F2EA] hover:bg-[#1A1A26] transition-colors"
                     >
                       Add {ROLE_LABELS[role]}
                     </button>
@@ -173,10 +174,10 @@ export default function PhotographersPage() {
 
       {/* Filter strip */}
       <div
-        className="flex items-center gap-[8px] shrink-0"
+        className="flex flex-wrap items-center gap-[8px] shrink-0"
         style={{
           padding: '12px 28px',
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
         }}
       >
         {ROLE_OPTIONS.map((opt) => {
@@ -193,9 +194,9 @@ export default function PhotographersPage() {
                 padding: '6px 12px',
                 borderRadius: 8,
                 background: active ? 'rgba(201,168,76,0.10)' : 'transparent',
-                color: active ? '#C9A84C' : '#8A8A95',
+                color: active ? '#C9A84C' : '#A1A1AC',
                 border: `1px solid ${
-                  active ? 'rgba(201,168,76,0.18)' : 'rgba(255,255,255,0.06)'
+                  active ? 'rgba(201,168,76,0.18)' : 'rgba(255,255,255,0.12)'
                 }`,
               }}
             >
@@ -206,8 +207,8 @@ export default function PhotographersPage() {
                   style={{
                     padding: '1px 5px',
                     borderRadius: 999,
-                    background: active ? 'rgba(201,168,76,0.20)' : 'rgba(255,255,255,0.04)',
-                    color: active ? '#C9A84C' : '#55555F',
+                    background: active ? 'rgba(201,168,76,0.20)' : 'rgba(255,255,255,0.05)',
+                    color: active ? '#C9A84C' : '#8A8A95',
                   }}
                 >
                   {count}
@@ -219,7 +220,7 @@ export default function PhotographersPage() {
         <div className="relative ml-auto min-w-[260px]">
           <Search
             className="absolute left-3 top-1/2 -translate-y-1/2 w-[14px] h-[14px]"
-            style={{ color: '#55555F' }}
+            style={{ color: '#8A8A95' }}
           />
           <input
             type="text"
@@ -228,8 +229,8 @@ export default function PhotographersPage() {
             placeholder="Search team members…"
             className="w-full outline-none"
             style={{
-              background: 'rgba(255,255,255,0.03)',
-              border: '1px solid rgba(255,255,255,0.06)',
+              background: 'rgba(255,255,255,0.035)',
+              border: '1px solid rgba(255,255,255,0.12)',
               borderRadius: 8,
               padding: '7px 12px 7px 32px',
               fontSize: 12,
@@ -241,10 +242,11 @@ export default function PhotographersPage() {
 
       <div className="flex-1 overflow-auto" style={{ padding: 22 }}>
 
+      {isError && <LoadError subject="team members" retry={() => { void refetch(); }} />}
       {/* Table */}
       <div className="glass-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table aria-label="photographers" className="studio-mobile-table w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-gray-500 uppercase tracking-wider border-b border-white/5">
                 <th className="px-5 py-3">Member</th>
@@ -266,25 +268,25 @@ export default function PhotographersPage() {
                   ))
                 : filtered?.map((p) => (
                     <tr key={p.uid} className="table-row">
-                      <td className="px-5 py-4">
+                      <td data-label="Team member" className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <div className="w-9 h-9 rounded-full bg-gradient-to-br from-gold/20 to-purple/20 flex items-center justify-center">
                             <Camera className="w-4 h-4 text-gold" />
                           </div>
                           <div>
-                            <p className="text-white font-medium">{p.name}</p>
+                            <p className="text-[#F5F2EA] font-medium">{p.name}</p>
                             <p className="text-xs text-gray-500 font-mono">
                               {p.uid.slice(0, 8)}
                             </p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-5 py-4">
+                      <td data-label="Role" className="px-5 py-4">
                         <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] bg-gold/10 text-gold border border-gold/20">
                           {ROLE_LABELS[p.role] ?? p.role}
                         </span>
                       </td>
-                      <td className="px-5 py-4">
+                      <td data-label="Contact" className="px-5 py-4">
                         <div className="flex flex-col gap-0.5">
                           <span className="text-gray-300 flex items-center gap-1.5">
                             <Mail className="w-3 h-3 text-gray-500" />
@@ -296,12 +298,12 @@ export default function PhotographersPage() {
                           </span>
                         </div>
                       </td>
-                      <td className="px-5 py-4">
-                        <span className="text-white font-semibold">
+                      <td data-label="Bookings" className="px-5 py-4">
+                        <span className="text-[#F5F2EA] font-semibold">
                           {p.role === 'photographer' ? (p.bookingCount ?? 0) : '—'}
                         </span>
                       </td>
-                      <td className="px-5 py-4">
+                      <td data-label="Status" className="px-5 py-4">
                         <span
                           className={cn(
                             'badge',
@@ -313,12 +315,13 @@ export default function PhotographersPage() {
                           {p.isActive ? 'Active' : 'Inactive'}
                         </span>
                       </td>
-                      <td className="px-5 py-4">
+                      <td data-label="Actions" className="px-5 py-4">
                         <div className="flex items-center gap-1">
                           <button
                             onClick={() => handleToggleActive(p)}
                             disabled={toggleActive.isPending}
-                            className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors disabled:opacity-50"
+                            className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA] transition-colors disabled:opacity-50"
+                            aria-label={`${p.isActive ? 'Deactivate' : 'Activate'} ${p.name}`}
                             title={p.isActive ? 'Deactivate' : 'Activate'}
                           >
                             {p.isActive ? (
@@ -331,6 +334,7 @@ export default function PhotographersPage() {
                             <button
                               onClick={() => setCertModal(p)}
                               className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-gold transition-colors"
+                              aria-label={`Generate certificate for ${p.name}`}
                               title="Generate Certificate"
                             >
                               <Award className="w-4 h-4" />
@@ -593,7 +597,7 @@ function CertificateModal({
       <div className="space-y-4">
         <div>
           <p className="text-sm text-gray-400">Photographer</p>
-          <p className="text-white font-medium mt-1">{photographer.name}</p>
+          <p className="text-[#F5F2EA] font-medium mt-1">{photographer.name}</p>
         </div>
         <div>
           <label className="text-sm text-gray-400 block mb-1">
@@ -644,10 +648,10 @@ function Modal({
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div className="glass-card w-full max-w-md p-6 animate-slide-in-up bg-navy-light/95 backdrop-blur-xl">
           <div className="flex items-center justify-between mb-6">
-            <h3 className="text-lg font-semibold text-white">{title}</h3>
+            <h3 className="text-lg font-semibold text-[#F5F2EA]">{title}</h3>
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
+              className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA] transition-colors"
             >
               <X className="w-5 h-5" />
             </button>

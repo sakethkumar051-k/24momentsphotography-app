@@ -25,9 +25,9 @@ export default function RecordCashButton({
         background: '#C9A84C',
         color: '#1a1408',
         borderRadius: 8,
-        fontSize: compact ? 11 : 12.5,
+        fontSize: compact ? 13 : 14,
         border: 'none',
-        boxShadow: '0 8px 20px rgba(201,168,76,0.22)',
+        boxShadow: 'none',
       }}
     >
       <Banknote className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />

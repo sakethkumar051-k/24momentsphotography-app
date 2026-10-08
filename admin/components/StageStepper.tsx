@@ -94,7 +94,7 @@ export function StageStepper({ progress, target, onToast }: Props) {
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
           {picker && (
-            <div className="absolute z-10 right-0 mt-1 min-w-[220px] bg-[#0D0D14] border border-[#2A2A3A] rounded-lg shadow-xl py-1">
+            <div className="absolute z-10 right-0 mt-1 min-w-[220px] bg-[#121214] border border-[#2A2A3A] rounded-lg shadow-xl py-1">
               {PROGRESS_STAGE_ORDER.map((s) => (
                 <button
                   key={s}

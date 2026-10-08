@@ -1,5 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  distDir: process.env.NEXT_BUILD_DIR || '.next',
+  webpack(config) {
+    if (process.env.NEXT_BUILD_DIR) config.cache = false;
+    return config;
+  },
   experimental: {
     serverComponentsExternalPackages: ['firebase-admin'],
   },

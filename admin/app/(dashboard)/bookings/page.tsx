@@ -199,16 +199,16 @@ function bookingTone(status: BookingStatus): { bg: string; fg: string } {
     case 'in_progress':
       return { bg: 'rgba(201,168,76,0.12)', fg: '#C9A84C' };
     case 'confirmed':
-      return { bg: 'rgba(62,157,124,0.12)', fg: '#3E9D7C' };
+      return { bg: 'rgba(62,157,124,0.12)', fg: '#65B998' };
     case 'completed':
-      return { bg: 'rgba(122,168,232,0.12)', fg: '#7AA8E8' };
+      return { bg: 'rgba(122,168,232,0.12)', fg: '#8DB7EE' };
     case 'delivered':
-      return { bg: 'rgba(156,123,196,0.12)', fg: '#9C7BC4' };
+      return { bg: 'rgba(156,123,196,0.12)', fg: '#B194D4' };
     case 'declined':
-      return { bg: 'rgba(201,90,79,0.10)', fg: '#C95A4F' };
+      return { bg: 'rgba(201,90,79,0.10)', fg: '#E38178' };
     case 'pending':
     default:
-      return { bg: 'rgba(255,255,255,0.04)', fg: '#8A8A95' };
+      return { bg: 'rgba(255,255,255,0.05)', fg: '#A1A1AC' };
   }
 }
 
@@ -229,14 +229,14 @@ function statusLabel(status: BookingStatus): string {
 function paymentTone(payment: PaymentStatus): { fg: string } {
   switch (payment) {
     case 'paid':
-      return { fg: '#3E9D7C' };
+      return { fg: '#65B998' };
     case 'requested':
       return { fg: '#D89D5C' };
     case 'failed':
-      return { fg: '#C95A4F' };
+      return { fg: '#E38178' };
     case 'unpaid':
     default:
-      return { fg: '#8A8A95' };
+      return { fg: '#A1A1AC' };
   }
 }
 
@@ -486,6 +486,7 @@ export default function BookingsPage() {
 
       <AdminTopbar
         title="Bookings"
+        actions={<a href="/new" className="btn-primary">+ Add booking</a>}
         sub={`${visibleBookings.length}${
           visibleBookings.length >= 500 ? '+' : ''
         } total · ${visibleBookings.filter((b) => b.status === 'pending').length} awaiting review · ${
@@ -527,9 +528,9 @@ export default function BookingsPage() {
                   padding: '6px 12px',
                   borderRadius: 8,
                   background: active ? 'rgba(201,168,76,0.10)' : 'transparent',
-                  color: active ? '#C9A84C' : '#8A8A95',
+                  color: active ? '#C9A84C' : '#A1A1AC',
                   border: `1px solid ${
-                    active ? 'rgba(201,168,76,0.18)' : 'rgba(255,255,255,0.06)'
+                    active ? 'rgba(201,168,76,0.18)' : 'rgba(255,255,255,0.12)'
                   }`,
                 }}
               >
@@ -544,8 +545,8 @@ export default function BookingsPage() {
             onChange={(e) => setPaymentFilter(e.target.value)}
             className="outline-none"
             style={{
-              background: 'rgba(255,255,255,0.03)',
-              border: '1px solid rgba(255,255,255,0.06)',
+              background: 'rgba(255,255,255,0.035)',
+              border: '1px solid rgba(255,255,255,0.12)',
               borderRadius: 8,
               padding: '7px 28px 7px 12px',
               fontSize: 12,
@@ -566,7 +567,7 @@ export default function BookingsPage() {
           <div className="relative min-w-[260px]">
             <Search
               className="absolute left-3 top-1/2 -translate-y-1/2 w-[14px] h-[14px]"
-              style={{ color: '#55555F' }}
+              style={{ color: '#8A8A95' }}
             />
             <input
               type="text"
@@ -575,8 +576,8 @@ export default function BookingsPage() {
               placeholder="Search by name, ID, phone, location…"
               className="w-full outline-none"
               style={{
-                background: 'rgba(255,255,255,0.03)',
-                border: '1px solid rgba(255,255,255,0.06)',
+                background: 'rgba(255,255,255,0.035)',
+                border: '1px solid rgba(255,255,255,0.12)',
                 borderRadius: 8,
                 padding: '7px 12px 7px 32px',
                 fontSize: 12,
@@ -591,23 +592,23 @@ export default function BookingsPage() {
       <div
         style={{
           background: '#121214',
-          border: '1px solid rgba(255,255,255,0.06)',
+          border: '1px solid rgba(255,255,255,0.12)',
           borderRadius: 12,
           overflow: 'hidden',
         }}
       >
         {/* Header row */}
         <div
-          className="grid items-center"
+          className="studio-record-header grid items-center"
           style={{
             gridTemplateColumns: '2fr 1.1fr 1fr 1fr 1.1fr 1fr 110px',
             padding: '10px 22px',
             fontSize: 10,
-            color: '#55555F',
+            color: '#8A8A95',
             letterSpacing: '0.5px',
             textTransform: 'uppercase',
             fontWeight: 600,
-            borderBottom: '1px solid rgba(255,255,255,0.06)',
+            borderBottom: '1px solid rgba(255,255,255,0.12)',
           }}
         >
           <div>Customer</div>
@@ -616,7 +617,7 @@ export default function BookingsPage() {
           <div>Status</div>
           <div>Photographer</div>
           <div>Payment</div>
-          <div className="text-right">Cash</div>
+          <div className="text-right">Record payment</div>
         </div>
 
         {/* Rows */}
@@ -628,7 +629,7 @@ export default function BookingsPage() {
                 style={{
                   gridTemplateColumns: '2fr 1.1fr 1fr 1fr 1.1fr 1fr 110px',
                   padding: '14px 22px',
-                  borderBottom: '1px solid rgba(255,255,255,0.06)',
+                  borderBottom: '1px solid rgba(255,255,255,0.12)',
                 }}
               >
                 <div className="h-[14px] bg-white/[0.04] rounded col-span-7" />
@@ -641,13 +642,13 @@ export default function BookingsPage() {
               return (
                 <div
                   key={b.id}
-                  className="grid items-center cursor-pointer transition-colors hover:bg-white/[0.02]"
+                  className="studio-record-row studio-record-bookings grid items-center cursor-pointer transition-colors"
                   style={{
                     gridTemplateColumns: '2fr 1.1fr 1fr 1fr 1.1fr 1fr 110px',
                     padding: '14px 22px',
                     borderBottom:
                       i < filtered.length - 1
-                        ? '1px solid rgba(255,255,255,0.06)'
+                        ? '1px solid rgba(255,255,255,0.12)'
                         : 'none',
                     // Gold spine marks requests awaiting review; declined rows fade back.
                     borderLeft:
@@ -675,10 +676,10 @@ export default function BookingsPage() {
                       {customerInitials(b.customerName)}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[13px] font-medium truncate" style={{ color: '#F5F2EA' }}>
+                      <button className="text-[13px] font-semibold text-left" style={{ color: '#F5F2EA' }} aria-label={`Open booking for ${b.customerName}`} onClick={() => setSelectedBooking(b)}>
                         {b.customerName}
-                      </div>
-                      <div className="text-[10.5px] mt-[2px]" style={{ color: '#8A8A95' }}>
+                      </button>
+                      <div className="text-[10.5px] mt-[2px]" style={{ color: '#A1A1AC' }}>
                         {b.customerPhone}
                       </div>
                     </div>
@@ -689,7 +690,7 @@ export default function BookingsPage() {
                     <div className="text-[12px]" style={{ color: '#F5F2EA' }}>
                       {SERVICE_LABELS[b.serviceType] || b.serviceType}
                     </div>
-                    <div className="text-[10.5px] font-mono mt-[2px]" style={{ color: '#55555F' }}>
+                    <div className="text-[10.5px] font-mono mt-[2px]" style={{ color: '#8A8A95' }}>
                       {shortId(b.id)}
                     </div>
                   </div>
@@ -706,7 +707,7 @@ export default function BookingsPage() {
                         : '—'}
                     </div>
                     {date && (
-                      <div className="text-[10.5px] mt-[2px]" style={{ color: '#8A8A95' }}>
+                      <div className="text-[10.5px] mt-[2px]" style={{ color: '#A1A1AC' }}>
                         {date.toLocaleTimeString('en-IN', {
                           hour: '2-digit',
                           minute: '2-digit',
@@ -744,7 +745,7 @@ export default function BookingsPage() {
                     {b.assignedPhotographerName ? (
                       <span style={{ color: '#F5F2EA' }}>{b.assignedPhotographerName}</span>
                     ) : (
-                      <span className="italic" style={{ color: '#55555F' }}>Unassigned</span>
+                      <span className="italic" style={{ color: '#8A8A95' }}>Unassigned</span>
                     )}
                   </div>
 
@@ -755,13 +756,13 @@ export default function BookingsPage() {
                       style={{ color: payTone.fg }}
                     >
                       {b.advance?.status === 'paid' && b.paymentStatus !== 'paid'
-                        ? 'Advance in'
+                        ? 'Advance received'
                         : b.paymentStatus}
                     </span>
                     {(b.price ?? b.quotation?.totalAmount) ? (
                       <div
                         className="text-[11px] tabular-nums mt-[2px] font-mono"
-                        style={{ color: '#8A8A95' }}
+                        style={{ color: '#A1A1AC' }}
                       >
                         {formatRupees(b.price ?? b.quotation?.totalAmount ?? 0)}
                       </div>
@@ -770,7 +771,7 @@ export default function BookingsPage() {
 
                   <div className="text-right" onClick={(e) => e.stopPropagation()}>
                     {b.paymentStatus === 'paid' && b.advance?.status === 'paid' ? (
-                      <span className="text-[11px]" style={{ color: '#3E9D7C' }}>
+                      <span className="text-[11px]" style={{ color: '#65B998' }}>
                         Paid
                       </span>
                     ) : (
@@ -1048,8 +1049,8 @@ function BookingDetail({
   const TABS: { id: WorkspaceTab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'events', label: 'Events' },
-    { id: 'crew', label: 'Crew' },
-    { id: 'deliverables', label: 'Deliverables' },
+    { id: 'crew', label: 'Team' },
+    { id: 'deliverables', label: 'Photos & delivery' },
     { id: 'payments', label: 'Payments' },
     { id: 'activity', label: 'Activity' },
   ];
@@ -1061,11 +1062,11 @@ function BookingDetail({
     >
         {/* Topbar */}
         <div
-          className="flex items-center gap-[16px] shrink-0"
+          className="studio-detail-topbar flex items-center gap-[16px] shrink-0"
           style={{
             height: 56,
             padding: '0 28px',
-            borderBottom: '1px solid rgba(255,255,255,0.06)',
+            borderBottom: '1px solid rgba(255,255,255,0.12)',
           }}
         >
           <div className="flex-1 min-w-0">
@@ -1077,7 +1078,7 @@ function BookingDetail({
             </div>
             <div
               className="text-[11px] mt-[1px] truncate font-mono"
-              style={{ color: '#8A8A95' }}
+              style={{ color: '#A1A1AC' }}
             >
               #{shortId(liveBooking.id)} · Created{' '}
               {liveBooking.createdAt
@@ -1091,9 +1092,9 @@ function BookingDetail({
             style={{
               padding: '7px 12px',
               background: 'transparent',
-              border: '1px solid rgba(255,255,255,0.06)',
+              border: '1px solid rgba(255,255,255,0.12)',
               borderRadius: 8,
-              color: '#8A8A95',
+              color: '#A1A1AC',
             }}
           >
             <span className="inline-flex items-center gap-[6px]">
@@ -1106,8 +1107,8 @@ function BookingDetail({
           <button
             onClick={onClose}
             className="p-2 rounded-lg hover:bg-white/[0.06]"
-            style={{ color: '#8A8A95' }}
-            aria-label="Close"
+            style={{ color: '#A1A1AC' }}
+            aria-label="Back to bookings"
           >
             <X className="w-[16px] h-[16px]" />
           </button>
@@ -1118,12 +1119,12 @@ function BookingDetail({
           className="shrink-0"
           style={{
             padding: '18px 28px',
-            borderBottom: '1px solid rgba(255,255,255,0.06)',
+            borderBottom: '1px solid rgba(255,255,255,0.12)',
             background:
               'linear-gradient(180deg, rgba(201,168,76,0.04), transparent)',
           }}
         >
-          <div className="flex items-center gap-[20px]">
+          <div className="studio-detail-hero flex items-center gap-[20px]">
             <div
               className="flex items-center justify-center font-serif font-semibold shrink-0"
               style={{
@@ -1147,7 +1148,7 @@ function BookingDetail({
               </div>
               <div
                 className="flex flex-wrap gap-[14px] mt-[4px] text-[11.5px]"
-                style={{ color: '#8A8A95' }}
+                style={{ color: '#A1A1AC' }}
               >
                 {liveBooking.eventLocation && (
                   <span className="inline-flex items-center gap-[4px]">
@@ -1190,7 +1191,7 @@ function BookingDetail({
               <HeroKPI
                 label="Payment"
                 value={`${paymentPct}%`}
-                color="#3E9D7C"
+                color="#65B998"
               />
               <HeroKPI
                 label="Days to event"
@@ -1204,21 +1205,22 @@ function BookingDetail({
 
         {/* Tab strip */}
         <div
-          className="flex shrink-0"
+          className="studio-detail-tabs flex shrink-0"
           style={{
             padding: '0 28px',
-            borderBottom: '1px solid rgba(255,255,255,0.06)',
+            borderBottom: '1px solid rgba(255,255,255,0.12)',
             gap: 4,
           }}
         >
           {TABS.map((t) => (
             <button
               key={t.id}
+              aria-pressed={activeTab === t.id}
               onClick={() => setActiveTab(t.id)}
               className="text-[12px] font-medium transition-colors"
               style={{
                 padding: '12px 14px',
-                color: activeTab === t.id ? '#C9A84C' : '#8A8A95',
+                color: activeTab === t.id ? '#C9A84C' : '#A1A1AC',
                 borderBottom:
                   activeTab === t.id
                     ? '2px solid #C9A84C'
@@ -1352,7 +1354,7 @@ function BookingDetail({
                         onChange={(e) =>
                           handleStatusChange(e.target.value as BookingStatus)
                         }
-                        className="appearance-none bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 pr-8 text-sm text-white outline-none transition-all focus:border-gold/50"
+                        className="appearance-none bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 pr-8 text-sm text-[#F5F2EA] outline-none transition-all focus:border-gold/50"
                       >
                         {STATUS_OPTIONS.filter((o) => o.value).map((o) => (
                           <option key={o.value} value={o.value}>
@@ -1369,7 +1371,7 @@ function BookingDetail({
                     <div className="flex-1">
                       {liveBooking.assignedPhotographerName && !showReassign ? (
                         <div className="flex items-center gap-2">
-                          <span className="text-sm text-white">
+                          <span className="text-sm text-[#F5F2EA]">
                             {liveBooking.assignedPhotographerName}
                           </span>
                           <button
@@ -1390,7 +1392,7 @@ function BookingDetail({
                                 );
                                 if (p) handleAssign(p);
                               }}
-                              className="appearance-none w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 pr-8 text-sm text-white outline-none transition-all focus:border-gold/50"
+                              className="appearance-none w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 pr-8 text-sm text-[#F5F2EA] outline-none transition-all focus:border-gold/50"
                             >
                               <option value="" disabled>
                                 Select photographer…
@@ -1434,7 +1436,7 @@ function BookingDetail({
                     <div className="font-semibold" style={{ fontSize: 14, color: '#F5F2EA' }}>
                       Customer paid in cash?
                     </div>
-                    <p className="text-[12px] mt-1" style={{ color: '#8A8A95' }}>
+                    <p className="text-[12px] mt-1" style={{ color: '#A1A1AC' }}>
                       Record it here. The customer app updates at once — no
                       online checkout.
                     </p>
@@ -1581,37 +1583,37 @@ function BookingDetail({
                       placeholder="Booking Reference"
                       value={storageForm.bookingRef}
                       onChange={(e) => setStorageForm((s) => ({ ...s, bookingRef: e.target.value }))}
-                      className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
+                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
                     />
                     <input
                       placeholder="Disk Name"
                       value={storageForm.diskName}
                       onChange={(e) => setStorageForm((s) => ({ ...s, diskName: e.target.value }))}
-                      className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
+                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
                     />
                     <input
                       placeholder="Drive Number"
                       value={storageForm.driveNumber}
                       onChange={(e) => setStorageForm((s) => ({ ...s, driveNumber: e.target.value }))}
-                      className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
+                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
                     />
                     <input
                       placeholder="Physical Location"
                       value={storageForm.physicalLocation}
                       onChange={(e) => setStorageForm((s) => ({ ...s, physicalLocation: e.target.value }))}
-                      className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
+                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
                     />
                     <input
                       placeholder="Folder Path"
                       value={storageForm.folderPath}
                       onChange={(e) => setStorageForm((s) => ({ ...s, folderPath: e.target.value }))}
-                      className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
+                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
                     />
                     <textarea
                       placeholder="Notes"
                       value={storageForm.notes}
                       onChange={(e) => setStorageForm((s) => ({ ...s, notes: e.target.value }))}
-                      className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[60px]"
+                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[60px]"
                     />
                     <div className="flex gap-2">
                       <button
@@ -1770,7 +1772,7 @@ function NextStepCard({
         </div>
         <p
           className="text-[11.5px] mt-[6px]"
-          style={{ color: '#8A8A95', lineHeight: 1.55 }}
+          style={{ color: '#A1A1AC', lineHeight: 1.55 }}
         >
           Accept to put it on the calendar and notify{' '}
           {booking.customerName ?? 'the customer'} (then send a quotation from the
@@ -1803,7 +1805,7 @@ function NextStepCard({
               borderRadius: 8,
               fontSize: 12,
               fontWeight: 500,
-              color: '#C95A4F',
+              color: '#E38178',
             }}
           >
             Decline
@@ -1824,13 +1826,13 @@ function NextStepCard({
         }}
       >
         <div className="flex items-center gap-[8px]">
-          <X className="w-[14px] h-[14px]" style={{ color: '#C95A4F' }} />
-          <span className="font-semibold" style={{ fontSize: 13, color: '#C95A4F' }}>
+          <X className="w-[14px] h-[14px]" style={{ color: '#E38178' }} />
+          <span className="font-semibold" style={{ fontSize: 13, color: '#E38178' }}>
             This request was declined
           </span>
         </div>
         {booking.declineReason && (
-          <p className="text-[11.5px] mt-[6px]" style={{ color: '#8A8A95' }}>
+          <p className="text-[11.5px] mt-[6px]" style={{ color: '#A1A1AC' }}>
             Reason shared with the customer: &ldquo;{booking.declineReason}&rdquo;
           </p>
         )}
@@ -1898,7 +1900,7 @@ function NextStepCard({
       className="flex items-center justify-between gap-3 flex-wrap"
       style={{
         background: '#121214',
-        border: '1px solid rgba(255,255,255,0.06)',
+        border: '1px solid rgba(255,255,255,0.12)',
         borderRadius: 12,
         padding: '13px 18px',
       }}
@@ -1989,7 +1991,7 @@ function BookingWorkspaceSidebar({
                 <a
                   href={`tel:${booking.customerPhone}`}
                   className="text-[11px] font-mono inline-flex items-center gap-[4px] mt-[2px]"
-                  style={{ color: '#8A8A95' }}
+                  style={{ color: '#A1A1AC' }}
                 >
                   <Phone className="w-[10px] h-[10px]" />
                   {booking.customerPhone}
@@ -1999,7 +2001,7 @@ function BookingWorkspaceSidebar({
           </SidePanel>
 
           <SidePanel title="Payments" right={total ? formatRupees(advance) + ' / ' + formatRupees(total) : '—'}>
-            <div className="h-[5px] rounded mt-[2px] mb-[12px] overflow-hidden" style={{ background: 'rgba(255,255,255,0.06)' }}>
+            <div className="h-[5px] rounded mt-[2px] mb-[12px] overflow-hidden" style={{ background: 'rgba(255,255,255,0.12)' }}>
               <div
                 className="h-full"
                 style={{
@@ -2066,13 +2068,13 @@ function BookingWorkspaceSidebar({
               </div>
               <p
                 className="text-[10.5px] italic mt-[10px]"
-                style={{ color: '#55555F' }}
+                style={{ color: '#8A8A95' }}
               >
                 Payouts default to 35% of contract. Override via crew assignments.
               </p>
             </>
           ) : (
-            <p className="text-[11.5px] italic" style={{ color: '#8A8A95' }}>
+            <p className="text-[11.5px] italic" style={{ color: '#A1A1AC' }}>
               Assign crew to compute payout.
             </p>
           )}
@@ -2098,12 +2100,12 @@ function BookingWorkspaceSidebar({
             <SideRow
               label="Advance"
               value={(booking.advance?.status ?? 'not_requested').replace(/_/g, ' ').toUpperCase()}
-              valueTone={booking.advance?.status === 'paid' ? '#3E9D7C' : '#C9A84C'}
+              valueTone={booking.advance?.status === 'paid' ? '#65B998' : '#C9A84C'}
             />
             <SideRow
               label="Final payment"
               value={booking.paymentStatus.toUpperCase()}
-              valueTone={booking.paymentStatus === 'paid' ? '#3E9D7C' : '#C9A84C'}
+              valueTone={booking.paymentStatus === 'paid' ? '#65B998' : '#C9A84C'}
             />
           </SidePanel>
         </>
@@ -2130,7 +2132,7 @@ function SidePanel({
     <div
       style={{
         background: '#121214',
-        border: '1px solid rgba(255,255,255,0.06)',
+        border: '1px solid rgba(255,255,255,0.12)',
         borderRadius: 12,
         overflow: 'hidden',
       }}
@@ -2139,13 +2141,13 @@ function SidePanel({
         className="flex items-center justify-between"
         style={{
           padding: '14px 18px',
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
         }}
       >
         <span className="font-semibold" style={{ fontSize: 13, color: '#F5F2EA' }}>
           {title}
         </span>
-        {right && <span style={{ fontSize: 11, color: '#8A8A95' }}>{right}</span>}
+        {right && <span style={{ fontSize: 11, color: '#A1A1AC' }}>{right}</span>}
       </div>
       <div style={{ padding: '12px 18px' }}>{children}</div>
     </div>
@@ -2165,7 +2167,7 @@ function SideRow({
 }) {
   return (
     <div className="flex justify-between items-center" style={{ padding: '7px 0' }}>
-      <span className="text-[11.5px]" style={{ color: '#8A8A95' }}>
+      <span className="text-[11.5px]" style={{ color: '#A1A1AC' }}>
         {label}
       </span>
       <span
@@ -2221,7 +2223,7 @@ function DeliverablesCoupleFeedback({ bookingId }: { bookingId: string }) {
   return (
     <SidePanel title="Couple feedback" right={`${recent.length} messages`}>
       {recent.length === 0 ? (
-        <p className="text-[11.5px] italic" style={{ color: '#8A8A95' }}>
+        <p className="text-[11.5px] italic" style={{ color: '#A1A1AC' }}>
           No customer messages yet.
         </p>
       ) : (
@@ -2231,7 +2233,7 @@ function DeliverablesCoupleFeedback({ bookingId }: { bookingId: string }) {
             className="flex items-start gap-[10px]"
             style={{
               padding: '12px 0',
-              borderTop: i > 0 ? '1px solid rgba(255,255,255,0.06)' : 'none',
+              borderTop: i > 0 ? '1px solid rgba(255,255,255,0.12)' : 'none',
             }}
           >
             <div
@@ -2240,7 +2242,7 @@ function DeliverablesCoupleFeedback({ bookingId }: { bookingId: string }) {
                 width: 24,
                 height: 24,
                 borderRadius: 12,
-                background: '#9C7BC4',
+                background: '#B194D4',
                 fontSize: 9,
                 color: '#fff',
               }}
@@ -2252,13 +2254,13 @@ function DeliverablesCoupleFeedback({ bookingId }: { bookingId: string }) {
                 <span className="text-[11.5px] font-semibold" style={{ color: '#F5F2EA' }}>
                   {m.from}
                 </span>
-                <span className="text-[10px]" style={{ color: '#55555F' }}>
+                <span className="text-[10px]" style={{ color: '#8A8A95' }}>
                   {m.ago}
                 </span>
               </div>
               <div
                 className="text-[11.5px] mt-[4px] leading-[1.5]"
-                style={{ color: '#8A8A95' }}
+                style={{ color: '#A1A1AC' }}
               >
                 {m.text}
               </div>
@@ -2291,7 +2293,7 @@ function PaymentQuickActions({ booking }: { booking: BookingRow }) {
         <div className="flex flex-col gap-[6px]">
           <div className="px-[2px] pb-[4px]">
             <RecordCashButton onClick={() => setShowRecord(true)} />
-            <p className="text-[11px] mt-2" style={{ color: '#8A8A95' }}>
+            <p className="text-[11px] mt-2" style={{ color: '#A1A1AC' }}>
               Marks the customer app as paid immediately.
             </p>
           </div>
@@ -2334,7 +2336,7 @@ function ActionRow({
   const style = {
     padding: '10px 12px',
     background: 'rgba(255,255,255,0.02)',
-    border: '1px solid rgba(255,255,255,0.06)',
+    border: '1px solid rgba(255,255,255,0.12)',
     borderRadius: 8,
     fontSize: 11.5,
     color: '#F5F2EA',
@@ -2345,7 +2347,7 @@ function ActionRow({
   const chevron = (
     <ChevronDown
       style={{
-        color: '#55555F',
+        color: '#8A8A95',
         transform: 'rotate(-90deg)',
         width: 12,
         height: 12,
@@ -2429,7 +2431,7 @@ function ActivitySidebarPanels({ booking }: { booking: BookingRow }) {
               </span>
               <span
                 className="text-[10.5px] tabular-nums font-mono"
-                style={{ color: '#8A8A95' }}
+                style={{ color: '#A1A1AC' }}
               >
                 {p.v}
               </span>
@@ -2578,7 +2580,7 @@ function BalancePaymentSection({
           <KvBlock
             label="Advance paid"
             value={formatRupees(advancePaid)}
-            color="#3E9D7C"
+            color="#65B998"
           />
           <KvBlock
             label="Balance due"
@@ -2604,7 +2606,7 @@ function BalancePaymentSection({
             </span>
             <span
               className="text-[11px] ml-auto"
-              style={{ color: '#8A8A95' }}
+              style={{ color: '#A1A1AC' }}
             >
               {discount.reason}
             </span>
@@ -2634,7 +2636,7 @@ function BalancePaymentSection({
               <div className="space-y-2">
                 <label
                   className="text-[10px] uppercase tracking-[0.5px] font-semibold block"
-                  style={{ color: '#8A8A95' }}
+                  style={{ color: '#A1A1AC' }}
                 >
                   Discount amount (₹)
                 </label>
@@ -2647,7 +2649,7 @@ function BalancePaymentSection({
                       onChange={(e) => setDiscountInput(e.target.value)}
                       placeholder="e.g. 5000"
                       max={total / 100}
-                      className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg pl-9 pr-4 py-2.5 text-sm text-white outline-none focus:border-gold/50"
+                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg pl-9 pr-4 py-2.5 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
                     />
                   </div>
                 </div>
@@ -2655,7 +2657,7 @@ function BalancePaymentSection({
                   value={discountReason}
                   onChange={(e) => setDiscountReason(e.target.value)}
                   placeholder="Reason (e.g. loyal customer, off-season)"
-                  className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-4 py-2.5 text-sm text-white outline-none focus:border-gold/50"
+                  className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-4 py-2.5 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
                 />
                 <div className="flex gap-2">
                   <button
@@ -2690,7 +2692,7 @@ function BalancePaymentSection({
         </div>
 
         {booking.paymentStatus !== 'paid' && balance > 0 && (
-          <p className="text-[12px]" style={{ color: '#8A8A95' }}>
+          <p className="text-[12px]" style={{ color: '#A1A1AC' }}>
             {formatRupees(balance)} remaining. Record cash received from Quick
             actions when the customer pays at the studio.
           </p>
@@ -2706,8 +2708,8 @@ function BalancePaymentSection({
               borderRadius: 8,
             }}
           >
-            <CheckCircle2 className="w-4 h-4" style={{ color: '#3E9D7C' }} />
-            <span style={{ color: '#3E9D7C' }}>
+            <CheckCircle2 className="w-4 h-4" style={{ color: '#65B998' }} />
+            <span style={{ color: '#65B998' }}>
               Paid · {formatRupees(total)}
             </span>
           </div>
@@ -2743,7 +2745,7 @@ function DeliverablesStatsRow({ booking }: { booking: BookingRow }) {
         label="Photos status"
         value={deliveryStatus.toUpperCase()}
         sub={booking.paymentStatus === 'paid' ? 'Payment cleared' : 'Awaiting payment'}
-        valueColor={deliveryStatus === 'released' ? '#3E9D7C' : '#C9A84C'}
+        valueColor={deliveryStatus === 'released' ? '#65B998' : '#C9A84C'}
       />
       <DStat
         label="Album stage"
@@ -2769,14 +2771,14 @@ function DStat({
     <div
       style={{
         background: '#121214',
-        border: '1px solid rgba(255,255,255,0.06)',
+        border: '1px solid rgba(255,255,255,0.12)',
         borderRadius: 12,
         padding: '18px',
       }}
     >
       <div
         className="font-semibold uppercase tracking-[0.5px]"
-        style={{ fontSize: 10.5, color: '#8A8A95' }}
+        style={{ fontSize: 10.5, color: '#A1A1AC' }}
       >
         {label}
       </div>
@@ -2792,7 +2794,7 @@ function DStat({
         {value}
       </div>
       {sub && (
-        <div className="text-[10.5px] mt-[4px]" style={{ color: '#8A8A95' }}>
+        <div className="text-[10.5px] mt-[4px]" style={{ color: '#A1A1AC' }}>
           {sub}
         </div>
       )}
@@ -2872,15 +2874,15 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
   ];
   const tones: Record<Row['tone'], { bg: string; fg: string }> = {
     gold: { bg: 'rgba(201,168,76,0.12)', fg: '#C9A84C' },
-    green: { bg: 'rgba(62,157,124,0.12)', fg: '#3E9D7C' },
-    blue: { bg: 'rgba(122,168,232,0.12)', fg: '#7AA8E8' },
-    mute: { bg: 'rgba(255,255,255,0.05)', fg: '#8A8A95' },
+    green: { bg: 'rgba(62,157,124,0.12)', fg: '#65B998' },
+    blue: { bg: 'rgba(122,168,232,0.12)', fg: '#8DB7EE' },
+    mute: { bg: 'rgba(255,255,255,0.05)', fg: '#A1A1AC' },
   };
   return (
     <div
       style={{
         background: '#121214',
-        border: '1px solid rgba(255,255,255,0.06)',
+        border: '1px solid rgba(255,255,255,0.12)',
         borderRadius: 12,
         overflow: 'hidden',
       }}
@@ -2889,13 +2891,13 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
         className="flex items-center justify-between"
         style={{
           padding: '14px 18px',
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
         }}
       >
         <div className="font-semibold" style={{ fontSize: 13, color: '#F5F2EA' }}>
           Production pipeline
         </div>
-        <span style={{ fontSize: 11, color: '#8A8A95' }}>
+        <span style={{ fontSize: 11, color: '#A1A1AC' }}>
           {rows.filter((r) => r.progress === 100).length} of {rows.length} delivered
         </span>
       </div>
@@ -2905,11 +2907,11 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
           gridTemplateColumns: '2fr 1.4fr 1fr 1.6fr 100px',
           padding: '10px 18px',
           fontSize: 10,
-          color: '#55555F',
+          color: '#8A8A95',
           letterSpacing: '0.5px',
           textTransform: 'uppercase',
           fontWeight: 600,
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
         }}
       >
         <div>Item</div>
@@ -2925,13 +2927,13 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
           style={{
             gridTemplateColumns: '2fr 1.4fr 1fr 1.6fr 100px',
             padding: '14px 18px',
-            borderBottom: i < rows.length - 1 ? '1px solid rgba(255,255,255,0.06)' : 'none',
+            borderBottom: i < rows.length - 1 ? '1px solid rgba(255,255,255,0.12)' : 'none',
           }}
         >
           <div className="text-[12.5px] font-medium" style={{ color: '#F5F2EA' }}>
             {r.item}
           </div>
-          <div className="text-[11px]" style={{ color: '#8A8A95' }}>
+          <div className="text-[11px]" style={{ color: '#A1A1AC' }}>
             {r.source}
           </div>
           <div>
@@ -2950,24 +2952,24 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
           <div className="flex items-center gap-[10px]">
             <div
               className="flex-1 h-[5px] rounded overflow-hidden"
-              style={{ background: 'rgba(255,255,255,0.06)' }}
+              style={{ background: 'rgba(255,255,255,0.12)' }}
             >
               <div
                 className="h-full rounded"
                 style={{
                   width: `${r.progress}%`,
-                  background: r.progress === 100 ? '#3E9D7C' : '#C9A84C',
+                  background: r.progress === 100 ? '#65B998' : '#C9A84C',
                 }}
               />
             </div>
             <span
               className="text-[10.5px] tabular-nums"
-              style={{ color: '#8A8A95', minWidth: 30, textAlign: 'right' }}
+              style={{ color: '#A1A1AC', minWidth: 30, textAlign: 'right' }}
             >
               {r.progress}%
             </span>
           </div>
-          <div className="text-[11px]" style={{ color: '#8A8A95' }}>
+          <div className="text-[11px]" style={{ color: '#A1A1AC' }}>
             {r.eta}
           </div>
         </div>
@@ -3012,7 +3014,7 @@ function PaymentsSummaryRow({ booking }: { booking: BookingRow }) {
     <div
       style={{
         background: '#121214',
-        border: '1px solid rgba(255,255,255,0.06)',
+        border: '1px solid rgba(255,255,255,0.12)',
         borderRadius: 12,
         overflow: 'hidden',
       }}
@@ -3028,7 +3030,7 @@ function PaymentsSummaryRow({ booking }: { booking: BookingRow }) {
         <div>
           <div
             className="font-semibold uppercase tracking-[0.5px]"
-            style={{ fontSize: 10.5, color: '#8A8A95' }}
+            style={{ fontSize: 10.5, color: '#A1A1AC' }}
           >
             Contract value
           </div>
@@ -3042,17 +3044,17 @@ function PaymentsSummaryRow({ booking }: { booking: BookingRow }) {
         <div>
           <div
             className="font-semibold uppercase tracking-[0.5px]"
-            style={{ fontSize: 10.5, color: '#8A8A95' }}
+            style={{ fontSize: 10.5, color: '#A1A1AC' }}
           >
             Received
           </div>
           <div
             className="font-display font-semibold tracking-[-0.5px] tabular-nums"
-            style={{ fontSize: 30, marginTop: 8, color: '#3E9D7C' }}
+            style={{ fontSize: 30, marginTop: 8, color: '#65B998' }}
           >
             {formatRupees(received)}
           </div>
-          <div className="text-[11px] mt-[4px]" style={{ color: '#8A8A95' }}>
+          <div className="text-[11px] mt-[4px]" style={{ color: '#A1A1AC' }}>
             {total > 0
               ? `${Math.round((received / total) * 100)}% of contract`
               : '—'}
@@ -3061,7 +3063,7 @@ function PaymentsSummaryRow({ booking }: { booking: BookingRow }) {
         <div>
           <div
             className="font-semibold uppercase tracking-[0.5px]"
-            style={{ fontSize: 10.5, color: '#8A8A95' }}
+            style={{ fontSize: 10.5, color: '#A1A1AC' }}
           >
             Outstanding
           </div>
@@ -3079,13 +3081,13 @@ function PaymentsSummaryRow({ booking }: { booking: BookingRow }) {
       <div style={{ padding: '0 24px 20px' }}>
         <div
           className="h-[8px] rounded overflow-hidden flex"
-          style={{ background: 'rgba(255,255,255,0.06)' }}
+          style={{ background: 'rgba(255,255,255,0.12)' }}
         >
           <div
             style={{
               height: '100%',
               width: total > 0 ? `${Math.min(100, (received / total) * 100)}%` : '0%',
-              background: '#3E9D7C',
+              background: '#65B998',
             }}
           />
           <div
@@ -3101,7 +3103,7 @@ function PaymentsSummaryRow({ booking }: { booking: BookingRow }) {
         </div>
         <div
           className="flex justify-between mt-[8px] text-[10px]"
-          style={{ color: '#8A8A95' }}
+          style={{ color: '#A1A1AC' }}
         >
           <span>Booking</span>
           <span>Pre-shoot</span>
@@ -3227,7 +3229,7 @@ function ActivityTimelineSection({ booking }: { booking: BookingRow }) {
     g.items.push(it);
   }
 
-  const dotColor = { gold: '#C9A84C', green: '#3E9D7C', mute: 'rgba(255,255,255,0.12)', red: '#C95A4F' };
+  const dotColor = { gold: '#C9A84C', green: '#65B998', mute: 'rgba(255,255,255,0.12)', red: '#E38178' };
   return (
     <Section title="Audit timeline" icon={<ClipboardList className="w-3.5 h-3.5" />}>
       {groups.length === 0 ? (
@@ -3237,7 +3239,7 @@ function ActivityTimelineSection({ booking }: { booking: BookingRow }) {
           <div key={gi} style={{ marginBottom: gi < groups.length - 1 ? 22 : 0 }}>
             <div
               className="font-semibold uppercase tracking-[0.5px]"
-              style={{ fontSize: 10.5, color: '#55555F', marginBottom: 10 }}
+              style={{ fontSize: 10.5, color: '#8A8A95', marginBottom: 10 }}
             >
               {g.d}
             </div>
@@ -3249,7 +3251,7 @@ function ActivityTimelineSection({ booking }: { booking: BookingRow }) {
                   top: 6,
                   bottom: 6,
                   width: 1,
-                  background: 'rgba(255,255,255,0.06)',
+                  background: 'rgba(255,255,255,0.12)',
                 }}
               />
               {g.items.map((a, i) => (
@@ -3278,12 +3280,12 @@ function ActivityTimelineSection({ booking }: { booking: BookingRow }) {
                       <span className="font-semibold" style={{ color: '#F5F2EA' }}>
                         {a.who}
                       </span>
-                      <span style={{ color: '#8A8A95' }}> {a.what}</span>
+                      <span style={{ color: '#A1A1AC' }}> {a.what}</span>
                     </div>
                     {a.sub && (
                       <div
                         className="text-[10.5px] mt-[3px]"
-                        style={{ color: '#55555F' }}
+                        style={{ color: '#8A8A95' }}
                       >
                         {a.sub}
                       </div>
@@ -3291,7 +3293,7 @@ function ActivityTimelineSection({ booking }: { booking: BookingRow }) {
                   </div>
                   <div
                     className="font-mono tabular-nums text-right"
-                    style={{ fontSize: 10, color: '#55555F' }}
+                    style={{ fontSize: 10, color: '#8A8A95' }}
                   >
                     {a.ts.toLocaleTimeString('en-IN', {
                       hour: '2-digit',
@@ -3480,7 +3482,7 @@ function QuotationSection({
                     placeholder="Description (e.g. Coverage, Album)"
                     value={l.label}
                     onChange={(e) => updateLine(idx, { label: e.target.value })}
-                    className="flex-1 bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50"
+                    className="flex-1 bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
                   />
                   <div className="relative w-28 shrink-0">
                     <IndianRupee className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500" />
@@ -3490,7 +3492,7 @@ function QuotationSection({
                       placeholder="0"
                       value={l.rupees}
                       onChange={(e) => updateLine(idx, { rupees: e.target.value })}
-                      className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg pl-7 pr-2 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50 tabular-nums"
+                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg pl-7 pr-2 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50 tabular-nums"
                     />
                   </div>
                   <button
@@ -3517,7 +3519,7 @@ function QuotationSection({
               placeholder="Notes for the customer (optional)"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full bg-[#12121A] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[60px]"
+              className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[60px]"
             />
 
             <div className="flex items-center justify-between pt-2 border-t border-[#2A2A3A]/60">
@@ -3701,7 +3703,7 @@ function AdvanceSection({
               const v = parseInt(e.target.value, 10);
               if (!isNaN(v)) setPercentage(Math.min(100, Math.max(1, v)));
             }}
-            className="w-20 bg-[#12121A] border border-[#2A2A3A] rounded-lg px-2 py-1.5 text-xs text-white outline-none focus:border-gold/50 text-center"
+            className="w-20 bg-[#121214] border border-[#2A2A3A] rounded-lg px-2 py-1.5 text-xs text-[#F5F2EA] outline-none focus:border-gold/50 text-center"
           />
         </div>
 
@@ -3745,7 +3747,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-[#12121A]/60 rounded-xl p-4 border border-[#2A2A3A]/60">
+    <div className="bg-[#121214]/60 rounded-xl p-4 border border-[#2A2A3A]/60">
       <h4 className="flex items-center gap-2 text-xs font-semibold text-gold uppercase tracking-wider mb-3">
         {icon}
         {title}
@@ -3767,7 +3769,7 @@ function InfoRow({
   return (
     <div className="flex items-start gap-3">
       <span className="text-sm text-gray-400 w-28 shrink-0">{label}</span>
-      <span className={cn('text-sm text-white', cap && 'capitalize')}>
+      <span className={cn('text-sm text-[#F5F2EA]', cap && 'capitalize')}>
         {value || '—'}
       </span>
     </div>
@@ -3787,7 +3789,7 @@ function OverviewLiveCard({ booking }: { booking: BookingRow }) {
       })
     : '—';
   const cardBg = isLive ? 'rgba(62,157,124,0.06)' : 'rgba(255,255,255,0.025)';
-  const borderColor = isLive ? 'rgba(62,157,124,0.25)' : 'rgba(255,255,255,0.06)';
+  const borderColor = isLive ? 'rgba(62,157,124,0.25)' : 'rgba(255,255,255,0.12)';
   const stageLabel = booking.progress?.stage
     ? String(booking.progress.stage).replace(/_/g, ' ')
     : status ?? '—';
@@ -3804,7 +3806,7 @@ function OverviewLiveCard({ booking }: { booking: BookingRow }) {
         className="flex items-center justify-between"
         style={{
           padding: '14px 18px',
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
         }}
       >
         <div className="flex items-center gap-[8px]">
@@ -3813,7 +3815,7 @@ function OverviewLiveCard({ booking }: { booking: BookingRow }) {
             style={{
               width: 6,
               height: 6,
-              background: isLive ? '#3E9D7C' : '#8A8A95',
+              background: isLive ? '#65B998' : '#A1A1AC',
               boxShadow: isLive ? '0 0 6px rgba(62,157,124,0.6)' : 'none',
             }}
           />
@@ -3824,7 +3826,7 @@ function OverviewLiveCard({ booking }: { booking: BookingRow }) {
             {isLive ? 'Live now' : 'Status'} · {SERVICE_LABELS[booking.serviceType] || booking.serviceType}
           </span>
         </div>
-        <span style={{ fontSize: 11, color: '#8A8A95' }}>
+        <span style={{ fontSize: 11, color: '#A1A1AC' }}>
           {eventDate
             ? `${start} · ${booking.eventLocation || '—'}`
             : booking.eventLocation || '—'}
@@ -3841,7 +3843,7 @@ function OverviewLiveCard({ booking }: { booking: BookingRow }) {
         <KvBlock
           label="Crew"
           value={booking.assignedPhotographerName ? '1 / 1' : '0 / 1'}
-          color={booking.assignedPhotographerName ? '#3E9D7C' : '#D89D5C'}
+          color={booking.assignedPhotographerName ? '#65B998' : '#D89D5C'}
         />
         <KvBlock
           label="Cameras"
@@ -3858,10 +3860,10 @@ function OverviewLiveCard({ booking }: { booking: BookingRow }) {
           value={booking.paymentStatus.toUpperCase()}
           color={
             booking.paymentStatus === 'paid'
-              ? '#3E9D7C'
+              ? '#65B998'
               : booking.paymentStatus === 'requested'
                 ? '#D89D5C'
-                : '#8A8A95'
+                : '#A1A1AC'
           }
         />
       </div>
@@ -3882,7 +3884,7 @@ function KvBlock({
     <div>
       <div
         className="font-semibold uppercase tracking-[0.4px]"
-        style={{ fontSize: 10.5, color: '#8A8A95' }}
+        style={{ fontSize: 10.5, color: '#A1A1AC' }}
       >
         {label}
       </div>
@@ -3905,7 +3907,7 @@ function OverviewStageTimeline({ booking }: { booking: BookingRow }) {
     <div
       style={{
         background: '#121214',
-        border: '1px solid rgba(255,255,255,0.06)',
+        border: '1px solid rgba(255,255,255,0.12)',
         borderRadius: 12,
         overflow: 'hidden',
       }}
@@ -3914,13 +3916,13 @@ function OverviewStageTimeline({ booking }: { booking: BookingRow }) {
         className="flex items-center justify-between"
         style={{
           padding: '14px 18px',
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
         }}
       >
         <div className="font-semibold" style={{ fontSize: 13, color: '#F5F2EA' }}>
           Event timeline
         </div>
-        <span style={{ fontSize: 11, color: '#8A8A95' }}>
+        <span style={{ fontSize: 11, color: '#A1A1AC' }}>
           {idx >= 0 ? `Stage ${idx + 1} of ${order.length}` : 'Not started'}
         </span>
       </div>
@@ -3936,7 +3938,7 @@ function OverviewStageTimeline({ booking }: { booking: BookingRow }) {
                 gridTemplateColumns: '24px 1fr auto',
                 gap: 12,
                 padding: '8px 0',
-                borderTop: i > 0 ? '1px solid rgba(255,255,255,0.06)' : 'none',
+                borderTop: i > 0 ? '1px solid rgba(255,255,255,0.12)' : 'none',
               }}
             >
               <div
@@ -3947,7 +3949,7 @@ function OverviewStageTimeline({ booking }: { booking: BookingRow }) {
                   borderRadius: 9,
                   background: done ? '#C9A84C' : 'transparent',
                   border: live
-                    ? '2px solid #3E9D7C'
+                    ? '2px solid #65B998'
                     : done
                       ? 'none'
                       : '1.5px solid rgba(255,255,255,0.12)',
@@ -3962,7 +3964,7 @@ function OverviewStageTimeline({ booking }: { booking: BookingRow }) {
                       width: 6,
                       height: 6,
                       borderRadius: 3,
-                      background: '#3E9D7C',
+                      background: '#65B998',
                     }}
                   />
                 )}
@@ -3970,7 +3972,7 @@ function OverviewStageTimeline({ booking }: { booking: BookingRow }) {
               <div
                 className="text-[12px]"
                 style={{
-                  color: live ? '#F5F2EA' : i > idx ? '#8A8A95' : '#F5F2EA',
+                  color: live ? '#F5F2EA' : i > idx ? '#A1A1AC' : '#F5F2EA',
                   fontWeight: live ? 600 : 500,
                 }}
               >
@@ -3980,7 +3982,7 @@ function OverviewStageTimeline({ booking }: { booking: BookingRow }) {
                 {done && (
                   <span
                     className="text-[10.5px] font-medium"
-                    style={{ color: '#3E9D7C' }}
+                    style={{ color: '#65B998' }}
                   >
                     Done
                   </span>
@@ -4018,7 +4020,7 @@ function HeroKPI({
     <div className="text-right">
       <div
         className="font-semibold uppercase tracking-[0.5px]"
-        style={{ fontSize: 9.5, color: '#8A8A95' }}
+        style={{ fontSize: 9.5, color: '#A1A1AC' }}
       >
         {label}
       </div>
@@ -4113,7 +4115,7 @@ function ChatSection({
               'max-w-[80%] px-4 py-2.5 rounded-2xl text-sm',
               m.senderRole === 'admin'
                 ? 'ml-auto bg-gold/20 text-gold-light rounded-br-md'
-                : 'mr-auto bg-white/5 text-white rounded-bl-md',
+                : 'mr-auto bg-white/5 text-[#F5F2EA] rounded-bl-md',
             )}
           >
             <p className="text-[10px] font-medium text-gray-400 mb-0.5">
@@ -4142,14 +4144,14 @@ function ChatSection({
       )}
       <form
         onSubmit={sendMessage}
-        className="p-4 border-t border-[#2A2A3A] flex gap-2 shrink-0 bg-[#0D0D14]"
+        className="p-4 border-t border-[#2A2A3A] flex gap-2 shrink-0 bg-[#121214]"
       >
         <input
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Type a message…"
-          className="flex-1 bg-[#12121A] border border-[#2A2A3A] rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-gray-500 outline-none transition-all focus:border-gold/50"
+          className="flex-1 bg-[#121214] border border-[#2A2A3A] rounded-xl px-4 py-2.5 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none transition-all focus:border-gold/50"
         />
         <button
           type="submit"
