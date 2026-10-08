@@ -1,33 +1,19 @@
 import type { Metadata } from 'next';
-import { Nunito_Sans, Outfit, Newsreader, JetBrains_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import Providers from '@/components/Providers';
 import './globals.css';
 
-const inter = Nunito_Sans({
-  subsets: ['latin'],
-  variable: '--font-inter',
-  adjustFontFallback: false,
+// Bundle fonts so production builds never depend on Google font responses.
+const inter = localFont({ src: './fonts/nunito-sans.woff2', variable: '--font-inter', weight: '200 1000', display: 'swap', adjustFontFallback: false });
+const outfit = localFont({ src: './fonts/outfit.woff2', variable: '--font-outfit', weight: '100 900', display: 'swap', adjustFontFallback: false });
+const newsreader = localFont({
+  src: [
+    { path: './fonts/newsreader.woff2', weight: '200 800', style: 'normal' },
+    { path: './fonts/newsreader-italic.woff2', weight: '200 800', style: 'italic' },
+  ],
+  variable: '--font-newsreader', display: 'swap', adjustFontFallback: false,
 });
-
-const outfit = Outfit({
-  subsets: ['latin'],
-  variable: '--font-outfit',
-  weight: ['400', '500', '600', '700'],
-});
-
-const newsreader = Newsreader({
-  subsets: ['latin'],
-  variable: '--font-newsreader',
-  adjustFontFallback: false,
-  weight: ['400', '500', '600'],
-  style: ['normal', 'italic'],
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  variable: '--font-mono',
-  weight: ['400', '500'],
-});
+const jetbrainsMono = localFont({ src: './fonts/jetbrains-mono.woff2', variable: '--font-mono', weight: '100 800', display: 'swap', adjustFontFallback: false });
 
 export const metadata: Metadata = {
   title: 'Team 24 Moments — Admin',
