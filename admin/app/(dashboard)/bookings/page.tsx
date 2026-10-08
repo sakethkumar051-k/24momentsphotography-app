@@ -1236,7 +1236,7 @@ function BookingDetail({
         {/* Tab content — 2-column layout: main work surface + tab-specific side panel */}
         <div className="flex-1 overflow-y-auto" style={{ padding: 0 }}>
           <div
-            className="grid"
+            className="grid studio-workspace-grid"
             style={{
               gridTemplateColumns: 'minmax(0, 1fr) 340px',
               gap: 14,
@@ -1970,7 +1970,7 @@ function BookingWorkspaceSidebar({
       {/* OVERVIEW · couple + payments + service quick view */}
       {activeTab === 'overview' && (
         <>
-          <SidePanel title="Couple">
+          <SidePanel title="Customer">
             <div className="flex items-center gap-[10px]">
               <div
                 className="flex items-center justify-center font-serif font-semibold text-[12px] shrink-0"
@@ -2221,7 +2221,7 @@ function DeliverablesCoupleFeedback({ bookingId }: { bookingId: string }) {
     return () => unsub();
   }, [bookingId]);
   return (
-    <SidePanel title="Couple feedback" right={`${recent.length} messages`}>
+    <SidePanel title="Customer feedback" right={`${recent.length} messages`}>
       {recent.length === 0 ? (
         <p className="text-[11.5px] italic" style={{ color: '#A1A1AC' }}>
           No customer messages yet.
@@ -3803,7 +3803,7 @@ function OverviewLiveCard({ booking }: { booking: BookingRow }) {
       }}
     >
       <div
-        className="flex items-center justify-between"
+        className="studio-live-card-header flex items-center justify-between flex-wrap gap-3"
         style={{
           padding: '14px 18px',
           borderBottom: '1px solid rgba(255,255,255,0.12)',
@@ -3833,7 +3833,7 @@ function OverviewLiveCard({ booking }: { booking: BookingRow }) {
         </span>
       </div>
       <div
-        className="grid"
+        className="grid studio-detail-stats"
         style={{
           padding: '16px 18px',
           gridTemplateColumns: 'repeat(4, 1fr)',

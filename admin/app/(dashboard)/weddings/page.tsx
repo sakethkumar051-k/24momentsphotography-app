@@ -942,7 +942,7 @@ function OverviewTab({
 
   return (
     <div
-      className="grid"
+      className="grid studio-workspace-grid"
       style={{
         gridTemplateColumns: 'minmax(0, 1fr) 340px',
         gap: 14,
@@ -2133,7 +2133,7 @@ function QuotationTab({
 
   return (
     <div
-      className="grid"
+      className="grid studio-workspace-grid"
       style={{
         gridTemplateColumns: 'minmax(0, 1fr) 340px',
         gap: 14,
@@ -2729,7 +2729,7 @@ function PaymentsTab({
 
       {/* 2-column: Advance + Installments | Quick actions */}
       <div
-        className="grid"
+        className="grid studio-workspace-grid"
         style={{
           gridTemplateColumns: 'minmax(0, 1fr) 340px',
           gap: 14,
@@ -3566,7 +3566,7 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
 
   return (
     <div
-      className="grid"
+      className="grid studio-workspace-grid"
       style={{
         gridTemplateColumns: 'minmax(0, 1fr) 320px',
         gap: 14,

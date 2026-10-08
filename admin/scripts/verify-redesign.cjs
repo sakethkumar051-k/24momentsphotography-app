@@ -54,7 +54,7 @@ const output = path.resolve(__dirname, '../../output/admin-redesign');
       await page.waitForTimeout(2200);
       const dimensions = await page.evaluate(() => ({ viewport: innerWidth, pageWidth: document.documentElement.scrollWidth, title: document.querySelector('h1')?.textContent, mainWidth: document.querySelector('main')?.scrollWidth, mainClient: document.querySelector('main')?.clientWidth }));
       results.push({ width, route, ...dimensions });
-      await page.screenshot({ path: path.join(output, `${width}-${route === '/' ? 'home' : route.slice(1)}.png`), fullPage: true });
+      await page.screenshot({ path: path.join(output, `${width}-${route === '/' ? 'home' : route.slice(1)}.png`), fullPage: true, animations: 'disabled' });
     }
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -63,12 +63,12 @@ const output = path.resolve(__dirname, '../../output/admin-redesign');
   await page.getByLabel('Customer’s name', { exact: true }).fill('UI verification only');
   await page.getByLabel('Mobile number', { exact: true }).fill('9876543210');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await page.screenshot({ path: path.join(output, 'wizard-step2-debug.png'), fullPage: true });
+  await page.screenshot({ path: path.join(output, 'wizard-step2-debug.png'), fullPage: true, animations: 'disabled' });
   await page.getByLabel('Event date', { exact: true }).fill('2026-10-20');
   await page.getByLabel('Venue or address', { exact: true }).fill('UI verification venue');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('heading', { name: 'Everything look right?' }).waitFor();
-  await page.screenshot({ path: path.join(output, 'booking-review.png'), fullPage: true });
+  await page.screenshot({ path: path.join(output, 'booking-review.png'), fullPage: true, animations: 'disabled' });
   // Save uses a mocked endpoint so verification cannot write to the studio's database.
   let submitted;
   await page.route('**/api/admin/new-job', route => {
@@ -100,7 +100,7 @@ const output = path.resolve(__dirname, '../../output/admin-redesign');
   await page.getByLabel('Venue or address', { exact: true }).fill('Wedding verification venue');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Save wedding', exact: true }).waitFor();
-  await page.screenshot({ path: path.join(output, 'wedding-review.png'), fullPage: true });
+  await page.screenshot({ path: path.join(output, 'wedding-review.png'), fullPage: true, animations: 'disabled' });
   await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(2000);
   await page.getByRole('button', { name: /Need a little help/ }).click();
@@ -114,10 +114,10 @@ const output = path.resolve(__dirname, '../../output/admin-redesign');
     if (await first.count()) {
       await first.click();
       await page.waitForTimeout(2200);
-      await page.screenshot({ path: path.join(output, `1440-${route.slice(1)}-detail.png`), fullPage: true });
+      await page.screenshot({ path: path.join(output, `1440-${route.slice(1)}-detail.png`), fullPage: true, animations: 'disabled' });
       await page.setViewportSize({ width: 390, height: 844 });
-      results.push({ width: 390, route: route + '-detail', ...await page.evaluate(() => ({ viewport: innerWidth, pageWidth: document.documentElement.scrollWidth, mainWidth: document.querySelector('main')?.scrollWidth, mainClient: document.querySelector('main')?.clientWidth })) });
-      await page.screenshot({ path: path.join(output, `390-${route.slice(1)}-detail.png`), fullPage: true });
+      results.push({ width: 390, route: route + '-detail', ...await page.evaluate(() => ({ workspaceColumns: [...document.querySelectorAll('.studio-workspace-grid')].map(grid => getComputedStyle(grid).gridTemplateColumns), viewport: innerWidth, pageWidth: document.documentElement.scrollWidth, mainWidth: document.querySelector('main')?.scrollWidth, mainClient: document.querySelector('main')?.clientWidth })) });
+      await page.screenshot({ path: path.join(output, `390-${route.slice(1)}-detail.png`), fullPage: true, animations: 'disabled' });
       await page.setViewportSize({ width: 1440, height: 1000 });
     }
   }
@@ -125,12 +125,12 @@ const output = path.resolve(__dirname, '../../output/admin-redesign');
   const login = await publicContext.newPage();
   await login.goto(base + '/login', { waitUntil: 'domcontentloaded' });
   await login.waitForTimeout(1500);
-  await login.screenshot({ path: path.join(output, '1440-login.png'), fullPage: true });
+  await login.screenshot({ path: path.join(output, '1440-login.png'), fullPage: true, animations: 'disabled' });
   await login.setViewportSize({ width: 390, height: 844 });
-  await login.screenshot({ path: path.join(output, '390-login.png'), fullPage: true });
+  await login.screenshot({ path: path.join(output, '390-login.png'), fullPage: true, animations: 'disabled' });
   const unauthorized = await publicContext.request.post(base + '/api/admin/new-job', { data: {} });
   if (unauthorized.status() !== 401) throw new Error('Unauthenticated write was not rejected');
-  const overflow = results.filter(result => result.pageWidth > result.viewport + 1 || result.mainWidth > result.mainClient + 1);
+  const overflow = results.filter(result => result.pageWidth > result.viewport + 1 || result.mainWidth > result.mainClient + 1 || result.workspaceColumns?.some(columns => columns.split(' ').length !== 1));
   fs.writeFileSync(path.join(output, 'verification.json'), JSON.stringify({ results, errors, overflow, wizardReview: true, weddingReview: true, successNavigates: true, retryIdStable: true, unauthorizedWriteRejected: true }, null, 2));
   console.log(JSON.stringify({ results, errors, overflow, wizardReview: true, weddingReview: true, successNavigates: true, retryIdStable: true, unauthorizedWriteRejected: true }, null, 2));
   await browser.close();

@@ -561,3 +561,14 @@ input[type=checkbox], input[type=radio] { accent-color: #C9A84C; width: 18px; he
   .studio-mobile-table td[data-label]::before { content: attr(data-label); display: block; color: #8A8A95; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; margin-bottom: 7px; }
   .studio-mobile-table td:first-child::before { display: none; }
 }
+
+@media(max-width:900px) {
+  .studio-workspace-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .studio-workspace-grid > * { min-width: 0; }
+  .studio-page [style*="position: sticky"] { position: static !important; }
+}
+
+@media(max-width:600px) {
+  .studio-live-card-header > * { width: 100%; }
+  .studio-detail-stats { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+}
