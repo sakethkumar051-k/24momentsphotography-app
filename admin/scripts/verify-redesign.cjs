@@ -62,6 +62,18 @@ const output = path.resolve(__dirname, '../../output/admin-redesign');
     }
     if (!weddingId) throw new Error('No wedding with a function available for workspace inspection');
     for (const width of [320, 360, 390, 412, 768, 1440]) {
+      if (process.env.VERIFY_TEAM_LEADS && width === 390) {
+        await page.route('**/api/admin/wedding-events?**', async route => {
+          const response = await route.fetch();
+          const body = await response.json();
+          body.events = body.events.map(event => ({ ...event, brideSide: {
+            ...event.brideSide,
+            photographerIds: [...(event.brideSide?.photographerIds ?? []), 'qa-inactive-photo'],
+            photographerNames: [...(event.brideSide?.photographerNames ?? []), 'QA Inactive Photographer'],
+          } }));
+          await route.fulfill({ response, json: body });
+        });
+      }
       await page.setViewportSize({ width, height: 844 });
       await page.goto(base + `/weddings?open=${encodeURIComponent(weddingId)}`, { waitUntil: 'domcontentloaded' });
       await page.getByRole('button', { name: 'Events', exact: true }).click();
@@ -107,6 +119,54 @@ const output = path.resolve(__dirname, '../../output/admin-redesign');
       results.at(-1).functionEditor = editorBounds;
       await page.screenshot({ path: path.join(output, `${width}-function-editor.png`), animations: 'disabled' });
       await editor.getByRole('button', { name: 'Close function editor' }).click();
+      if (process.env.VERIFY_TEAM_LEADS && width === 390) {
+        await page.route('**/api/admin/crew', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ members: [
+          { uid: 'qa-lead', name: 'QA Team Lead', phone: '9876543210', role: 'team_lead', isActive: true },
+          { uid: 'qa-inactive', name: 'Inactive Lead', phone: '9876543211', role: 'team_lead', isActive: false },
+          { uid: 'qa-photo', name: 'QA Photographer', phone: '9876543212', role: 'photographer', isActive: true },
+          { uid: 'qa-inactive-photo', name: 'QA Inactive Photographer', phone: '9876543213', role: 'photographer', isActive: false },
+        ] }) }));
+        await page.getByRole('button', { name: /Plan Crew & gear/ }).first().click();
+        await page.getByRole('button', { name: 'Assign team' }).first().click();
+        const teamDialog = page.locator('div.max-w-lg').filter({ has: page.getByRole('heading', { name: 'Assign Bride Side Team' }) });
+        const leadPicker = teamDialog.locator('select').first();
+        await page.waitForTimeout(2000);
+        const leadOptions = await leadPicker.locator('option').allTextContents();
+        results.at(-1).teamLeadOptions = leadOptions;
+        await page.screenshot({ path: path.join(output, `${width}-team-picker.png`), animations: 'disabled' });
+        if (!leadOptions.some(text => text.includes('QA Team Lead')) || leadOptions.some(text => text.includes('Inactive Lead')))
+          throw new Error('Event team picker is not using the active crew roster');
+        if (await teamDialog.getByText('No active videographers in Crew.').count() !== 1)
+          throw new Error('Empty event role does not explain how to add crew');
+        const inactivePhoto = teamDialog.getByRole('button', { name: /QA Inactive Photographer/ });
+        if (await inactivePhoto.count() !== 1) throw new Error('Assigned inactive crew member cannot be removed from the event');
+        await inactivePhoto.click();
+        await leadPicker.selectOption('');
+        await teamDialog.getByRole('button', { name: /QA Photographer/ }).click();
+        let savedTeam;
+        await page.route('**/api/fn/assignTeam', route => {
+          savedTeam = route.request().postDataJSON();
+          return route.fulfill({ status: 200, contentType: 'application/json', body: '{"success":true}' });
+        });
+        await teamDialog.getByRole('button', { name: 'Save Team' }).click();
+        await page.getByRole('dialog', { name: 'Assign Bride Side Team' }).waitFor({ state: 'hidden' });
+        if (savedTeam?.teamLeadId !== null || !savedTeam.photographerIds.includes('qa-photo') || savedTeam.photographerIds.includes('qa-inactive-photo'))
+          throw new Error('Event team save did not handle an optional lead and replacement photographer');
+      }
+      if (process.env.VERIFY_LIVE_CREW && width === 390) {
+        const crewResponse = await context.request.get(base + '/api/admin/crew');
+        if (!crewResponse.ok()) throw new Error('Crew roster could not load through the admin session');
+        const activeLeads = (await crewResponse.json()).members.filter(member => member.role === 'team_lead' && member.isActive !== false);
+        await page.getByRole('button', { name: /Plan Crew & gear/ }).first().click();
+        await page.getByRole('button', { name: 'Assign team' }).first().click();
+        const teamDialog = page.getByRole('dialog', { name: 'Assign Bride Side Team' });
+        await teamDialog.getByText(new RegExp(`${activeLeads.length} active`)).waitFor();
+        const options = await teamDialog.getByRole('combobox', { name: 'Team lead' }).locator('option').evaluateAll(nodes => nodes.map(node => node.value));
+        if (activeLeads.some(member => !options.includes(member.uid))) throw new Error('Live active Crew leads are missing from the event picker');
+        results.at(-1).liveActiveLeads = activeLeads.length;
+        await page.screenshot({ path: path.join(output, `${width}-team-picker-live.png`), animations: 'disabled' });
+        await teamDialog.getByRole('button', { name: 'Close team assignment' }).click();
+      }
     }
     fs.writeFileSync(path.join(output, 'assignment-verification.json'), JSON.stringify({ results, errors }, null, 2));
     console.log(JSON.stringify({ results, errors }, null, 2));

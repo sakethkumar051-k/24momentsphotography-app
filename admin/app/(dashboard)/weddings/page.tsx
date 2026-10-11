@@ -8,8 +8,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   collection,
   doc,
-  getDocs,
-  limit,
   onSnapshot,
   orderBy,
   query,
@@ -1567,7 +1565,7 @@ function EventDetail({
           <div className="wedding-event-workspace">
             {area === 'plan' && (
               <>
-                <div className="wedding-event-workspace-intro"><h4>Plan the function</h4><p>Assign the people and gear needed before the day begins.</p></div>
+                <div className="wedding-event-workspace-intro"><h4>Plan the function</h4><p>Choose people from Crew for this function, then prepare the gear. Each function has its own team.</p></div>
                 <div className="wedding-event-team-grid">
                   {(['bride', 'groom'] as const).map((side) => {
                     const team = side === 'bride' ? event.brideSide : event.groomSide;
@@ -1575,7 +1573,7 @@ function EventDetail({
                       <section key={side} className="wedding-event-team-card">
                         <div className="wedding-event-team-card-head"><h5>{side === 'bride' ? 'Bride side' : 'Groom side'}</h5><button type="button" onClick={() => setTeamModal(side)}>Assign team</button></div>
                         <dl>
-                          <div><dt>Lead</dt><dd>{team?.teamLeadName || 'Not assigned'}</dd></div>
+                          <div><dt>Lead</dt><dd>{team?.teamLeadName || 'No lead assigned to this function'}</dd></div>
                           <div><dt>Photo</dt><dd>{team?.photographerNames?.length ? team.photographerNames.join(', ') : 'Not assigned'}</dd></div>
                           <div><dt>Video</dt><dd>{team?.videographerNames?.length ? team.videographerNames.join(', ') : 'Not assigned'}</dd></div>
                         </dl>
@@ -2960,6 +2958,26 @@ interface TeamMember {
   name: string;
   phone: string;
   role: string;
+  isActive?: boolean;
+}
+
+function includePreviouslyAssigned(
+  available: TeamMember[],
+  selectedIds: string[],
+  selectedNames: string[],
+  role: string,
+): TeamMember[] {
+  const visibleIds = new Set(available.map((member) => member.uid));
+  return [
+    ...available,
+    ...selectedIds.flatMap((uid, index) => visibleIds.has(uid) ? [] : [{
+      uid,
+      name: selectedNames[index] || 'Previously assigned crew member',
+      phone: '',
+      role,
+      isActive: false,
+    }]),
+  ];
 }
 
 function TeamAssignModal({
@@ -2976,9 +2994,27 @@ function TeamAssignModal({
   onSaved: () => void;
 }) {
   const current = side === 'bride' ? event.brideSide : event.groomSide;
-  const [teamLeads, setTeamLeads] = useState<TeamMember[]>([]);
-  const [photographers, setPhotographers] = useState<TeamMember[]>([]);
-  const [videographers, setVideographers] = useState<TeamMember[]>([]);
+  const crewQuery = useQuery<TeamMember[]>({
+    queryKey: ['team-members'],
+    staleTime: 0,
+    refetchOnMount: 'always',
+    queryFn: async () => {
+      const response = await adminGet('/api/admin/crew');
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Could not load crew');
+      return body.members ?? [];
+    },
+  });
+  const activeCrew = (crewQuery.data ?? []).filter((member) => member.isActive !== false);
+  const teamLeads = activeCrew.filter((member) => member.role === 'team_lead');
+  const photographers = includePreviouslyAssigned(
+    activeCrew.filter((member) => member.role === 'photographer'),
+    current.photographerIds ?? [], current.photographerNames ?? [], 'photographer',
+  );
+  const videographers = includePreviouslyAssigned(
+    activeCrew.filter((member) => member.role === 'videographer'),
+    current.videographerIds ?? [], current.videographerNames ?? [], 'videographer',
+  );
   const [leadId, setLeadId] = useState<string>(current.teamLeadId ?? '');
   const [photoIds, setPhotoIds] = useState<string[]>(
     current.photographerIds ?? [],
@@ -2988,37 +3024,6 @@ function TeamAssignModal({
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    async function loadRole(role: string): Promise<TeamMember[]> {
-      const snap = await getDocs(
-        query(
-          collection(clientDb, 'users'),
-          where('role', '==', role),
-          where('isActive', '==', true),
-        ),
-      );
-      return snap.docs.map((d) => {
-        const data = d.data();
-        return {
-          uid: d.id,
-          name: data.name ?? 'Team member',
-          phone: data.phone ?? '',
-          role,
-        };
-      });
-    }
-    (async () => {
-      const [leads, photos, videos] = await Promise.all([
-        loadRole('team_lead'),
-        loadRole('photographer'),
-        loadRole('videographer'),
-      ]);
-      setTeamLeads(leads);
-      setPhotographers(photos);
-      setVideographers(videos);
-    })();
-  }, []);
 
   function togglePhoto(uid: string) {
     setPhotoIds((prev) =>
@@ -3032,10 +3037,7 @@ function TeamAssignModal({
   }
 
   async function save() {
-    if (!leadId) {
-      setError('Please select a team lead');
-      return;
-    }
+    if (crewQuery.isLoading || crewQuery.isError) return;
     setError(null);
     setSaving(true);
     try {
@@ -3043,7 +3045,7 @@ function TeamAssignModal({
         weddingId,
         eventId: event.id,
         side,
-        teamLeadId: leadId,
+        teamLeadId: leadId || null,
         photographerIds: photoIds,
         videographerIds: videoIds,
       });
@@ -3062,10 +3064,10 @@ function TeamAssignModal({
         onClick={onClose}
       />
       <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-        <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <div role="dialog" aria-modal="true" aria-labelledby="team-assign-title" className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
           <div className="flex items-center justify-between px-6 h-14 border-b border-[#2A2A3A] sticky top-0 bg-[#121214]">
             <div>
-              <h3 className="text-[#F5F2EA] font-semibold">
+              <h3 id="team-assign-title" className="text-[#F5F2EA] font-semibold">
                 Assign {side === 'bride' ? 'Bride' : 'Groom'} Side Team
               </h3>
               <p className="text-xs text-gray-500">
@@ -3077,6 +3079,7 @@ function TeamAssignModal({
             </div>
             <button
               onClick={onClose}
+              aria-label="Close team assignment"
               className="p-2 rounded-lg hover:bg-white/10 text-gray-400"
             >
               <X className="w-4 h-4" />
@@ -3084,42 +3087,59 @@ function TeamAssignModal({
           </div>
 
           <div className="p-6 space-y-5">
+            {crewQuery.isLoading && <p role="status" className="text-sm text-[#A1A1AC]">Loading available crew…</p>}
+            {crewQuery.isError && (
+              <div role="alert" className="rounded-lg border border-[#80574d] p-3 text-sm text-[#E38178]">
+                Crew could not load. <button type="button" className="underline" onClick={() => crewQuery.refetch()}>Try again</button>
+              </div>
+            )}
             <div>
               <label className="text-xs text-gold uppercase tracking-wider mb-2 block flex items-center gap-1">
                 <UsersIcon className="w-3 h-3" /> Team Lead
               </label>
               <select
+                aria-label="Team lead"
                 value={leadId}
                 onChange={(e) => setLeadId(e.target.value)}
+                disabled={crewQuery.isLoading || crewQuery.isError}
                 className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2.5 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
               >
-                <option value="">Select team lead…</option>
+                <option value="">No team lead selected</option>
+                {leadId && !teamLeads.some((member) => member.uid === leadId) && (
+                  <option value={leadId}>{current.teamLeadName || 'Previously assigned lead'} (not in active crew)</option>
+                )}
                 {teamLeads.map((tl) => (
                   <option key={tl.uid} value={tl.uid}>
                     {tl.name} — {tl.phone}
                   </option>
                 ))}
               </select>
-              {teamLeads.length === 0 && (
+              {!crewQuery.isLoading && !crewQuery.isError && teamLeads.length === 0 && (
                 <p className="text-[11px] text-gray-500 mt-1">
-                  No team leads exist yet — add one in the Team page.
+                  No active team leads in Crew. <a href="/photographers" className="text-gold underline">Open team members</a> to add or activate one.
                 </p>
+              )}
+              {!crewQuery.isLoading && !crewQuery.isError && teamLeads.length > 0 && (
+                <p className="text-[11px] text-gray-500 mt-1">{teamLeads.length} active {teamLeads.length === 1 ? 'lead' : 'leads'} available from Crew.</p>
               )}
             </div>
 
-            <MultiSelectList
-              label="Photographers"
-              items={photographers}
-              selected={photoIds}
-              onToggle={togglePhoto}
-            />
-
-            <MultiSelectList
-              label="Videographers"
-              items={videographers}
-              selected={videoIds}
-              onToggle={toggleVideo}
-            />
+            {!crewQuery.isLoading && !crewQuery.isError && (
+              <>
+                <MultiSelectList
+                  label="Photographers"
+                  items={photographers}
+                  selected={photoIds}
+                  onToggle={togglePhoto}
+                />
+                <MultiSelectList
+                  label="Videographers"
+                  items={videographers}
+                  selected={videoIds}
+                  onToggle={toggleVideo}
+                />
+              </>
+            )}
 
             {error && (
               <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
@@ -3136,7 +3156,7 @@ function TeamAssignModal({
               </button>
               <button
                 onClick={save}
-                disabled={saving}
+                disabled={saving || crewQuery.isLoading || crewQuery.isError}
                 className="btn-gold flex-1 flex items-center justify-center gap-2 text-sm disabled:opacity-50"
               >
                 {saving && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -3180,13 +3200,16 @@ function MultiSelectList({
         placeholder={`Search ${label.toLowerCase()}…`}
         value={q}
         onChange={(e) => setQ(e.target.value)}
+        disabled={items.length === 0}
         className="w-full mb-2 bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] outline-none focus:border-gold/50"
       />
       <div className="max-h-48 overflow-y-auto border border-[#2A2A3A] rounded-lg">
         {filtered.length === 0 ? (
-          <p className="text-xs text-gray-500 italic px-3 py-3">
-            No matches.
-          </p>
+          <div className="text-xs text-gray-500 px-3 py-3">
+            {items.length === 0 ? (
+              <><p>No active {label.toLowerCase()} in Crew.</p><a href="/photographers" className="text-gold underline mt-1 inline-block">Open team members</a></>
+            ) : <p>No matches for this search.</p>}
+          </div>
         ) : (
           filtered.map((m) => {
             const on = selected.includes(m.uid);
@@ -3209,7 +3232,7 @@ function MultiSelectList({
                 </div>
                 <div className="flex-1">
                   <p className="text-sm text-[#F5F2EA]">{m.name}</p>
-                  <p className="text-[11px] text-gray-500">{m.phone}</p>
+                  <p className="text-[11px] text-gray-500">{m.isActive === false ? 'Unavailable in Crew · tap to remove' : m.phone}</p>
                 </div>
               </button>
             );

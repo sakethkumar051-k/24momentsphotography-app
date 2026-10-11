@@ -13,12 +13,21 @@ const Schema = z.object({
   videographerIds: z.array(z.string().min(1)).max(10).default([]),
 });
 
-async function getNames(uids: string[]): Promise<Record<string, string>> {
-  if (uids.length === 0) return {};
-  const uniq = Array.from(new Set(uids));
+async function getNames(
+  crew: { uid: string; role: 'team_lead' | 'photographer' | 'videographer' }[],
+): Promise<Record<string, string>> {
+  if (crew.length === 0) return {};
+  const uniq = Array.from(new Set(crew.map((member) => member.uid)));
   const snaps = await Promise.all(
     uniq.map((uid) => adminDb.collection('users').doc(uid).get()),
   );
+  const profiles = new Map(snaps.map((snap) => [snap.id, snap.data()]));
+  for (const member of crew) {
+    const profile = profiles.get(member.uid);
+    if (!profile || profile.role !== member.role || profile.isActive === false) {
+      throw new FnError('A crew member is unavailable for this role. Refresh the team and choose another person.', 409);
+    }
+  }
   const map: Record<string, string> = {};
   snaps.forEach((s) => {
     const data = s.data();
@@ -48,7 +57,11 @@ export const POST = defineFn(
       photographerIds,
       videographerIds,
     );
-    const names = await getNames(allUids);
+    const names = await getNames([
+      ...(input.teamLeadId ? [{ uid: input.teamLeadId, role: 'team_lead' as const }] : []),
+      ...photographerIds.map((uid) => ({ uid, role: 'photographer' as const })),
+      ...videographerIds.map((uid) => ({ uid, role: 'videographer' as const })),
+    ]);
 
     const sideKey: 'brideSide' | 'groomSide' =
       input.side === 'bride' ? 'brideSide' : 'groomSide';
@@ -73,8 +86,12 @@ export const POST = defineFn(
       input.teamLeadId ||
       photographerIds.length > 0 ||
       videographerIds.length > 0;
-    if (event.status === 'scheduled' && anyAssigned) {
-      update.status = 'team_assigned';
+    const otherSide = event[input.side === 'bride' ? 'groomSide' : 'brideSide'] ?? {};
+    const otherAssigned = otherSide.teamLeadId ||
+      (otherSide.photographerIds?.length ?? 0) > 0 ||
+      (otherSide.videographerIds?.length ?? 0) > 0;
+    if (event.status === 'scheduled' || event.status === 'team_assigned') {
+      update.status = anyAssigned || otherAssigned ? 'team_assigned' : 'scheduled';
     }
 
     await eventRef.update(update);
