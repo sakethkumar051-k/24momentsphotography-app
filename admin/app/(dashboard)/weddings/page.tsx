@@ -17,6 +17,9 @@ import { callFn } from '@/lib/call-fn';
 import { clientDb } from '@/lib/firebase-client';
 import { useAdminAuthUid } from '@/hooks/useAdminAuthUid';
 import { reviveTimestamps } from '@/lib/revive-timestamps';
+import { adminGet } from '@/lib/admin-fetch';
+import { weddingWorkflow } from '@/lib/wedding-workflow';
+import { coverageHours } from '@/lib/wedding-event-metrics';
 import type {
   WeddingDocument,
   WeddingEventDocument,
@@ -591,8 +594,24 @@ function WeddingDetail({
   const [installments, setInstallments] = useState<InstallmentDocument[]>([]);
   const [installmentsStatus, setInstallmentsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [installmentLoadAttempt, setInstallmentLoadAttempt] = useState(0);
+  const [overviewEvents, setOverviewEvents] = useState<WeddingEventDocument[] | undefined>();
   const [showRecordCash, setShowRecordCash] = useState(false);
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    let active = true;
+    if (tab === 'overview') {
+      setOverviewEvents(undefined);
+      adminGet(`/api/admin/wedding-events?weddingId=${encodeURIComponent(wedding.id)}`)
+        .then(async response => {
+          if (!response.ok) throw new Error('Functions unavailable');
+          const body = await response.json();
+          if (active) setOverviewEvents(reviveTimestamps(body.events) as WeddingEventDocument[]);
+        })
+        .catch(() => { if (active) setOverviewEvents(undefined); });
+    }
+    return () => { active = false; };
+  }, [wedding.id, tab]);
 
   useEffect(() => {
     setInstallmentsStatus('loading');
@@ -635,6 +654,7 @@ function WeddingDetail({
   });
   const total = payment.totalPaise;
   const paymentPct = payment.receivedPercent;
+  const workflow = weddingWorkflow(live, overviewEvents);
   const initials =
     `${live.brideName?.[0] ?? '?'}${live.groomName?.[0] ?? '?'}`.toUpperCase();
   const stageTone = weddingStageTone(live.status);
@@ -785,10 +805,10 @@ function WeddingDetail({
         </div>
       </div>
 
-      {tab === 'overview' && !['cancelled', 'completed', 'delivered'].includes(live.status) && (
+      {tab === 'overview' && (
         <div className="studio-wedding-next">
-          <div><span className="studio-kicker">YOUR NEXT STEP</span><p>{live.quotation?.status === 'draft' || !live.quotation?.totalAmount ? 'Add the wedding functions, then prepare a price quote for the couple.' : live.quotation.status === 'sent' ? 'Your price quote has been sent. Check the conversation for the customer’s response.' : live.advance?.status !== 'paid' ? 'Check the advance payment. Record it once you receive the money.' : 'Check each function’s date, venue, and team before the wedding.'}</p></div>
-          <button className="btn-primary" onClick={() => setTab(live.quotation?.status === 'sent' ? 'chat' : live.quotation?.totalAmount && live.advance?.status !== 'paid' ? 'payments' : 'events')}>{live.quotation?.status === 'sent' ? 'Open conversation' : live.quotation?.totalAmount && live.advance?.status !== 'paid' ? 'Check payments' : 'Manage functions'}</button>
+          <div className="min-w-0"><span className="studio-kicker">YOUR NEXT STEP</span><p className="break-words">{workflow.next.detail}</p><div className="mt-2 flex flex-wrap gap-2 text-xs text-[#A1A1AC]"><span>Quote: {workflow.commercial.label}</span><span>Functions: {workflow.functions.label}</span><span>Delivery: {workflow.delivery.label}</span><span>Payment: {installmentsStatus === 'ready' ? `${paymentPct}% received` : installmentsStatus === 'error' ? 'Unavailable · open Payments to retry' : 'Checking…'}</span></div></div>
+          <button className="btn-primary shrink-0" onClick={() => setTab(workflow.next.tab)}>{workflow.next.label}</button>
         </div>
       )}
 
@@ -1368,13 +1388,7 @@ function EventsTab({
 
   // Stats
   const total = events.length;
-  const totalCoverageHours = events.reduce((s, e) => {
-    const start = e.startTime?.split(':').map(Number) ?? [0, 0];
-    const end = e.endTime?.split(':').map(Number) ?? [0, 0];
-    const sm = start[0] * 60 + start[1];
-    const em = end[0] * 60 + end[1];
-    return s + Math.max(0, (em - sm) / 60);
-  }, 0);
+  const coverage = coverageHours(events);
   const upcoming = events.filter((e) => {
     const d = e.eventDate?.toDate?.();
     return d && d.getTime() > Date.now();
@@ -1383,15 +1397,12 @@ function EventsTab({
   return (
     <div className="space-y-[14px]">
       {/* Top stats row */}
-      <div
-        className="grid"
-        style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}
-      >
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <EventStat label="Functions" value={total} sub={`${upcoming} upcoming`} />
         <EventStat
           label="Coverage hours"
-          value={totalCoverageHours.toFixed(1)}
-          sub="across all events"
+          value={coverage.scheduledCount ? coverage.hours.toFixed(1) : '—'}
+          sub={coverage.scheduledCount ? `from ${coverage.scheduledCount} timed ${coverage.scheduledCount === 1 ? 'function' : 'functions'}` : 'Add function times'}
         />
         <EventStat
           label="Crew assigned"
@@ -1400,11 +1411,13 @@ function EventsTab({
               s +
               (e.brideSide?.photographerIds?.length ?? 0) +
               (e.brideSide?.videographerIds?.length ?? 0) +
+              (e.brideSide?.teamLeadId ? 1 : 0) +
               (e.groomSide?.photographerIds?.length ?? 0) +
-              (e.groomSide?.videographerIds?.length ?? 0),
+              (e.groomSide?.videographerIds?.length ?? 0) +
+              (e.groomSide?.teamLeadId ? 1 : 0),
             0,
           )}
-          sub="photographers + videographers"
+          sub="leads, photographers and videographers"
         />
       </div>
 
@@ -1574,7 +1587,7 @@ function EventDetail({
   return (
     <div className="bg-[#121214]/60 rounded-xl border border-[#2A2A3A]/60 overflow-hidden">
       {/* Collapsed / expanded header */}
-      <div className="flex items-start gap-2 p-4">
+      <div className="flex flex-col items-stretch gap-2 p-4 sm:flex-row sm:items-start">
         <button
           type="button"
           onClick={onToggle}
@@ -1588,18 +1601,18 @@ function EventDetail({
             )}
           />
           <div className="min-w-0 flex-1">
-            <h4 className="text-sm font-semibold text-[#F5F2EA] truncate">
+            <h4 className="text-sm font-semibold text-[#F5F2EA] break-words">
               {title}
             </h4>
             <p className="text-xs text-gray-500 mt-0.5">
               {date ? formatDate(date) : '—'} · {event.startTime}–{event.endTime}
             </p>
-            <p className="text-xs text-gray-500 mt-0.5 truncate">
+            <p className="text-xs text-gray-500 mt-0.5 break-words">
               <MapPin className="inline w-3 h-3" /> {event.location}
             </p>
           </div>
         </button>
-        <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+        <div className="flex items-center gap-1.5 shrink-0 pt-0.5 self-end sm:self-auto">
           <span className="badge bg-gold/10 text-gold text-[10px]">
             {event.status.replace('_', ' ')}
           </span>
@@ -1845,7 +1858,7 @@ function EventEditorModal({
         className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
         onClick={onClose}
       />
-      <div role="dialog" aria-modal="true" aria-labelledby="function-editor-title" className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-labelledby="function-editor-title" className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-24px)] max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
           <h3 id="function-editor-title" className="text-sm font-semibold text-[#F5F2EA]">
             {isEdit ? 'Edit function' : 'Add function'}

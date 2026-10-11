@@ -66,9 +66,11 @@ export async function verifyCaller(): Promise<FnContext | null> {
 }
 
 async function resolveRole(ctx: FnContext): Promise<string | null> {
-  if (ctx.role) return ctx.role;
   const snap = await adminDb.collection('users').doc(ctx.uid).get();
-  const role = (snap.data()?.role ?? null) as string | null;
+  if (snap.exists && snap.data()?.isActive === false) {
+    throw new FnError('Account is inactive', 403);
+  }
+  const role = (snap.exists ? snap.data()?.role : ctx.role) as string | null;
   ctx.role = role;
   return role;
 }
@@ -106,11 +108,15 @@ export function defineFn<TInput, TOutput>(
         }
         ctx = verified;
 
+        // Always refresh role and active state. Some handlers do their own
+        // ownership checks and would otherwise trust an old admin claim.
+        await resolveRole(ctx);
+
         if (options.requireRole) {
           const required = Array.isArray(options.requireRole)
             ? options.requireRole
             : [options.requireRole];
-          const role = await resolveRole(ctx);
+          const role = ctx.role;
           if (!role || !required.includes(role)) {
             return NextResponse.json(
               { error: `Forbidden — requires role ${required.join(' or ')}` },

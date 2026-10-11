@@ -11,11 +11,16 @@ async function sessionFromDecoded(decoded: {
   email?: string;
   role?: unknown;
 }): Promise<AdminSession | null> {
-  if (decoded.role === 'admin') {
-    return { uid: decoded.uid, email: decoded.email ?? '' };
-  }
   const userDoc = await adminDb.collection('users').doc(decoded.uid).get();
-  if (userDoc.data()?.role !== 'admin') return null;
+  // The current profile takes precedence over a stale custom claim. A claim
+  // remains a fallback only for legacy Auth-only admin accounts.
+  if (userDoc.exists) {
+    if (userDoc.data()?.role !== 'admin' || userDoc.data()?.isActive === false) {
+      return null;
+    }
+  } else if (decoded.role !== 'admin') {
+    return null;
+  }
   return { uid: decoded.uid, email: decoded.email ?? '' };
 }
 

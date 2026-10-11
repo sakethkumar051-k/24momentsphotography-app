@@ -3,26 +3,29 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase-admin';
 import { defineFn, FnError } from '@/lib/api-fn';
 import { sendPushNotification } from '@/lib/notifications';
+import { createHash } from 'node:crypto';
 
+const DocumentId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const baseShape = {
-  assigneeUid: z.string().min(1),
+  assigneeUid: DocumentId,
   title: z.string().min(1).max(200),
   description: z.string().max(4000).default(''),
-  workDateMillis: z.number().int().nonnegative(),
+  workDateMillis: z.number().int().nonnegative().max(4102444800000),
+  requestId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
 };
 
 const Schema = z.discriminatedUnion('parentType', [
   z.object({
     parentType: z.literal('booking'),
-    bookingId: z.string().min(1),
-    assignmentId: z.string().optional(),
+    bookingId: DocumentId,
+    assignmentId: DocumentId.optional(),
     ...baseShape,
   }),
   z.object({
     parentType: z.literal('weddingEvent'),
-    weddingId: z.string().min(1),
-    eventId: z.string().min(1),
-    assignmentId: z.string().optional(),
+    weddingId: DocumentId,
+    eventId: DocumentId,
+    assignmentId: DocumentId.optional(),
     ...baseShape,
   }),
 ]);
@@ -35,6 +38,7 @@ export const POST = defineFn(
       .get();
     if (!assigneeSnap.exists) throw new FnError('Assignee not found', 404);
     const assignee = assigneeSnap.data()!;
+    if (assignee.isActive === false) throw new FnError('Crew member is inactive', 409);
     const role = assignee.role as string | undefined;
     if (
       role !== 'photographer' &&
@@ -120,48 +124,64 @@ export const POST = defineFn(
 
     if (input.assignmentId) {
       const ref = adminDb.collection('workAssignments').doc(input.assignmentId);
-      const snap = await ref.get();
-      if (!snap.exists) throw new FnError('Assignment not found', 404);
-      const existing = snap.data()!;
-      await ref.update({
-        ...data,
-        status: existing.status,
-        startedAt: existing.startedAt ?? null,
-        completedAt: existing.completedAt ?? null,
-        blockedReason: existing.blockedReason ?? null,
-        createdByAdminId: existing.createdByAdminId,
-        createdAt: existing.createdAt,
+      await adminDb.runTransaction(async transaction => {
+        const snap = await transaction.get(ref);
+        if (!snap.exists) throw new FnError('Assignment not found', 404);
+        const existing = snap.data()!;
+        if (existing.parentId !== parentDocId || existing.parentType !== input.parentType) {
+          throw new FnError('Assignment belongs to another job', 403);
+        }
+        // Edit only the planned work. A simultaneous status update must not
+        // be replaced with the status seen when this form was opened.
+        transaction.update(ref, {
+          parentLabel,
+          assigneeUid: input.assigneeUid,
+          assigneeName: assignee.name ?? 'Crew',
+          assigneeRole: role,
+          title: input.title,
+          description: input.description,
+          workDate: Timestamp.fromMillis(input.workDateMillis),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        if (input.parentType === 'weddingEvent') {
+          transaction.update(
+            adminDb.collection('weddings').doc(input.weddingId).collection('events').doc(input.eventId),
+            { assignedCrewUids: FieldValue.arrayUnion(input.assigneeUid), updatedAt: FieldValue.serverTimestamp() },
+          );
+        }
       });
-      if (input.parentType === 'weddingEvent') {
-        await adminDb
-          .collection('weddings')
-          .doc(input.weddingId)
-          .collection('events')
-          .doc(input.eventId)
-          .update({
-            assignedCrewUids: FieldValue.arrayUnion(input.assigneeUid),
-            updatedAt: FieldValue.serverTimestamp(),
-          });
-      }
       return { id: input.assignmentId, updated: true };
     }
 
-    const ref = adminDb.collection('workAssignments').doc();
-    await ref.set({ ...data, createdAt: FieldValue.serverTimestamp() });
+    const requestKey = input.requestId
+      ? createHash('sha256').update(`${ctx.uid}:${input.requestId}`).digest('hex')
+      : null;
+    const requestHash = createHash('sha256').update(JSON.stringify({
+      parentType: input.parentType, parentId: parentDocId, assigneeUid: input.assigneeUid,
+      title: input.title, description: input.description, workDateMillis: input.workDateMillis,
+    })).digest('hex');
+    const assignmentsCollection = adminDb.collection('workAssignments');
+    const ref = requestKey ? assignmentsCollection.doc(requestKey) : assignmentsCollection.doc();
+    const created = await adminDb.runTransaction(async transaction => {
+      const existing = await transaction.get(ref);
+      if (existing.exists) {
+        const previous = existing.data()!;
+        if (previous.requestHash !== requestHash || previous.createdByAdminId !== ctx.uid) {
+          throw new FnError('This save request was already used for different details', 409);
+        }
+        return false;
+      }
+      transaction.create(ref, { ...data, requestHash, createdAt: FieldValue.serverTimestamp() });
+      if (input.parentType === 'weddingEvent') {
+        transaction.update(
+          adminDb.collection('weddings').doc(input.weddingId).collection('events').doc(input.eventId),
+          { assignedCrewUids: FieldValue.arrayUnion(input.assigneeUid), updatedAt: FieldValue.serverTimestamp() },
+        );
+      }
+      return true;
+    });
 
-    if (input.parentType === 'weddingEvent') {
-      await adminDb
-        .collection('weddings')
-        .doc(input.weddingId)
-        .collection('events')
-        .doc(input.eventId)
-        .update({
-          assignedCrewUids: FieldValue.arrayUnion(input.assigneeUid),
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-    }
-
-    await sendPushNotification(
+    if (created) await sendPushNotification(
       input.assigneeUid,
       'New work assignment',
       input.title,
@@ -177,7 +197,7 @@ export const POST = defineFn(
       },
     );
 
-    return { id: ref.id, created: true };
+    return { id: ref.id, created };
   },
   { schema: Schema, requireRole: 'admin' },
 );

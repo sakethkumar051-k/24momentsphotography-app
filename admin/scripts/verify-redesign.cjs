@@ -46,6 +46,51 @@ const output = path.resolve(__dirname, '../../output/admin-redesign');
   page.on('pageerror', error => errors.push(error.message));
   fs.mkdirSync(output, { recursive: true });
   const results = [];
+  if (process.env.VERIFY_ASSIGNMENTS) {
+    // Inspect the live read-only wedding workspace at narrow phone widths.
+    // Any accidental API mutation is blocked in this verification mode.
+    await page.route('**/api/**', route => route.request().method() === 'GET'
+      ? route.continue()
+      : route.fulfill({ status: 405, contentType: 'application/json', body: '{"error":"Read-only verification"}' }));
+    const weddingResponse = await context.request.get(base + '/api/admin/weddings');
+    if (!weddingResponse.ok()) throw new Error('Could not load weddings for inspection');
+    const weddingList = (await weddingResponse.json()).weddings;
+    let weddingId;
+    for (const wedding of weddingList.slice(0, 20)) {
+      const eventResponse = await context.request.get(base + `/api/admin/wedding-events?weddingId=${encodeURIComponent(wedding.id)}`);
+      if (eventResponse.ok() && (await eventResponse.json()).events?.length) { weddingId = wedding.id; break; }
+    }
+    if (!weddingId) throw new Error('No wedding with a function available for workspace inspection');
+    for (const width of [320, 360, 390, 412, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(base + `/weddings?open=${encodeURIComponent(weddingId)}`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Events', exact: true }).click();
+      await page.getByText('Function timeline', { exact: true }).waitFor();
+      await page.waitForTimeout(1500);
+      await page.getByText('Function timeline', { exact: true }).scrollIntoViewIfNeeded();
+      const dimensions = await page.evaluate(() => ({ viewport: innerWidth, pageWidth: document.documentElement.scrollWidth, mainWidth: document.querySelector('main')?.scrollWidth, mainClient: document.querySelector('main')?.clientWidth }));
+      results.push({ width, ...dimensions });
+      await page.screenshot({ path: path.join(output, `${width}-function-workspace.png`), fullPage: true, animations: 'disabled' });
+      const assignmentHeading = page.getByText('Assignments', { exact: true }).first();
+      await assignmentHeading.waitFor({ timeout: 15000 });
+      await assignmentHeading.locator('..').getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByRole('dialog', { name: 'New assignment' }).waitFor();
+      await page.waitForFunction(() => {
+        const select = document.querySelector('[role="dialog"] select');
+        return select && !select.disabled;
+      }, undefined, { timeout: 15000 });
+      const dialog = await page.getByRole('dialog', { name: 'New assignment' }).evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return { top: rect.top, bottom: rect.bottom, scrollHeight: node.scrollHeight, clientHeight: node.clientHeight };
+      });
+      results.at(-1).dialog = dialog;
+      await page.screenshot({ path: path.join(output, `${width}-assignment-editor.png`), animations: 'disabled' });
+    }
+    fs.writeFileSync(path.join(output, 'assignment-verification.json'), JSON.stringify({ results, errors }, null, 2));
+    console.log(JSON.stringify({ results, errors }, null, 2));
+    await browser.close();
+    process.exit(errors.length || results.some(r => r.pageWidth > r.viewport + 1 || r.mainWidth > r.mainClient + 1 || (r.dialog && (r.dialog.top < -1 || r.dialog.bottom > 845))) ? 1 : 0);
+  }
   for (const width of (process.env.VERIFY_ONLY ? [] : [1440, 390])) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     for (const route of ['/', '/bookings', '/weddings', '/new', '/packages', '/schedule', '/customers', '/photographers', '/storage', '/reports', '/settings']) {

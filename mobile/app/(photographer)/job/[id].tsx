@@ -13,7 +13,7 @@ import {
   Platform,
   Linking,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   doc,
@@ -53,6 +53,7 @@ export default function JobDetailScreen() {
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const { userDoc } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [booking, setBooking] = useState<BookingDocument | null>(null);
   const [loading, setLoading] = useState(true);
@@ -446,9 +447,10 @@ export default function JobDetailScreen() {
           </View>
         </ScrollView>
 
-        <Modal visible={showWorkModal} animationType="slide" transparent>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalOverlay}>
+        <Modal visible={showWorkModal} animationType="slide" transparent onRequestClose={() => { if (!actionLoading) setShowWorkModal(false); }}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
             <View style={styles.modalSheet}>
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) }}>
               <Text style={styles.modalTitle}>Complete Job</Text>
               <Text style={styles.modalSubtitle}>Verify hours worked for payroll context</Text>
 
@@ -482,8 +484,9 @@ export default function JobDetailScreen() {
               
               <View style={{ gap: 12, marginTop: 24 }}>
                 <GoldButton title="Submit & Complete Job" onPress={submitWorkHours} loading={actionLoading} />
-                <OutlineButton title="Cancel" onPress={() => setShowWorkModal(false)} />
+                <OutlineButton title="Cancel" disabled={actionLoading} onPress={() => setShowWorkModal(false)} />
               </View>
+              </ScrollView>
             </View>
           </KeyboardAvoidingView>
         </Modal>
@@ -543,7 +546,7 @@ const styles = StyleSheet.create({
   chatInput: { flex: 1, backgroundColor: '#0A0A0F', borderWidth: 1, borderColor: '#2A2A3A', borderRadius: 20, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 14, fontFamily: FONTS.body, color: COLORS.textPrimary, maxHeight: 100 },
   chatSendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.accent, justifyContent: 'center', alignItems: 'center' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  modalSheet: { backgroundColor: '#12121A', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: Platform.OS === 'ios' ? 40 : 24 },
+  modalSheet: { backgroundColor: '#12121A', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 24, paddingTop: 24, maxHeight: '90%' },
   modalTitle: { fontSize: 24, fontFamily: FONTS.heading, color: COLORS.textPrimary, textAlign: 'center' },
   modalSubtitle: { fontSize: 14, fontFamily: FONTS.body, color: '#8A8A9A', textAlign: 'center', marginTop: 4, marginBottom: 24 },
   hoursControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24, marginBottom: 8 },

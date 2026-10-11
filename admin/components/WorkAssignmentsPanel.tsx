@@ -1,18 +1,9 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
-import {
-  collection,
-  query,
-  where,
-  orderBy,
-  onSnapshot,
-  deleteDoc,
-  doc,
-  getDocs,
-} from 'firebase/firestore';
+import { useEffect, useState, useMemo, useRef } from 'react';
+import { adminGet, adminSend } from '@/lib/admin-fetch';
 import { callFn } from '@/lib/call-fn';
-import { clientDb } from '@/lib/firebase-client';
+import { reviveTimestamps } from '@/lib/revive-timestamps';
 import type { WorkAssignmentDocument } from '@/types';
 import {
   Loader2,
@@ -58,6 +49,10 @@ const ROLE_LABELS: Record<string, string> = {
 export function WorkAssignmentsPanel({ target, onToast }: Props) {
   const [assignments, setAssignments] = useState<WorkAssignmentDocument[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const busy = useRef(new Set<string>());
+  const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<
     'new' | WorkAssignmentDocument | null
   >(null);
@@ -71,54 +66,53 @@ export function WorkAssignmentsPanel({ target, onToast }: Props) {
   );
 
   useEffect(() => {
-    const q = query(
-      collection(clientDb, 'workAssignments'),
-      where('parentId', '==', parentId),
-      orderBy('workDate', 'asc'),
-    );
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        setAssignments(
-          snap.docs.map(
-            (d) => ({ id: d.id, ...d.data() } as WorkAssignmentDocument),
-          ),
-        );
-        setLoading(false);
-      },
-      (err) => {
-        console.warn('assignments listener', err);
-        setLoading(false);
-      },
-    );
-    return () => unsub();
-  }, [parentId]);
+    let active = true;
+    setLoading(true);
+    setLoadError(false);
+    const params = target.kind === 'booking'
+      ? `parentType=booking&bookingId=${encodeURIComponent(target.bookingId)}`
+      : `parentType=weddingEvent&weddingId=${encodeURIComponent(target.weddingId)}&eventId=${encodeURIComponent(target.eventId)}`;
+    adminGet(`/api/admin/work-assignments?${params}`)
+      .then(async response => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || 'Could not load assignments');
+        if (active) setAssignments(reviveTimestamps(body.assignments) as WorkAssignmentDocument[]);
+      })
+      .catch(() => { if (active) setLoadError(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [parentId, refresh]);
 
-  async function handleDelete(a: WorkAssignmentDocument) {
-    if (
-      !window.confirm(`Delete "${a.title}"?\n\nThis cannot be undone.`)
-    )
-      return;
-    try {
-      await deleteDoc(doc(clientDb, 'workAssignments', a.id));
-      onToast('Assignment deleted', 'success');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not delete';
-      onToast(msg, 'error');
-    }
+  function markBusy(id: string, value: boolean) {
+    if (value) busy.current.add(id); else busy.current.delete(id);
+    setBusyIds(new Set(busy.current));
   }
 
-  async function setStatus(
-    a: WorkAssignmentDocument,
-    status: WorkAssignmentDocument['status'],
-  ) {
+  async function handleDelete(a: WorkAssignmentDocument) {
+    if (busy.current.has(a.id)) return;
+    if (!window.confirm(`Delete "${a.title}"?\n\nThis cannot be undone.`)) return;
+    markBusy(a.id, true);
+    try {
+      const response = await adminSend('/api/admin/work-assignments', { method: 'DELETE', json: { assignmentId: a.id } });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Could not delete assignment');
+      setRefresh(value => value + 1);
+      onToast('Assignment deleted', 'success');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not delete', 'error');
+    } finally { markBusy(a.id, false); }
+  }
+
+  async function setStatus(a: WorkAssignmentDocument, status: WorkAssignmentDocument['status']) {
+    if (busy.current.has(a.id) || a.status === status) return;
+    markBusy(a.id, true);
     try {
       await callFn('setWorkAssignmentStatus', { assignmentId: a.id, status });
+      setRefresh(value => value + 1);
       onToast(`Marked as ${status.replace('_', ' ')}`, 'success');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not update';
-      onToast(msg, 'error');
-    }
+      onToast(err instanceof Error ? err.message : 'Could not update', 'error');
+    } finally { markBusy(a.id, false); }
   }
 
   return (
@@ -138,6 +132,8 @@ export function WorkAssignmentsPanel({ target, onToast }: Props) {
 
       {loading ? (
         <p className="text-sm text-gray-500">Loading…</p>
+      ) : loadError ? (
+        <div role="alert" className="space-y-2 text-sm text-amber-200"><p>Assignments could not load. Please try again.</p><button className="btn-ghost" onClick={() => setRefresh(value => value + 1)}>Retry</button></div>
       ) : assignments.length === 0 ? (
         <p className="text-sm text-gray-500 italic">
           No assignments yet. Click <span className="text-gold">+ Add</span> to
@@ -148,6 +144,7 @@ export function WorkAssignmentsPanel({ target, onToast }: Props) {
           {assignments.map((a) => (
             <div
               key={a.id}
+              aria-busy={busyIds.has(a.id)}
               className="bg-[#0F0F17] rounded-lg border border-[#2A2A3A]/60 p-3"
             >
               <div className="flex items-start justify-between gap-2">
@@ -179,6 +176,8 @@ export function WorkAssignmentsPanel({ target, onToast }: Props) {
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     onClick={() => setEditing(a)}
+                    disabled={busyIds.has(a.id)}
+                    aria-label={`Edit ${a.title}`}
                     className="p-1.5 rounded text-gray-400 hover:text-gold hover:bg-white/5"
                     title="Edit"
                   >
@@ -186,6 +185,8 @@ export function WorkAssignmentsPanel({ target, onToast }: Props) {
                   </button>
                   <button
                     onClick={() => handleDelete(a)}
+                    disabled={busyIds.has(a.id)}
+                    aria-label={`Delete ${a.title}`}
                     className="p-1.5 rounded text-gray-400 hover:text-red-400 hover:bg-white/5"
                     title="Delete"
                   >
@@ -196,18 +197,21 @@ export function WorkAssignmentsPanel({ target, onToast }: Props) {
               <div className="flex flex-wrap gap-1.5 mt-2 pt-2 border-t border-[#2A2A3A]/60">
                 <StatusButton
                   active={a.status === 'in_progress'}
+                  disabled={busyIds.has(a.id)}
                   onClick={() => setStatus(a, 'in_progress')}
                   icon={<Play className="w-3 h-3" />}
                   label="Start"
                 />
                 <StatusButton
                   active={a.status === 'done'}
+                  disabled={busyIds.has(a.id)}
                   onClick={() => setStatus(a, 'done')}
                   icon={<Check className="w-3 h-3" />}
                   label="Done"
                 />
                 <StatusButton
                   active={a.status === 'blocked'}
+                  disabled={busyIds.has(a.id)}
                   onClick={() => setStatus(a, 'blocked')}
                   icon={<Ban className="w-3 h-3" />}
                   label="Blocked"
@@ -229,6 +233,7 @@ export function WorkAssignmentsPanel({ target, onToast }: Props) {
               'success',
             );
             setEditing(null);
+            setRefresh(value => value + 1);
           }}
           onError={(m) => onToast(m, 'error')}
         />
@@ -239,11 +244,13 @@ export function WorkAssignmentsPanel({ target, onToast }: Props) {
 
 function StatusButton({
   active,
+  disabled,
   onClick,
   icon,
   label,
 }: {
   active: boolean;
+  disabled?: boolean;
   onClick: () => void;
   icon: React.ReactNode;
   label: string;
@@ -251,6 +258,7 @@ function StatusButton({
   return (
     <button
       onClick={onClick}
+      disabled={disabled || active}
       className={cn(
         'flex items-center gap-1 px-2 py-1 rounded text-[11px] transition-colors',
         active
@@ -293,49 +301,29 @@ function AssignmentEditorModal({
   );
   const [saving, setSaving] = useState(false);
 
+  const requestId = useRef(crypto.randomUUID());
+  const [crewError, setCrewError] = useState(false);
+  const [crewRetry, setCrewRetry] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const snap = await getDocs(
-          query(
-            collection(clientDb, 'users'),
-            where('isActive', '==', true),
-          ),
-        );
-        if (cancelled) return;
-        const opts: CrewOption[] = [];
-        snap.docs.forEach((d) => {
-          const data = d.data();
-          if (
-            data.role === 'photographer' ||
-            data.role === 'videographer' ||
-            data.role === 'editor' ||
-            data.role === 'team_lead'
-          ) {
-            opts.push({
-              uid: d.id,
-              name: data.name ?? 'Crew',
-              role: data.role,
-            });
-          }
-        });
-        opts.sort((a, b) => a.name.localeCompare(b.name));
-        setCrew(opts);
-      } catch (err) {
-        console.warn('load crew', err);
-      } finally {
-        if (!cancelled) setLoadingCrew(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    setLoadingCrew(true);
+    setCrewError(false);
+    adminGet('/api/admin/crew')
+      .then(async response => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || 'Crew unavailable');
+        const options = (body.members as CrewOption[]).filter((member: CrewOption & { isActive?: boolean }) => member.isActive !== false);
+        options.sort((a, b) => a.name.localeCompare(b.name));
+        if (!cancelled) setCrew(options);
+      })
+      .catch(() => { if (!cancelled) setCrewError(true); })
+      .finally(() => { if (!cancelled) setLoadingCrew(false); });
+    return () => { cancelled = true; };
+  }, [crewRetry]);
 
   const canSave =
     !saving &&
-    !!assigneeUid &&
+    !crewError && !!assigneeUid &&
     title.trim().length > 0 &&
     !!dateStr;
 
@@ -351,6 +339,7 @@ function AssignmentEditorModal({
         title: title.trim(),
         description: description.trim(),
         workDateMillis: dt.getTime(),
+        requestId: requestId.current,
       };
       if (target.kind === 'booking') {
         payload.bookingId = target.bookingId;
@@ -377,13 +366,14 @@ function AssignmentEditorModal({
         className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
         onClick={onClose}
       />
-      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label={isEdit ? "Edit assignment" : "New assignment"} className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-24px)] max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
           <h3 className="text-sm font-semibold text-[#F5F2EA]">
             {isEdit ? 'Edit assignment' : 'New assignment'}
           </h3>
           <button
             onClick={onClose}
+            aria-label="Close assignment editor"
             className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA]"
           >
             <X className="w-4 h-4" />
@@ -391,6 +381,7 @@ function AssignmentEditorModal({
         </div>
         <div className="p-5 space-y-3">
           <div>
+            {crewError && <div role="alert" className="mb-3 text-sm text-amber-200">Crew could not load. <button onClick={() => setCrewRetry(value => value + 1)} className="underline">Retry</button></div>}
             <label className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">
               Crew member
             </label>

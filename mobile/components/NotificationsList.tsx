@@ -6,6 +6,7 @@ import { COLORS, FONTS, TYPE, timeAgo } from '../constants';
 import { Card } from './ui';
 import { useNotifications } from '../hooks/useNotifications';
 import { useAuth } from '../hooks/useAuth';
+import { log } from '../lib/log';
 import {
   getNotificationVisual,
   hrefForNotification,
@@ -84,7 +85,7 @@ export default function NotificationsList() {
     try {
       router.push(hrefForNotification(userDoc?.role, data));
     } catch (err) {
-      console.warn('notification nav failed', err);
+      log.warn('notification nav failed', err);
     }
   };
 

@@ -6,10 +6,8 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Prefer the custom auth claim (set via Admin SDK by setUserRole etc.)
-    // since it's a free read; fall back to the users/{uid} Firestore doc when
-    // the claim isn't populated. The exists() guard avoids a "no such doc"
-    // failure for users that only exist as Firebase Auth records.
+    // The profile is authoritative once it exists. A custom claim can remain
+    // stale until the next token refresh after a role change or deactivation.
     function userDocRole() {
       return exists(/databases/$(database)/documents/users/$(request.auth.uid))
         ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
@@ -22,25 +20,28 @@ service cloud.firestore {
         ? request.auth.token.role
         : null;
     }
+    function effectiveRole() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? userDocRole()
+        : tokenRole();
+    }
     function isAdmin() {
-      return isSignedIn() && (tokenRole() == 'admin' || userDocRole() == 'admin');
+      return isActiveUser() && effectiveRole() == 'admin';
     }
     function isCustomer() {
-      return isSignedIn() && (tokenRole() == 'customer' || userDocRole() == 'customer');
+      return isActiveUser() && effectiveRole() == 'customer';
     }
     function isTeamMember() {
-      return isSignedIn() && (
-        tokenRole() in ['team_lead', 'photographer', 'videographer', 'editor']
-        || userDocRole() in ['team_lead', 'photographer', 'videographer', 'editor']
-      );
+      return isActiveUser()
+        && effectiveRole() in ['team_lead', 'photographer', 'videographer', 'editor'];
     }
     function isActiveUser() {
-      // If a Firestore profile exists, honour its isActive flag; otherwise
-      // treat any signed-in user as active (custom-claim-only admins, etc.).
+      // Legacy profiles can lack isActive. Only an explicit false disables
+      // access, matching the server session and function checks.
       return isSignedIn()
         && (
           !exists(/databases/$(database)/documents/users/$(request.auth.uid))
-          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isActive == true
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isActive', true) != false
         );
     }
 
@@ -301,22 +302,15 @@ service cloud.firestore {
     }
 
     // ── workAssignments ───────────────────────────────────────────────────
-    // Admin manages assignments. Assignees can read their own assignments
-    // and update status / startedAt / completedAt fields on them.
+    // Admin manages assignments. Assignees read their own work; status changes
+    // go through setWorkAssignmentStatus, which validates transitions and
+    // sends notifications exactly once.
     match /workAssignments/{assignmentId} {
       allow read: if isAdmin();
-      allow read: if isSignedIn()
+      allow read: if isActiveUser()
         && resource.data.assigneeUid == request.auth.uid;
       allow create: if isAdmin();
-      allow update: if isAdmin()
-        || (
-          resource.data.assigneeUid == request.auth.uid
-          && request.resource.data.assigneeUid == resource.data.assigneeUid
-          && request.resource.data.parentId == resource.data.parentId
-          && request.resource.data.title == resource.data.title
-          && request.resource.data.workDate == resource.data.workDate
-          && request.resource.data.createdByAdminId == resource.data.createdByAdminId
-        );
+      allow update: if isAdmin();
       allow delete: if isAdmin();
     }
 

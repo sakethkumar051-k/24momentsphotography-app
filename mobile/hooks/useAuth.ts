@@ -122,7 +122,7 @@ export function useAuth(): AuthState {
             uid: firebaseUser.uid,
           };
 
-          if (!userData.isActive) {
+          if (userData.isActive === false) {
             void signOutAndClearPush();
             setState({
               user: null,

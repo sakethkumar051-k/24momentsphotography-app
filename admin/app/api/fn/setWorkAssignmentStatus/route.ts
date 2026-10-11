@@ -13,36 +13,29 @@ const Schema = z.object({
 export const POST = defineFn(
   async (ctx, input) => {
     const ref = adminDb.collection('workAssignments').doc(input.assignmentId);
-    const snap = await ref.get();
-    if (!snap.exists) throw new FnError('Assignment not found', 404);
-    const assignment = snap.data()!;
+    const transition = await adminDb.runTransaction(async transaction => {
+      const snap = await transaction.get(ref);
+      if (!snap.exists) throw new FnError('Assignment not found', 404);
+      const assignment = snap.data()!;
+      if (ctx.role !== 'admin' && assignment.assigneeUid !== ctx.uid) {
+        throw new FnError('Not your assignment', 403);
+      }
+      if (assignment.status === input.status) return { changed: false, assignment };
+      const update: Record<string, unknown> = {
+        status: input.status,
+        updatedAt: FieldValue.serverTimestamp(),
+        blockedReason: input.status === 'blocked' ? input.blockedReason ?? '' : null,
+        completedAt: input.status === 'done' ? FieldValue.serverTimestamp() : null,
+      };
+      if (input.status === 'in_progress' && !assignment.startedAt) {
+        update.startedAt = FieldValue.serverTimestamp();
+      }
+      transaction.update(ref, update);
+      return { changed: true, assignment };
+    });
 
-    const callerSnap = await adminDb.collection('users').doc(ctx.uid).get();
-    const role = ctx.role ?? callerSnap.data()?.role;
-    const isAdmin = role === 'admin';
-    if (!isAdmin && assignment.assigneeUid !== ctx.uid) {
-      throw new FnError('Not your assignment', 403);
-    }
-
-    const update: Record<string, unknown> = {
-      status: input.status,
-      updatedAt: FieldValue.serverTimestamp(),
-    };
-    if (input.status === 'in_progress' && !assignment.startedAt) {
-      update.startedAt = FieldValue.serverTimestamp();
-    }
-    if (input.status === 'done') {
-      update.completedAt = FieldValue.serverTimestamp();
-    }
-    if (input.status === 'blocked') {
-      update.blockedReason = input.blockedReason ?? '';
-    } else {
-      update.blockedReason = null;
-    }
-
-    await ref.update(update);
-
-    if (input.status === 'done' || input.status === 'blocked') {
+    if (transition.changed && (input.status === 'done' || input.status === 'blocked')) {
+      const assignment = transition.assignment;
       await notifyAllAdmins(
         `Assignment ${input.status === 'done' ? 'completed' : 'blocked'}`,
         `${assignment.assigneeName ?? 'Crew'} — ${assignment.title}`,
@@ -59,10 +52,14 @@ export const POST = defineFn(
               }
             : {}),
         },
-      );
+      ).catch(error => {
+        // The status was committed already. A notification outage must not
+        // make the client retry a successful update.
+        console.error('Assignment status notification failed:', error);
+      });
     }
 
-    return { success: true };
+    return { success: true, changed: transition.changed };
   },
-  { schema: Schema },
+  { schema: Schema, requireRole: ['admin', 'team_lead', 'photographer', 'videographer', 'editor'] },
 );

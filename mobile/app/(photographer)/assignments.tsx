@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
   collection,
@@ -37,6 +37,7 @@ import type {
   StorageRecordDocument,
 } from '../../types';
 import { log } from '@/lib/log';
+import { assignmentNextStep, groupAssignments, parseWorkHours } from '../../lib/workflow';
 
 const STATUS_LABEL: Record<WorkAssignmentStatus, string> = {
   pending: 'Pending',
@@ -57,12 +58,19 @@ export default function AssignmentsScreen() {
   const router = useRouter();
   const [assignments, setAssignments] = useState<WorkAssignmentDocument[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [view, setView] = useState<'active' | 'completed'>('active');
+  const busyIds = useRef(new Set<string>());
+  const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const [logTarget, setLogTarget] = useState<WorkAssignmentDocument | null>(
     null,
   );
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) { setAssignments([]); setLoading(false); return; }
+    setLoading(true);
+    setLoadError(false);
     const q = query(
       collection(db, 'workAssignments'),
       where('assigneeUid', '==', user.uid),
@@ -76,20 +84,25 @@ export default function AssignmentsScreen() {
             (d) => ({ id: d.id, ...d.data() } as WorkAssignmentDocument),
           ),
         );
+        setLoadError(false);
         setLoading(false);
       },
       (err) => {
         log.warn('assignments listener', err);
+        setLoadError(true);
         setLoading(false);
       },
     );
     return () => unsub();
-  }, [user]);
+  }, [user?.uid, retry]);
 
   async function setStatus(
     a: WorkAssignmentDocument,
     status: WorkAssignmentStatus,
   ) {
+    if (busyIds.current.has(a.id)) return;
+    busyIds.current.add(a.id);
+    setPendingIds(new Set(busyIds.current));
     try {
       await callFn('setWorkAssignmentStatus', {
         assignmentId: a.id,
@@ -98,37 +111,41 @@ export default function AssignmentsScreen() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not update';
       Alert.alert('Error', msg);
+    } finally {
+      busyIds.current.delete(a.id);
+      setPendingIds(new Set(busyIds.current));
     }
   }
 
-  // Group by day for a "day-by-day" view.
-  const groups = React.useMemo(() => {
-    const map = new Map<string, WorkAssignmentDocument[]>();
-    for (const a of assignments) {
-      const d = a.workDate?.toDate?.();
-      const key = d
-        ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-        : 'Undated';
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(a);
-    }
-    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
-  }, [assignments]);
+  const groups = React.useMemo(() => groupAssignments(assignments, view), [assignments, view]);
+  const activeCount = assignments.filter(a => a.status !== 'done').length;
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScreenHeader title="My Work" />
-      {loading ? (
+      <ScreenHeader title="My Work" subtitle="Your next steps, day by day" />
+      <View style={styles.tabs}>
+        {(['active', 'completed'] as const).map(tab => (
+          <TouchableOpacity key={tab} accessibilityRole="tab" accessibilityState={{ selected: view === tab }} onPress={() => setView(tab)} style={[styles.filter, view === tab && styles.filterSelected]}>
+            <Text style={styles.filterText}>{tab === 'active' ? `Active (${activeCount})` : `Completed (${assignments.length - activeCount})`}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {loadError ? (
+        <View style={styles.center}>
+          <Text style={styles.emptyTitle}>Work couldn’t load</Text>
+          <Text style={styles.emptyBody}>Check your connection and try again. Your assignments have not changed.</Text>
+          <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} style={{ marginTop: 16 }} />
+        </View>
+      ) : loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={COLORS.accent} size="large" />
         </View>
-      ) : assignments.length === 0 ? (
+      ) : groups.length === 0 ? (
         <View style={styles.center}>
           <Ionicons name="checkmark-done" size={36} color={COLORS.accent} />
-          <Text style={styles.emptyTitle}>You&apos;re all clear</Text>
+          <Text style={styles.emptyTitle}>{view === 'completed' ? 'No completed work yet' : 'You’re all clear'}</Text>
           <Text style={styles.emptyBody}>
-            New assignments will appear here as soon as the studio schedules
-            them.
+            {view === 'completed' ? 'Finished assignments stay here for reference and work logs.' : 'New assignments will appear here as soon as the studio schedules them.'}
           </Text>
         </View>
       ) : (
@@ -145,7 +162,7 @@ export default function AssignmentsScreen() {
                   <View style={styles.cardHead}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.cardTitle}>{a.title}</Text>
-                      <Text style={styles.cardParent}>{a.parentLabel}</Text>
+                      <Text style={styles.cardParent}>{a.parentType === 'weddingEvent' ? 'Wedding event' : 'Booking'} · {a.parentLabel || 'Studio assignment'}</Text>
                     </View>
                     <View
                       style={[
@@ -169,12 +186,16 @@ export default function AssignmentsScreen() {
                   {a.description ? (
                     <Text style={styles.cardDesc}>{a.description}</Text>
                   ) : null}
+                  <Text style={styles.nextStep}>{assignmentNextStep(a.status)}</Text>
+                  {a.blockedReason ? <Text style={styles.cardDesc}>Blocker: {a.blockedReason}</Text> : null}
+                  {pendingIds.has(a.id) ? <Text accessibilityLiveRegion="polite" style={styles.nextStep}>Updating status…</Text> : null}
                   <DiskInfo parentId={a.parentId} />
                   <View style={styles.actionsRow}>
                     {a.status !== 'in_progress' && a.status !== 'done' && (
                       <ActionBtn
                         icon="play"
-                        label="Start"
+                        label={a.status === 'blocked' ? 'Resume' : 'Start'}
+                        disabled={pendingIds.has(a.id)}
                         onPress={() => setStatus(a, 'in_progress')}
                       />
                     )}
@@ -182,6 +203,7 @@ export default function AssignmentsScreen() {
                       <ActionBtn
                         icon="checkmark"
                         label="Done"
+                        disabled={pendingIds.has(a.id)}
                         primary
                         onPress={() => setStatus(a, 'done')}
                       />
@@ -190,6 +212,7 @@ export default function AssignmentsScreen() {
                       <ActionBtn
                         icon="alert-circle"
                         label="Blocked"
+                        disabled={pendingIds.has(a.id)}
                         onPress={() =>
                           Alert.alert(
                             'Mark blocked?',
@@ -264,6 +287,8 @@ function WorkLogModal({
   const [hours, setHours] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (assignment) {
@@ -275,12 +300,13 @@ function WorkLogModal({
   if (!assignment) return null;
 
   async function submit() {
-    if (!userUid || !assignment) return;
-    const h = parseFloat(hours);
-    if (isNaN(h) || h < 0.5 || h > 24) {
+    if (!userUid || !assignment || submittingRef.current) return;
+    const h = parseWorkHours(hours);
+    if (h === null) {
       Alert.alert('Hours required', 'Enter hours between 0.5 and 24.');
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const isPhotographer =
@@ -311,20 +337,22 @@ function WorkLogModal({
       const msg = err instanceof Error ? err.message : 'Could not log work';
       Alert.alert('Error', msg);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType="slide" onRequestClose={() => { if (!submittingRef.current) onClose(); }}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={logStyles.backdrop}
       >
         <View style={logStyles.sheet}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) }}>
           <View style={logStyles.head}>
             <Text style={logStyles.title}>Log work</Text>
-            <TouchableOpacity onPress={onClose} hitSlop={10}>
+            <TouchableOpacity accessibilityLabel="Close work log" disabled={submitting} onPress={onClose} hitSlop={10}>
               <Ionicons name="close" size={20} color={COLORS.textSecondary} />
             </TouchableOpacity>
           </View>
@@ -356,6 +384,7 @@ function WorkLogModal({
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
             <OutlineButton
               title="Cancel"
+              disabled={submitting}
               onPress={onClose}
               style={{ flex: 1 }}
             />
@@ -366,6 +395,7 @@ function WorkLogModal({
               style={{ flex: 1 }}
             />
           </View>
+          </ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -382,7 +412,7 @@ const logStyles = StyleSheet.create({
     backgroundColor: COLORS.bgCard,
     paddingTop: 18,
     paddingHorizontal: 20,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 20,
+    maxHeight: '90%',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderTopWidth: 1,
@@ -505,16 +535,21 @@ function ActionBtn({
   icon,
   label,
   primary,
+  disabled,
   onPress,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   primary?: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <TouchableOpacity
-      style={[styles.actionBtn, primary && styles.actionBtnPrimary]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      style={[styles.actionBtn, primary && styles.actionBtnPrimary, disabled && { opacity: 0.45 }]}
       onPress={onPress}
       activeOpacity={0.85}
     >
@@ -537,6 +572,11 @@ function ActionBtn({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
+  tabs: { flexDirection: 'row', paddingHorizontal: 18, gap: 8, paddingBottom: 8 },
+  filter: { flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', padding: 8, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border },
+  filterSelected: { borderColor: COLORS.accent, backgroundColor: COLORS.accentBg },
+  filterText: { fontFamily: FONTS.bodyMedium, color: COLORS.textPrimary, textAlign: 'center' },
+  nextStep: { marginTop: 10, fontFamily: FONTS.body, fontSize: 12, lineHeight: 18, color: COLORS.accent },
   center: {
     flex: 1,
     alignItems: 'center',
@@ -620,6 +660,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   actionBtn: {
+    minHeight: 44,
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
@@ -634,6 +676,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.accent,
   },
   actionBtnText: {
+    flexShrink: 1,
     fontSize: 12,
     fontFamily: FONTS.bodyMedium,
     color: COLORS.accent,

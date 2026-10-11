@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -71,6 +71,18 @@ export default function AdminAssignWorkScreen() {
   const [weddingId, setWeddingId] = useState(params.weddingId || '');
   const [eventId, setEventId] = useState(params.eventId || '');
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const requestId = useRef(`${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
+  const [projectSearch, setProjectSearch] = useState('');
+  const [bookings, setBookings] = useState<{ id: string; label: string }[]>([]);
+  const [weddings, setWeddings] = useState<{ id: string; label: string }[]>([]);
+  const [events, setEvents] = useState<{ id: string; label: string }[]>([]);
+  const [loadingProjects, setLoadingProjects] = useState(true);
+  const [projectError, setProjectError] = useState(false);
+  const [projectRetry, setProjectRetry] = useState(0);
+  const [loadingEvents, setLoadingEvents] = useState(false);
+  const [eventError, setEventError] = useState(false);
+
 
   useEffect(() => {
     if (params.parentType === 'weddingEvent') setParentType('weddingEvent');
@@ -94,21 +106,51 @@ export default function AdminAssignWorkScreen() {
         );
         return snap.docs
           .map((d) => ({ uid: d.id, ...d.data() } as UserDocument))
+          .filter((u) => u.isActive !== false)
           .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
       } catch (err) {
         log.warn('assign-work crew query', err);
         const snap = await getDocs(query(collection(db, 'users'), limit(200)));
         return snap.docs
           .map((d) => ({ uid: d.id, ...d.data() } as UserDocument))
-          .filter((u) => CREW_ROLES.includes(u.role))
+          .filter((u) => CREW_ROLES.includes(u.role) && u.isActive !== false)
           .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
       }
     },
   });
 
+  useEffect(() => {
+    let active = true;
+    setLoadingProjects(true); setProjectError(false);
+    Promise.all([
+      getDocs(query(collection(db, 'bookings'), limit(200))),
+      getDocs(query(collection(db, 'weddings'), limit(200))),
+    ]).then(([bookingSnap, weddingSnap]) => {
+      if (!active) return;
+      setBookings(bookingSnap.docs.map(d => ({ id: d.id, label: `${String(d.data().customerName || d.data().serviceType || 'Booking')} · ${String(d.data().serviceType || 'Shoot')}` })));
+      setWeddings(weddingSnap.docs.map(d => ({ id: d.id, label: `${String(d.data().brideName || 'Bride')} & ${String(d.data().groomName || 'Groom')}` })));
+    }).catch(err => { log.warn('assign-work project query', err); if (active) setProjectError(true); })
+      .finally(() => { if (active) setLoadingProjects(false); });
+    return () => { active = false; };
+  }, [projectRetry]);
+
+  useEffect(() => {
+    if (!weddingId) { setEvents([]); setEventId(''); return; }
+    let active = true;
+    setLoadingEvents(true); setEventError(false);
+    getDocs(query(collection(db, 'weddings', weddingId, 'events'), limit(100)))
+      .then(snap => { if (active) setEvents(snap.docs.map(d => ({ id: d.id, label: String(d.data().customLabel || d.data().eventType || 'Function') }))); })
+      .catch(err => { log.warn('assign-work events query', err); if (active) setEventError(true); })
+      .finally(() => { if (active) setLoadingEvents(false); });
+    return () => { active = false; };
+  }, [weddingId, projectRetry]);
+
   const selected = crew.find((c) => c.uid === assigneeUid);
+  const parentChoices = (parentType === 'booking' ? bookings : weddings).filter(item => item.label.toLowerCase().includes(projectSearch.trim().toLowerCase()));
+
 
   async function submit() {
+    if (submittingRef.current) return;
     if (!assigneeUid) {
       Alert.alert('Pick an assignee', 'Select a crew member for this work.');
       return;
@@ -123,12 +165,13 @@ export default function AdminAssignWorkScreen() {
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       if (parentType === 'booking') {
-        const bookingId = parentId.trim() || String(params.bookingId || '');
+        const bookingId = parentId.trim();
         if (!bookingId) {
-          Alert.alert('Parent id required', 'Enter the booking id.');
+          Alert.alert('Choose a booking', 'Select the booking for this work.');
           setSubmitting(false);
           return;
         }
@@ -139,14 +182,15 @@ export default function AdminAssignWorkScreen() {
           title: title.trim(),
           description: description.trim(),
           workDateMillis: millis,
+          requestId: requestId.current,
         });
       } else {
         const wid = weddingId.trim();
         const eid = eventId.trim();
         if (!wid || !eid) {
           Alert.alert(
-            'Wedding + event required',
-            'Enter weddingId and eventId for wedding event assignments.',
+            'Choose a function',
+            'Select the wedding and its function for this work.',
           );
           setSubmitting(false);
           return;
@@ -159,6 +203,7 @@ export default function AdminAssignWorkScreen() {
           title: title.trim(),
           description: description.trim(),
           workDateMillis: millis,
+          requestId: requestId.current,
         });
       }
       Alert.alert('Assigned', 'Work assignment created.', [
@@ -168,6 +213,7 @@ export default function AdminAssignWorkScreen() {
       const msg = err instanceof Error ? err.message : 'Could not assign work';
       Alert.alert('Error', msg);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -215,6 +261,7 @@ export default function AdminAssignWorkScreen() {
               ))}
             </ScrollView>
           )}
+          {!loadingCrew && crew.length === 0 ? <Text style={styles.selectedHint}>No active crew members are available. Add or reactivate a team member first.</Text> : null}
           {selected ? (
             <Text style={styles.selectedHint}>Selected: {selected.name}</Text>
           ) : null}
@@ -256,7 +303,7 @@ export default function AdminAssignWorkScreen() {
               <TouchableOpacity
                 key={t}
                 style={[styles.segmentBtn, parentType === t && styles.segmentActive]}
-                onPress={() => setParentType(t)}
+                onPress={() => { setParentType(t); setProjectSearch(''); setParentId(''); setWeddingId(''); setEventId(''); }}
               >
                 <Text
                   style={[
@@ -270,43 +317,33 @@ export default function AdminAssignWorkScreen() {
             ))}
           </View>
 
-          {parentType === 'booking' ? (
-            <>
-              <Text style={styles.label}>Booking id</Text>
-              <TextInput
-                style={styles.input}
-                value={parentId}
-                onChangeText={setParentId}
-                placeholder="booking document id"
-                placeholderTextColor={COLORS.textTertiary}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </>
+          <Text style={styles.label}>{parentType === 'booking' ? 'Choose booking' : 'Choose wedding'}</Text>
+          <TextInput style={styles.input} value={projectSearch} onChangeText={setProjectSearch} placeholder="Search by name" placeholderTextColor={COLORS.textTertiary} accessibilityLabel="Search projects" />
+          {loadingProjects ? <ActivityIndicator color={COLORS.accent} /> : projectError ? (
+            <View><Text style={styles.selectedHint}>Projects could not load.</Text><OutlineButton title="Retry" onPress={() => setProjectRetry(value => value + 1)} /></View>
           ) : (
-            <>
-              <Text style={styles.label}>Wedding id</Text>
-              <TextInput
-                style={styles.input}
-                value={weddingId}
-                onChangeText={setWeddingId}
-                placeholder="wedding document id"
-                placeholderTextColor={COLORS.textTertiary}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <Text style={styles.label}>Event id</Text>
-              <TextInput
-                style={styles.input}
-                value={eventId}
-                onChangeText={setEventId}
-                placeholder="event document id"
-                placeholderTextColor={COLORS.textTertiary}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </>
+            <View style={{ maxHeight: 220 }}>
+              <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                {parentChoices.length === 0 ? <Text style={styles.selectedHint}>No matching {parentType === 'booking' ? 'bookings' : 'weddings'} found.</Text> : null}
+                {parentChoices.map(item => (
+                  <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityState={{ selected: (parentType === 'booking' ? parentId : weddingId) === item.id }}
+                    style={[styles.crewChip, { marginBottom: 8 }, (parentType === 'booking' ? parentId : weddingId) === item.id && styles.crewChipActive]}
+                    onPress={() => { if (parentType === 'booking') setParentId(item.id); else { setWeddingId(item.id); setEventId(''); } }}>
+                    <Text style={[styles.crewChipText, (parentType === 'booking' ? parentId : weddingId) === item.id && styles.crewChipTextActive]}>{item.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
           )}
+          {parentType === 'weddingEvent' && !!weddingId ? <>
+            <Text style={styles.label}>Choose function</Text>
+            {loadingEvents ? <ActivityIndicator color={COLORS.accent} /> : eventError ? <View><Text style={styles.selectedHint}>Functions could not load.</Text><OutlineButton title="Retry" onPress={() => setProjectRetry(value => value + 1)} /></View> : events.length === 0 ? <Text style={styles.selectedHint}>No functions yet. Add a function to this wedding before assigning work.</Text> : events.map(item => (
+              <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityState={{ selected: eventId === item.id }}
+                style={[styles.crewChip, { marginBottom: 8 }, eventId === item.id && styles.crewChipActive]} onPress={() => setEventId(item.id)}>
+                <Text style={[styles.crewChipText, eventId === item.id && styles.crewChipTextActive]}>{item.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </> : null}
 
           <GoldButton
             title="Create assignment"
