@@ -21,6 +21,8 @@ import {
   where,
 } from 'firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { Ionicons } from '@expo/vector-icons';
 
 import { db } from '../../lib/firebase';
 import { callFn } from '../../lib/callFn';
@@ -62,6 +64,7 @@ export default function AdminAssignWorkScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [workDate, setWorkDate] = useState(todayYmd());
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [parentType, setParentType] = useState<ParentType>(
     params.parentType === 'weddingEvent' ? 'weddingEvent' : 'booking',
   );
@@ -286,16 +289,26 @@ export default function AdminAssignWorkScreen() {
             textAlignVertical="top"
           />
 
-          <Text style={styles.label}>Work date (YYYY-MM-DD)</Text>
-          <TextInput
-            style={styles.input}
-            value={workDate}
-            onChangeText={setWorkDate}
-            placeholder="2026-08-27"
-            placeholderTextColor={COLORS.textTertiary}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
+          <Text style={styles.label}>Work date</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Choose work date, ${new Date(`${workDate}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}`}
+            style={[styles.input, styles.dateButton]}
+            onPress={() => setShowDatePicker(true)}
+          >
+            <Text style={styles.dateText}>{new Date(`${workDate}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</Text>
+            <Ionicons name="calendar-outline" size={20} color={COLORS.accent} />
+          </TouchableOpacity>
+          {showDatePicker ? <DateTimePicker
+            value={new Date(`${workDate}T12:00:00`)}
+            mode="date"
+            display={Platform.OS === 'ios' ? 'inline' : 'default'}
+            onChange={(_event, selected) => {
+              if (Platform.OS !== 'ios') setShowDatePicker(false);
+              if (selected) setWorkDate(`${selected.getFullYear()}-${String(selected.getMonth() + 1).padStart(2, '0')}-${String(selected.getDate()).padStart(2, '0')}`);
+            }}
+          /> : null}
+          {showDatePicker && Platform.OS === 'ios' ? <OutlineButton title="Done choosing date" onPress={() => setShowDatePicker(false)} style={{ marginTop: 8 }} /> : null}
 
           <Text style={styles.label}>Parent type</Text>
           <View style={styles.segment}>
@@ -384,6 +397,8 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
   },
   textarea: { minHeight: 90 },
+  dateButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48 },
+  dateText: { flex: 1, fontSize: 15, fontFamily: FONTS.body, color: COLORS.textPrimary },
   crewRow: { gap: 8, paddingBottom: 4 },
   crewChip: {
     backgroundColor: COLORS.bgCard,
