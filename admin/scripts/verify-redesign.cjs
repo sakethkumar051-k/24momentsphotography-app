@@ -61,7 +61,7 @@ const output = path.resolve(__dirname, '../../output/admin-redesign');
       if (eventResponse.ok() && (await eventResponse.json()).events?.length) { weddingId = wedding.id; break; }
     }
     if (!weddingId) throw new Error('No wedding with a function available for workspace inspection');
-    for (const width of [320, 360, 390, 412, 768]) {
+    for (const width of [320, 360, 390, 412, 768, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(base + `/weddings?open=${encodeURIComponent(weddingId)}`, { waitUntil: 'domcontentloaded' });
       await page.getByRole('button', { name: 'Events', exact: true }).click();
@@ -71,6 +71,17 @@ const output = path.resolve(__dirname, '../../output/admin-redesign');
       const dimensions = await page.evaluate(() => ({ viewport: innerWidth, pageWidth: document.documentElement.scrollWidth, mainWidth: document.querySelector('main')?.scrollWidth, mainClient: document.querySelector('main')?.clientWidth }));
       results.push({ width, ...dimensions });
       await page.screenshot({ path: path.join(output, `${width}-function-workspace.png`), fullPage: true, animations: 'disabled' });
+      await page.getByRole('button', { name: /Event day/ }).first().click();
+      const stagePicker = page.getByRole('combobox', { name: 'Set specific stage' });
+      await stagePicker.waitFor();
+      const picker = await stagePicker.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, width: rect.width, options: node.options.length };
+      });
+      if (picker.left < 0 || picker.right > width + 1 || picker.options < 11) throw new Error(`Stage picker is out of frame at ${width}px`);
+      results.at(-1).stagePicker = picker;
+      await page.screenshot({ path: path.join(output, `${width}-function-event-day.png`), animations: 'disabled' });
+      await page.getByRole('button', { name: /Post-production/ }).first().click();
       const assignmentHeading = page.getByText('Assignments', { exact: true }).first();
       await assignmentHeading.waitFor({ timeout: 15000 });
       await assignmentHeading.locator('..').getByRole('button', { name: 'Add', exact: true }).click();
@@ -85,6 +96,17 @@ const output = path.resolve(__dirname, '../../output/admin-redesign');
       });
       results.at(-1).dialog = dialog;
       await page.screenshot({ path: path.join(output, `${width}-assignment-editor.png`), animations: 'disabled' });
+      await page.getByRole('dialog', { name: 'New assignment' }).getByRole('button', { name: 'Close assignment editor' }).click();
+      await page.getByRole('button', { name: /Delivery/ }).first().click();
+      await page.getByText('Deliver to the couple').waitFor();
+      await page.getByRole('button', { name: 'Add function' }).first().click();
+      const editor = page.getByRole('dialog', { name: 'Add function' });
+      await editor.waitFor();
+      const editorBounds = await editor.evaluate(node => { const rect = node.getBoundingClientRect(); return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }; });
+      if (editorBounds.left < -1 || editorBounds.right > width + 1 || editorBounds.top < -1 || editorBounds.bottom > 845) throw new Error(`Function editor is out of frame at ${width}px`);
+      results.at(-1).functionEditor = editorBounds;
+      await page.screenshot({ path: path.join(output, `${width}-function-editor.png`), animations: 'disabled' });
+      await editor.getByRole('button', { name: 'Close function editor' }).click();
     }
     fs.writeFileSync(path.join(output, 'assignment-verification.json'), JSON.stringify({ results, errors }, null, 2));
     console.log(JSON.stringify({ results, errors }, null, 2));

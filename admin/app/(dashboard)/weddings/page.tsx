@@ -1,5 +1,7 @@
 'use client';
 
+import './wedding-events.css';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -122,6 +124,7 @@ function weddingAvatarGradient(seed: string): string {
 
 const EVENT_LABELS: Record<string, string> = {
   engagement: 'Engagement',
+  pre_wedding_shoot: 'Pre-Wedding Shoot',
   haldi: 'Haldi',
   mehendi: 'Mehendi',
   sangeet: 'Sangeet',
@@ -1352,16 +1355,13 @@ function EventsTab({
 }) {
   const [events, setEvents] = useState<WeddingEventDocument[]>([]);
   const [loading, setLoading] = useState(true);
-  // null = closed; 'new' = create modal; event = edit modal
-  const [editor, setEditor] = useState<'new' | WeddingEventDocument | null>(
-    null,
-  );
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  const [editor, setEditor] = useState<'new' | WeddingEventDocument | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const seededExpand = useRef(false);
 
   useEffect(() => {
     seededExpand.current = false;
-    setExpandedIds(new Set());
+    setExpandedId(null);
   }, [weddingId]);
 
   const eventQuery = useWeddingEvents(weddingId);
@@ -1371,178 +1371,112 @@ function EventsTab({
     setEvents(next);
     setLoading(eventQuery.isLoading);
     if (!seededExpand.current && next.length > 0) {
-      const id = pickDefaultExpandedEventId(next);
-      if (id) setExpandedIds(new Set([id]));
+      setExpandedId(pickDefaultExpandedEventId(next));
       seededExpand.current = true;
     }
   }, [eventQuery.data, eventQuery.isLoading]);
 
-  function toggleEvent(id: string) {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  // Stats
-  const total = events.length;
   const coverage = coverageHours(events);
-  const upcoming = events.filter((e) => {
-    const d = e.eventDate?.toDate?.();
-    return d && d.getTime() > Date.now();
+  const upcoming = events.filter((event) => {
+    const date = event.eventDate?.toDate?.();
+    return date && date.getTime() > Date.now();
   }).length;
+  const crew = events.reduce((count, event) => count +
+    (event.brideSide?.photographerIds?.length ?? 0) +
+    (event.brideSide?.videographerIds?.length ?? 0) +
+    (event.brideSide?.teamLeadId ? 1 : 0) +
+    (event.groomSide?.photographerIds?.length ?? 0) +
+    (event.groomSide?.videographerIds?.length ?? 0) +
+    (event.groomSide?.teamLeadId ? 1 : 0), 0);
 
   return (
-    <div className="space-y-[14px]">
-      {/* Top stats row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <EventStat label="Functions" value={total} sub={`${upcoming} upcoming`} />
-        <EventStat
-          label="Coverage hours"
-          value={coverage.scheduledCount ? coverage.hours.toFixed(1) : '—'}
-          sub={coverage.scheduledCount ? `from ${coverage.scheduledCount} timed ${coverage.scheduledCount === 1 ? 'function' : 'functions'}` : 'Add function times'}
-        />
-        <EventStat
-          label="Crew assigned"
-          value={events.reduce(
-            (s, e) =>
-              s +
-              (e.brideSide?.photographerIds?.length ?? 0) +
-              (e.brideSide?.videographerIds?.length ?? 0) +
-              (e.brideSide?.teamLeadId ? 1 : 0) +
-              (e.groomSide?.photographerIds?.length ?? 0) +
-              (e.groomSide?.videographerIds?.length ?? 0) +
-              (e.groomSide?.teamLeadId ? 1 : 0),
-            0,
-          )}
-          sub="leads, photographers and videographers"
-        />
+    <section className="wedding-events" aria-label="Wedding functions">
+      <header className="wedding-events-header">
+        <div className="min-w-0">
+          <p className="wedding-events-kicker">WEDDING WORKSPACE / FUNCTIONS</p>
+          <h2>Events</h2>
+          <p>Plan each function, manage the crew, and track the work through delivery.</p>
+        </div>
+        <button type="button" onClick={() => setEditor('new')} className="wedding-events-add">
+          <Plus className="w-4 h-4" aria-hidden="true" /> Add function
+        </button>
+      </header>
+
+      <div className="wedding-events-summary" aria-label="Function overview">
+        <div><strong>{events.length}</strong><span>Functions</span></div>
+        <div><strong>{upcoming}</strong><span>Upcoming</span></div>
+        <div><strong>{coverage.scheduledCount ? coverage.hours.toFixed(1) : '—'}</strong><span>Coverage hours</span></div>
+        <div><strong>{crew}</strong><span>Crew assignments</span></div>
       </div>
 
-      {eventQuery.isError && <div role="alert" className="panel p-4">Could not load wedding functions. <button className="text-gold underline" onClick={() => eventQuery.refetch()}>Try again</button></div>}
-      {/* Function timeline panel */}
-      <WPanel
-        title="Function timeline"
-        sub={
-          loading
-            ? 'Loading…'
-            : `${total} ${total === 1 ? 'event' : 'events'}`
-        }
-        right={
-          <button
-            onClick={() => setEditor('new')}
-            className="text-[11px] font-medium flex items-center gap-[6px]"
-            style={{
-              padding: '6px 10px',
-              background: 'transparent',
-              border: '1px solid rgba(255,255,255,0.12)',
-              borderRadius: 8,
-              color: '#A1A1AC',
-            }}
-          >
-            <Plus className="w-[12px] h-[12px]" />
-            Add function
+      {eventQuery.isError && (
+        <div role="alert" className="wedding-events-error">
+          Could not load functions. <button onClick={() => eventQuery.refetch()}>Try again</button>
+        </div>
+      )}
+
+      <div className="wedding-events-list-head">
+        <div><h3>Function timeline</h3><p>Select a function to manage its work.</p></div>
+        <span>{events.length} {events.length === 1 ? 'function' : 'functions'}</span>
+      </div>
+      {loading ? (
+        <div className="wedding-events-empty">Loading functions…</div>
+      ) : events.length === 0 ? (
+        <div className="wedding-events-empty">
+          <Calendar className="w-8 h-8" aria-hidden="true" />
+          <h3>No functions yet</h3>
+          <p>Add the first function to start planning the wedding.</p>
+          <button type="button" className="wedding-events-add" onClick={() => setEditor('new')}>
+            <Plus className="w-4 h-4" aria-hidden="true" /> Add function
           </button>
-        }
-      >
-        {loading ? (
-          <p className="text-[11.5px] italic" style={{ color: '#A1A1AC' }}>
-            Loading events…
-          </p>
-        ) : events.length === 0 ? (
-          <div className="text-center" style={{ padding: '40px 20px' }}>
-            <div
-              className="text-[12.5px] font-medium mb-[6px]"
-              style={{ color: '#F5F2EA' }}
-            >
-              No events yet
-            </div>
-            <p className="text-[11.5px]" style={{ color: '#A1A1AC' }}>
-              Click <span style={{ color: '#C9A84C' }}>Add function</span> above
-              to create the first event.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-[10px]">
-            {events.map((ev) => (
-              <EventDetail
-                key={ev.id}
-                weddingId={weddingId}
-                event={ev}
-                expanded={expandedIds.has(ev.id)}
-                onToggle={() => toggleEvent(ev.id)}
-                onEdit={() => setEditor(ev)}
-                onToast={onToast}
-              />
-            ))}
-          </div>
-        )}
-      </WPanel>
+        </div>
+      ) : (
+        <div className="wedding-events-list">
+          {events.map((event, index) => (
+            <EventDetail
+              key={event.id}
+              weddingId={weddingId}
+              event={event}
+              sequence={index + 1}
+              expanded={expandedId === event.id}
+              onToggle={() => setExpandedId((current) => current === event.id ? null : event.id)}
+              onEdit={() => setEditor(event)}
+              onToast={onToast}
+            />
+          ))}
+        </div>
+      )}
 
       {editor && (
         <EventEditorModal
           weddingId={weddingId}
           event={editor === 'new' ? null : editor}
           onClose={() => setEditor(null)}
-          onSaved={() => {
-            onToast(
-              editor === 'new' ? 'Event added' : 'Event updated',
-              'success',
-            );
+          onSaved={(savedId) => {
+            if (editor === 'new') setExpandedId(savedId);
+            onToast(editor === 'new' ? 'Function added' : 'Function updated', 'success');
             setEditor(null);
             void queryClient.invalidateQueries({ queryKey: ['wedding-events', weddingId] });
           }}
-          onError={(msg) => onToast(msg, 'error')}
+          onError={(message) => onToast(message, 'error')}
         />
       )}
-    </div>
+    </section>
   );
 }
 
-function EventStat({
-  label,
-  value,
-  sub,
-}: {
-  label: string;
-  value: React.ReactNode;
-  sub?: string;
-}) {
-  return (
-    <div
-      style={{
-        background: '#121214',
-        border: '1px solid rgba(255,255,255,0.12)',
-        borderRadius: 12,
-        padding: 18,
-      }}
-    >
-      <div
-        className="font-semibold uppercase tracking-[0.5px]"
-        style={{ fontSize: 10.5, color: '#A1A1AC' }}
-      >
-        {label}
-      </div>
-      <div
-        className="font-display tabular-nums tracking-[-0.5px]"
-        style={{ fontSize: 22, fontWeight: 600, marginTop: 8, color: '#F5F2EA' }}
-      >
-        {value}
-      </div>
-      {sub && (
-        <div className="text-[10.5px] mt-[4px]" style={{ color: '#A1A1AC' }}>
-          {sub}
-        </div>
-      )}
-    </div>
-  );
-}
+type EventArea = 'plan' | 'day' | 'process' | 'deliver';
+const EVENT_AREAS: { id: EventArea; number: string; label: string; hint: string }[] = [
+  { id: 'plan', number: '01', label: 'Plan', hint: 'Crew & gear' },
+  { id: 'day', number: '02', label: 'Event day', hint: 'Progress & chat' },
+  { id: 'process', number: '03', label: 'Post-production', hint: 'Tasks & storage' },
+  { id: 'deliver', number: '04', label: 'Delivery', hint: 'Files & albums' },
+];
 
 function EventDetail({
   weddingId,
   event,
+  sequence,
   expanded,
   onToggle,
   onEdit,
@@ -1550,207 +1484,130 @@ function EventDetail({
 }: {
   weddingId: string;
   event: WeddingEventDocument;
+  sequence: number;
   expanded: boolean;
   onToggle: () => void;
   onEdit: () => void;
   onToast: (m: string, t: 'success' | 'error') => void;
 }) {
   const [teamModal, setTeamModal] = useState<null | 'bride' | 'groom'>(null);
+  const [area, setArea] = useState<EventArea>(() =>
+    event.status === 'delivered' ? 'deliver'
+      : event.status === 'completed' ? 'process'
+        : event.status === 'in_progress' ? 'day' : 'plan',
+  );
   const [deleting, setDeleting] = useState(false);
   const queryClient = useQueryClient();
   const date = event.eventDate?.toDate?.();
-  const title =
-    event.customLabel || EVENT_LABELS[event.eventType] || event.eventType;
+  const title = event.customLabel || EVENT_LABELS[event.eventType] || event.eventType;
+  const timeLabel = event.startTime && event.endTime
+    ? `${event.startTime}–${event.endTime}`
+    : 'Time not set';
+  const crewCount = ['brideSide', 'groomSide'].reduce((count, side) => {
+    const team = event[side as 'brideSide' | 'groomSide'];
+    return count + (team?.photographerIds?.length ?? 0) + (team?.videographerIds?.length ?? 0) + (team?.teamLeadId ? 1 : 0);
+  }, 0);
 
   async function handleDelete() {
-    if (
-      !window.confirm(
-        `Delete ${title}?\n\nThis cannot be undone.`,
-      )
-    )
-      return;
+    if (!window.confirm(`Delete ${title}?\n\nThis cannot be undone.`)) return;
     setDeleting(true);
     try {
       const response = await fetch('/api/admin/wedding-events?weddingId=' + encodeURIComponent(weddingId) + '&eventId=' + encodeURIComponent(event.id), { method: 'DELETE', credentials: 'include' });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not delete the function');
       void queryClient.invalidateQueries({ queryKey: ['wedding-events', weddingId] });
-      onToast('Event deleted', 'success');
+      onToast('Function deleted', 'success');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not delete';
-      onToast(msg, 'error');
+      onToast(err instanceof Error ? err.message : 'Could not delete', 'error');
     } finally {
       setDeleting(false);
     }
   }
 
   return (
-    <div className="bg-[#121214]/60 rounded-xl border border-[#2A2A3A]/60 overflow-hidden">
-      {/* Collapsed / expanded header */}
-      <div className="flex flex-col items-stretch gap-2 p-4 sm:flex-row sm:items-start">
-        <button
-          type="button"
-          onClick={onToggle}
-          className="min-w-0 flex-1 flex items-start gap-2.5 text-left group"
-          aria-expanded={expanded}
-        >
-          <ChevronDown
-            className={cn(
-              'w-4 h-4 mt-0.5 shrink-0 text-gray-500 transition-transform duration-200 group-hover:text-gold',
-              expanded ? 'rotate-0' : '-rotate-90',
-            )}
-          />
-          <div className="min-w-0 flex-1">
-            <h4 className="text-sm font-semibold text-[#F5F2EA] break-words">
-              {title}
-            </h4>
-            <p className="text-xs text-gray-500 mt-0.5">
-              {date ? formatDate(date) : '—'} · {event.startTime}–{event.endTime}
-            </p>
-            <p className="text-xs text-gray-500 mt-0.5 break-words">
-              <MapPin className="inline w-3 h-3" /> {event.location}
-            </p>
-          </div>
-        </button>
-        <div className="flex items-center gap-1.5 shrink-0 pt-0.5 self-end sm:self-auto">
-          <span className="badge bg-gold/10 text-gold text-[10px]">
-            {event.status.replace('_', ' ')}
+    <article className={cn('wedding-event', expanded && 'is-open')}>
+      <div className="wedding-event-top">
+        <button type="button" className="wedding-event-open" onClick={onToggle} aria-expanded={expanded} aria-controls={`event-content-${event.id}`}>
+          <span className="wedding-event-date" aria-hidden="true">
+            <span>{date ? date.toLocaleDateString('en-IN', { month: 'short' }).toUpperCase() : `#${sequence}`}</span>
+            <strong>{date ? date.getDate() : '—'}</strong>
           </span>
-          <button
-            type="button"
-            onClick={onEdit}
-            className="p-1.5 rounded-md hover:bg-white/5 text-gray-400 hover:text-gold transition-colors"
-            title="Edit event"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleDelete}
-            disabled={deleting}
-            className="p-1.5 rounded-md hover:bg-white/5 text-gray-400 hover:text-red-400 transition-colors disabled:opacity-40"
-            title="Delete event"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+          <span className="wedding-event-name">
+            <span className="wedding-event-sequence">FUNCTION {String(sequence).padStart(2, '0')}</span>
+            <strong>{title}</strong>
+            <span className="wedding-event-meta">
+              {date ? formatDate(date) : 'Date to be set'} · {timeLabel}
+            </span>
+            <span className="wedding-event-meta wedding-event-location"><MapPin className="w-3.5 h-3.5" aria-hidden="true" />{event.location || 'Add a venue'}</span>
+          </span>
+          <ChevronDown className={cn('wedding-event-chevron', expanded && 'is-open')} aria-hidden="true" />
+        </button>
+        <div className="wedding-event-actions">
+          <span className="wedding-event-status">{event.status.replace(/_/g, ' ')}</span>
+          <button type="button" onClick={onEdit} aria-label={`Edit ${title}`} title={`Edit ${title}`}><Pencil className="w-4 h-4" /></button>
+          <button type="button" onClick={handleDelete} disabled={deleting} aria-label={`Delete ${title}`} title={`Delete ${title}`}><Trash2 className="w-4 h-4" /></button>
         </div>
       </div>
 
       {expanded && (
-        <div className="px-4 pb-4">
-          {(['bride', 'groom'] as const).map((side) => {
-            const data = side === 'bride' ? event.brideSide : event.groomSide;
-            return (
-              <div
-                key={side}
-                className="mt-1 border-t border-[#2A2A3A] pt-3 space-y-1.5"
-              >
-                <div className="flex items-center justify-between">
-                  <p className="text-[11px] uppercase tracking-wider text-gold">
-                    {side === 'bride' ? 'Bride Side' : 'Groom Side'}
-                  </p>
-                  <button
-                    onClick={() => setTeamModal(side)}
-                    className="text-[11px] text-gold hover:text-gold-light underline"
-                  >
-                    Assign team
-                  </button>
+        <div id={`event-content-${event.id}`} className="wedding-event-body">
+          {event.notes?.trim() && <p className="wedding-event-note"><strong>Function note</strong>{event.notes}</p>}
+          <div className="wedding-event-quickline">
+            <span><UsersIcon className="w-4 h-4" aria-hidden="true" /> {crewCount ? `${crewCount} crew assignments` : 'Crew not assigned'}</span>
+            <span><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {event.progress?.stage ? event.progress.stage.replace(/_/g, ' ') : 'Progress not started'}</span>
+          </div>
+          <nav className="wedding-event-phases" aria-label={`${title} work areas`}>
+            {EVENT_AREAS.map((item) => (
+              <button key={item.id} type="button" onClick={() => setArea(item.id)} aria-current={area === item.id ? 'step' : undefined} className={cn('wedding-event-phase', area === item.id && 'is-active')}>
+                <span className="wedding-event-phase-number">{item.number}</span>
+                <span className="wedding-event-phase-copy"><strong>{item.label}</strong><small>{item.hint}</small></span>
+              </button>
+            ))}
+          </nav>
+          <div className="wedding-event-workspace">
+            {area === 'plan' && (
+              <>
+                <div className="wedding-event-workspace-intro"><h4>Plan the function</h4><p>Assign the people and gear needed before the day begins.</p></div>
+                <div className="wedding-event-team-grid">
+                  {(['bride', 'groom'] as const).map((side) => {
+                    const team = side === 'bride' ? event.brideSide : event.groomSide;
+                    return (
+                      <section key={side} className="wedding-event-team-card">
+                        <div className="wedding-event-team-card-head"><h5>{side === 'bride' ? 'Bride side' : 'Groom side'}</h5><button type="button" onClick={() => setTeamModal(side)}>Assign team</button></div>
+                        <dl>
+                          <div><dt>Lead</dt><dd>{team?.teamLeadName || 'Not assigned'}</dd></div>
+                          <div><dt>Photo</dt><dd>{team?.photographerNames?.length ? team.photographerNames.join(', ') : 'Not assigned'}</dd></div>
+                          <div><dt>Video</dt><dd>{team?.videographerNames?.length ? team.videographerNames.join(', ') : 'Not assigned'}</dd></div>
+                        </dl>
+                      </section>
+                    );
+                  })}
                 </div>
-                <div className="text-xs text-gray-400 space-y-0.5">
-                  <p>
-                    Lead:{' '}
-                    {data.teamLeadName || (
-                      <span className="text-gray-600 italic">Not assigned</span>
-                    )}
-                  </p>
-                  <p>
-                    Photographers:{' '}
-                    {data.photographerNames.length
-                      ? data.photographerNames.join(', ')
-                      : 'None'}
-                  </p>
-                  <p>
-                    Videographers:{' '}
-                    {data.videographerNames.length
-                      ? data.videographerNames.join(', ')
-                      : 'None'}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-
-          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-            <EventCrewChat weddingId={weddingId} eventId={event.id} />
-          </div>
-
-          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-            <p className="text-[11px] uppercase tracking-wider text-gold mb-2">
-              Live Tracking
-            </p>
-            <StageStepper
-              progress={event.progress}
-              target={{
-                kind: 'weddingEvent',
-                weddingId,
-                eventId: event.id,
-              }}
-              onToast={onToast}
-            />
-          </div>
-
-          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-            <WorkAssignmentsPanel
-              target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
-              onToast={onToast}
-            />
-          </div>
-
-          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-            <StorageRecordPanel
-              target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
-              onToast={onToast}
-            />
-          </div>
-
-          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-            <WeddingGearPanel
-              weddingId={weddingId}
-              eventId={event.id}
-              onToast={onToast}
-            />
-          </div>
-
-          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-            <EventDeliveryPanel
-              weddingId={weddingId}
-              eventId={event.id}
-              onToast={onToast}
-            />
-          </div>
-
-          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-            <p className="text-[11px] uppercase tracking-wider text-gold mb-2">
-              Album
-            </p>
-            <LifecycleStepper
-              track="album"
-              lifecycle={event.album as never}
-              target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
-              onToast={onToast}
-            />
-          </div>
-
-          <div className="mt-3 border-t border-[#2A2A3A] pt-3">
-            <p className="text-[11px] uppercase tracking-wider text-gold mb-2">
-              Disk Delivery
-            </p>
-            <LifecycleStepper
-              track="diskDelivery"
-              lifecycle={event.diskDelivery as never}
-              target={{ kind: 'weddingEvent', weddingId, eventId: event.id }}
-              onToast={onToast}
-            />
+                <div className="wedding-event-subpanel"><WeddingGearPanel weddingId={weddingId} eventId={event.id} onToast={onToast} /></div>
+              </>
+            )}
+            {area === 'day' && (
+              <>
+                <div className="wedding-event-workspace-intro"><h4>Run the event day</h4><p>Keep the stage up to date and coordinate with the crew.</p></div>
+                <div className="wedding-event-subpanel"><h5>Live progress</h5><StageStepper progress={event.progress} target={{ kind: 'weddingEvent', weddingId, eventId: event.id }} onToast={onToast} onUpdated={() => void queryClient.invalidateQueries({ queryKey: ['wedding-events', weddingId] })} nativePicker /></div>
+                <div className="wedding-event-subpanel"><EventCrewChat weddingId={weddingId} eventId={event.id} /></div>
+              </>
+            )}
+            {area === 'process' && (
+              <>
+                <div className="wedding-event-workspace-intro"><h4>Post-production</h4><p>Give each task an owner and keep the files easy to find.</p></div>
+                <div className="wedding-event-subpanel"><WorkAssignmentsPanel target={{ kind: 'weddingEvent', weddingId, eventId: event.id }} onToast={onToast} /></div>
+                <div className="wedding-event-subpanel"><StorageRecordPanel target={{ kind: 'weddingEvent', weddingId, eventId: event.id }} onToast={onToast} /></div>
+              </>
+            )}
+            {area === 'deliver' && (
+              <>
+                <div className="wedding-event-workspace-intro"><h4>Deliver to the couple</h4><p>Manage files, album, and disk handover in one place.</p></div>
+                <div className="wedding-event-subpanel"><EventDeliveryPanel weddingId={weddingId} eventId={event.id} onToast={onToast} /></div>
+                <div className="wedding-event-subpanel"><h5>Album</h5><LifecycleStepper track="album" lifecycle={event.album as never} target={{ kind: 'weddingEvent', weddingId, eventId: event.id }} onToast={onToast} /></div>
+                <div className="wedding-event-subpanel"><h5>Disk delivery</h5><LifecycleStepper track="diskDelivery" lifecycle={event.diskDelivery as never} target={{ kind: 'weddingEvent', weddingId, eventId: event.id }} onToast={onToast} /></div>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -1764,14 +1621,11 @@ function EventDetail({
           onSaved={() => {
             setTeamModal(null);
             void queryClient.invalidateQueries({ queryKey: ['wedding-events', weddingId] });
-            onToast(
-              `${teamModal === 'bride' ? 'Bride' : 'Groom'} side team saved`,
-              'success',
-            );
+            onToast(`${teamModal === 'bride' ? 'Bride' : 'Groom'} side team saved`, 'success');
           }}
         />
       )}
-    </div>
+    </article>
   );
 }
 
@@ -1779,6 +1633,7 @@ function EventDetail({
 
 const EVENT_TYPE_OPTIONS: { value: string; label: string }[] = [
   { value: 'engagement', label: 'Engagement' },
+  { value: 'pre_wedding_shoot', label: 'Pre-Wedding Shoot' },
   { value: 'haldi', label: 'Haldi' },
   { value: 'mehendi', label: 'Mehendi' },
   { value: 'sangeet', label: 'Sangeet' },
@@ -1806,7 +1661,7 @@ function EventEditorModal({
   weddingId: string;
   event: WeddingEventDocument | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (eventId: string) => void;
   onError: (msg: string) => void;
 }) {
   const isEdit = event !== null;
@@ -1843,7 +1698,7 @@ function EventEditorModal({
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not save the function.');
-      onSaved();
+      onSaved(eventId);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not save';
       onError(msg);
@@ -1858,7 +1713,7 @@ function EventEditorModal({
         className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
         onClick={onClose}
       />
-      <div role="dialog" aria-modal="true" aria-labelledby="function-editor-title" className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-24px)] max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-labelledby="function-editor-title" aria-describedby="function-editor-help" className="wedding-function-editor fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-24px)] max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
           <h3 id="function-editor-title" className="text-sm font-semibold text-[#F5F2EA]">
             {isEdit ? 'Edit function' : 'Add function'}
@@ -1872,8 +1727,9 @@ function EventEditorModal({
           </button>
         </div>
 
-        <div className="p-5 space-y-3">
-          <div className="grid grid-cols-2 gap-3">
+        <div className="p-5 space-y-4">
+          <p id="function-editor-help" className="text-sm text-[#A1A1AC]">Set the date, time, and venue. You can assign the crew after saving.</p>
+          <div className="grid grid-cols-2 gap-3 wedding-function-editor-grid">
             <div>
               <label htmlFor="function-type" className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">Type</label>
               <select id="function-type"
@@ -1911,7 +1767,7 @@ function EventEditorModal({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 wedding-function-editor-grid">
             <div>
               <label htmlFor="function-start" className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">Start time</label>
               <input id="function-start"
@@ -1953,7 +1809,7 @@ function EventEditorModal({
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 px-5 py-4 border-t border-[#2A2A3A]">
+        <div className="wedding-function-editor-actions flex justify-end gap-2 px-5 py-4 border-t border-[#2A2A3A]">
           <button
             onClick={onClose}
             className="btn-ghost py-2 px-4 text-sm"
@@ -1971,7 +1827,7 @@ function EventEditorModal({
                 Saving…
               </>
             ) : isEdit ? (
-              'Save'
+              'Save changes'
             ) : (
               'Add function'
             )}

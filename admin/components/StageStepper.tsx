@@ -19,6 +19,8 @@ interface Props {
   progress: Progress | null | undefined;
   target: Target;
   onToast: (msg: string, type: 'success' | 'error') => void;
+  nativePicker?: boolean;
+  onUpdated?: () => void;
 }
 
 function nextStage(stage: ProgressStage | undefined): ProgressStage | null {
@@ -28,7 +30,7 @@ function nextStage(stage: ProgressStage | undefined): ProgressStage | null {
   return PROGRESS_STAGE_ORDER[i + 1];
 }
 
-export function StageStepper({ progress, target, onToast }: Props) {
+export function StageStepper({ progress, target, onToast, nativePicker = false, onUpdated }: Props) {
   const [updating, setUpdating] = useState(false);
   const [picker, setPicker] = useState(false);
   const current = progress?.stage;
@@ -48,6 +50,7 @@ export function StageStepper({ progress, target, onToast }: Props) {
               stage,
             };
       await callFn('setProgressStage', payload);
+      onUpdated?.();
       onToast(`Stage set to "${PROGRESS_STAGE_LABELS[stage]}"`, 'success');
     } catch (err: unknown) {
       const msg =
@@ -84,7 +87,22 @@ export function StageStepper({ progress, target, onToast }: Props) {
             Advance to {PROGRESS_STAGE_LABELS[next]}
           </button>
         )}
-        <div className="relative">
+        {nativePicker ? (
+          <select
+            aria-label="Set specific stage"
+            value=""
+            onChange={(event) => {
+              if (event.target.value) void setStage(event.target.value as ProgressStage);
+            }}
+            disabled={updating}
+            className="btn-outline max-w-full min-w-0 text-sm disabled:opacity-40"
+          >
+            <option value="">Set specific stage</option>
+            {PROGRESS_STAGE_ORDER.map((stage) => (
+              <option key={stage} value={stage}>{PROGRESS_STAGE_LABELS[stage]}</option>
+            ))}
+          </select>
+        ) : <div className="relative">
           <button
             onClick={() => setPicker((p) => !p)}
             disabled={updating}
@@ -109,7 +127,7 @@ export function StageStepper({ progress, target, onToast }: Props) {
               ))}
             </div>
           )}
-        </div>
+        </div>}
       </div>
 
       {progress?.history && progress.history.length > 0 && (

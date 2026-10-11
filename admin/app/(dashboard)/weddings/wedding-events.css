@@ -1,0 +1,181 @@
+.wedding-events {
+  width: min(100%, 1180px);
+  min-width: 0;
+  margin: 0 auto;
+  color: #f5f2ea;
+}
+
+.wedding-events-header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 4px 0 24px;
+}
+.wedding-events-kicker,
+.wedding-event-sequence {
+  color: #c9a84c;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .13em;
+}
+.wedding-events-header h2 {
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: clamp(30px, 3vw, 40px);
+  line-height: 1.1;
+  margin-top: 6px;
+  letter-spacing: -.02em;
+}
+.wedding-events-header p:last-child {
+  color: #a1a1ac;
+  font-size: 14px;
+  margin-top: 8px;
+  line-height: 1.5;
+}
+.wedding-events-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  flex-shrink: 0;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: #c9a84c;
+  color: #1a1408;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background .16s ease;
+}
+.wedding-events-add:hover { background: #d9b962; }
+.wedding-events-add:active { background: #b8963d; }
+
+.wedding-events-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid #343033;
+  border-radius: 14px;
+  background: #121214;
+  overflow: hidden;
+}
+.wedding-events-summary > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 16px 20px;
+}
+.wedding-events-summary > div + div { border-left: 1px solid #302e30; }
+.wedding-events-summary strong {
+  color: #f5f2ea;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 27px;
+  line-height: 1.1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.wedding-events-summary span { margin-top: 5px; color: #a1a1ac; font-size: 12px; }
+.wedding-events-error { margin-top: 18px; padding: 16px; border: 1px solid #80574d; border-radius: 10px; color: #e9b3a9; }
+.wedding-events-error button { margin-left: 6px; color: #f5d08c; text-decoration: underline; }
+.wedding-events-list-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin: 30px 0 13px; }
+.wedding-events-list-head h3 { font-size: 17px; font-weight: 700; }
+.wedding-events-list-head p { color: #a1a1ac; font-size: 13px; margin-top: 2px; }
+.wedding-events-list-head > span { color: #a1a1ac; font-size: 12px; white-space: nowrap; }
+.wedding-events-list { display: grid; gap: 12px; }
+.wedding-events-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 250px; padding: 36px 20px; border: 1px dashed #474044; border-radius: 14px; color: #a1a1ac; text-align: center; }
+.wedding-events-empty h3 { color: #f5f2ea; font-size: 18px; font-weight: 700; }
+.wedding-events-empty p { font-size: 14px; }
+.wedding-events-empty .wedding-events-add { margin-top: 8px; }
+
+.wedding-event { min-width: 0; border: 1px solid #343033; border-radius: 14px; background: #121214; }
+.wedding-event.is-open { border-color: #766337; box-shadow: 0 0 0 1px #594b2d40; }
+.wedding-event-top { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 14px 18px; }
+.wedding-event-open { display: flex; align-items: center; flex: 1; gap: 17px; min-width: 0; text-align: left; border-radius: 8px; }
+.wedding-event-open:hover .wedding-event-name > strong { color: #e5c96f; }
+.wedding-event-date { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 62px; height: 68px; flex: none; border: 1px solid #67582f; border-radius: 10px; background: #242015; color: #c9a84c; }
+.wedding-event-date span { font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+.wedding-event-date strong { font-family: var(--font-newsreader), Georgia, serif; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.wedding-event-name { display: flex; flex-direction: column; min-width: 0; }
+.wedding-event-name > strong { overflow-wrap: anywhere; font-size: 17px; line-height: 1.3; font-weight: 700; transition: color .16s ease; }
+.wedding-event-meta { color: #aaaab2; font-size: 12px; line-height: 1.4; margin-top: 4px; overflow-wrap: anywhere; }
+.wedding-event-location { display: inline-flex; align-items: flex-start; gap: 5px; }
+.wedding-event-location svg { flex: none; margin-top: 1px; }
+.wedding-event-chevron { width: 18px; height: 18px; flex: none; margin-left: auto; color: #a1a1ac; transform: rotate(-90deg); transition: transform .18s cubic-bezier(.23,1,.32,1); }
+.wedding-event-chevron.is-open { color: #c9a84c; transform: rotate(0); }
+.wedding-event-actions { display: flex; align-items: center; gap: 5px; flex: none; }
+.wedding-event-actions button { display: grid; place-items: center; min-width: 40px; min-height: 40px; border-radius: 9px; color: #a1a1ac; }
+.wedding-event-actions button:hover { background: #242424; color: #e5c96f; }
+.wedding-event-actions button[aria-label^="Delete"]:hover { color: #e38178; }
+.wedding-event-status { margin-right: 5px; padding: 5px 9px; border-radius: 999px; background: #272215; color: #e4c36a; font-size: 11px; font-weight: 600; text-transform: capitalize; white-space: nowrap; }
+
+.wedding-event-body { min-width: 0; border-top: 1px solid #343033; padding: 18px; }
+.wedding-event-note { display: flex; gap: 8px; padding: 11px 13px; margin-bottom: 14px; border-left: 2px solid #c9a84c; border-radius: 0 8px 8px 0; background: #1a1916; color: #cbc8c3; font-size: 13px; overflow-wrap: anywhere; }
+.wedding-event-note strong { color: #e2c976; white-space: nowrap; }
+.wedding-event-quickline { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 0 1px 18px; color: #b9b6b0; font-size: 12px; }
+.wedding-event-quickline span { display: inline-flex; align-items: center; gap: 7px; text-transform: capitalize; }
+.wedding-event-quickline svg { color: #c9a84c; }
+.wedding-event-phases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.wedding-event-phase { display: flex; align-items: center; gap: 11px; min-width: 0; min-height: 68px; padding: 11px 13px; border: 1px solid #3c393a; border-radius: 10px; background: #19191b; text-align: left; transition: border-color .16s ease, background .16s ease; }
+.wedding-event-phase:hover { border-color: #857447; background: #211f1c; }
+.wedding-event-phase.is-active { border-color: #c9a84c; background: #292416; }
+.wedding-event-phase-number { align-self: flex-start; color: #c9a84c; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wedding-event-phase-copy { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.wedding-event-phase-copy strong { color: #f5f2ea; font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; }
+.wedding-event-phase-copy small { color: #a1a1ac; font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; }
+.wedding-event-workspace { min-width: 0; padding: 20px; margin-top: 10px; border: 1px solid #353235; border-radius: 11px; background: #0e0e10; }
+.wedding-event-workspace-intro { margin-bottom: 18px; }
+.wedding-event-workspace-intro h4 { font-family: var(--font-newsreader), Georgia, serif; font-size: 22px; line-height: 1.2; }
+.wedding-event-workspace-intro p { color: #a1a1ac; font-size: 13px; margin-top: 4px; }
+.wedding-event-team-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.wedding-event-team-card, .wedding-event-subpanel { min-width: 0; padding: 17px; border: 1px solid #373438; border-radius: 10px; background: #171719; }
+.wedding-event-team-card-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.wedding-event-team-card h5, .wedding-event-subpanel > h5 { color: #f5f2ea; font-size: 15px; font-weight: 700; }
+.wedding-event-team-card-head button { min-height: 38px; padding: 7px 10px; border: 1px solid #716035; border-radius: 8px; color: #e2c976; font-size: 12px; font-weight: 700; }
+.wedding-event-team-card-head button:hover { background: #292416; }
+.wedding-event-team-card dl { display: grid; gap: 9px; }
+.wedding-event-team-card dl > div { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px; font-size: 13px; }
+.wedding-event-team-card dt { color: #a1a1ac; }
+.wedding-event-team-card dd { color: #f5f2ea; overflow-wrap: anywhere; }
+.wedding-event-subpanel { margin-top: 12px; }
+.wedding-event-subpanel > h5 { margin-bottom: 12px; }
+.wedding-event-subpanel select.btn-outline { width: min(100%, 260px); max-width: 100%; color: #e4d6b3; background: #19191d; }
+
+.wedding-function-editor { color-scheme: dark; }
+.wedding-function-editor label { color: #d2c8b2; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: none; }
+.wedding-function-editor input,
+.wedding-function-editor select,
+.wedding-function-editor textarea { min-width: 0; border-color: #4a4540; background: #19191c; font-size: 14px; }
+.wedding-function-editor input:focus,
+.wedding-function-editor select:focus,
+.wedding-function-editor textarea:focus { border-color: #c9a84c; }
+.wedding-function-editor input[type="date"]::-webkit-calendar-picker-indicator,
+.wedding-function-editor input[type="time"]::-webkit-calendar-picker-indicator { filter: brightness(0) invert(1); opacity: .85; cursor: pointer; }
+.wedding-function-editor-actions { position: sticky; bottom: 0; z-index: 1; background: #121214; }
+
+@media (max-width: 900px) {
+  .wedding-event-phases { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  .wedding-events-header { align-items: stretch; flex-direction: column; gap: 16px; }
+  .wedding-events-header .wedding-events-add { align-self: stretch; }
+  .wedding-events-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wedding-events-summary > div { padding: 13px 16px; }
+  .wedding-events-summary > div:nth-child(3) { border-left: 0; border-top: 1px solid #302e30; }
+  .wedding-events-summary > div:nth-child(4) { border-top: 1px solid #302e30; }
+  .wedding-event-top { flex-direction: column; align-items: stretch; padding: 14px; }
+  .wedding-event-open { gap: 11px; }
+  .wedding-event-date { width: 52px; height: 62px; }
+  .wedding-event-date strong { font-size: 27px; }
+  .wedding-event-name > strong { font-size: 16px; }
+  .wedding-event-actions { justify-content: flex-end; }
+  .wedding-event-status { margin-right: auto; }
+  .wedding-event-body { padding: 13px; }
+  .wedding-event-workspace { padding: 14px; }
+  .wedding-event-phase { min-height: 63px; gap: 7px; padding: 9px; }
+  .wedding-event-phase-copy strong { font-size: 12px; }
+  .wedding-event-phase-copy small { font-size: 10px; }
+  .wedding-event-team-grid { grid-template-columns: minmax(0, 1fr); }
+  .wedding-event-team-card, .wedding-event-subpanel { padding: 13px; }
+  .wedding-function-editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .wedding-function-editor-actions button { flex: 1; }
+}
