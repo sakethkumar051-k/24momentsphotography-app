@@ -4,6 +4,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { verifyAdmin } from '@/lib/auth';
 import { adminDb } from '@/lib/firebase-admin';
 import { newJobSchema, jobDefaults } from '@/lib/new-job';
+import { isSameRequestOrigin } from '@/lib/request-origin';
 
 export const dynamic = 'force-dynamic';
 export async function GET() {
@@ -20,8 +21,7 @@ export async function POST(request: NextRequest) {
   const admin = await verifyAdmin();
   if (!admin) return NextResponse.json({ error: 'Please sign in again.' }, { status: 401 });
   // Reject cross-origin browser submissions; normal requests are same-origin.
-  const origin = request.headers.get('origin');
-  if (origin && origin !== request.nextUrl.origin) return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
+  if (!isSameRequestOrigin(request)) return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
   const parsed = newJobSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   const input = parsed.data;

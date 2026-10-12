@@ -53,7 +53,15 @@
       ]
     },
     "plugins": [
-      "./plugins/withFirebaseModularHeaders",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "useFrameworks": "static"
+          }
+        }
+      ],
+      "./plugins/withFirebaseStaticFrameworks",
       "expo-notifications",
       "@react-native-firebase/app",
       "@react-native-firebase/auth",

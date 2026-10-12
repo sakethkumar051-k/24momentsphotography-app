@@ -4,6 +4,9 @@ const fs = require('node:fs');
 const ts = require('typescript');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../app/api/admin/work-assignments/route.ts'), 'utf8');
+const originSource = fs.readFileSync(path.join(__dirname, '../lib/request-origin.ts'), 'utf8');
+const originModule = { exports: {} };
+new Function('module', 'exports', ts.transpileModule(originSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText)(originModule, originModule.exports);
 function harness(admin = true) {
   const records = new Map([
     ['workAssignments/task-1', { parentId: 'w1__e1', parentType: 'weddingEvent', weddingId: 'w1', weddingEventId: 'e1', assigneeUid: 'crew1', title: 'Edit film' }],
@@ -18,6 +21,7 @@ function harness(admin = true) {
     '@/lib/auth': { verifyAdmin: async () => admin ? { uid: 'owner' } : null },
     '@/lib/firebase-admin': { adminDb: { collection } },
     '@/lib/serialize-firestore': { serializeFirestoreData: x => x },
+    '@/lib/request-origin': originModule.exports,
     zod: require('zod'),
   };
   const mod = { exports: {} };

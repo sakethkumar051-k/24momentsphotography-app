@@ -1,6 +1,7 @@
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getAuth, connectAuthEmulator } from 'firebase/auth';
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+import { emulatorHost } from './emulator-target';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -15,3 +16,9 @@ const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0
 
 export const clientAuth = getAuth(app);
 export const clientDb = getFirestore(app);
+
+const localHost = emulatorHost(firebaseConfig.projectId, process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_HOST);
+if (localHost) {
+  connectAuthEmulator(clientAuth, `http://${localHost}:9099`, { disableWarnings: true });
+  connectFirestoreEmulator(clientDb, localHost, 8080);
+}

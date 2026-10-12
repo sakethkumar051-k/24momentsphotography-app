@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { verifyAdmin } from '@/lib/auth';
 import { adminDb } from '@/lib/firebase-admin';
 import { serializeFirestoreData } from '@/lib/serialize-firestore';
+import { isSameRequestOrigin } from '@/lib/request-origin';
 
 export const dynamic = 'force-dynamic';
 const Id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
@@ -30,8 +31,7 @@ export async function GET(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   if (!await verifyAdmin()) return NextResponse.json({ error: 'Please sign in as a studio admin.' }, { status: 401 });
-  const origin = request.headers.get('origin');
-  if (origin && origin !== request.nextUrl.origin) return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
+  if (!isSameRequestOrigin(request)) return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
   const parsed = z.object({ assignmentId: Id }).safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Choose a valid assignment.' }, { status: 400 });
   const ref = adminDb.collection('workAssignments').doc(parsed.data.assignmentId);

@@ -10,6 +10,7 @@ function compile(file, imports) {
   return result.exports;
 }
 const jobModule = compile('../lib/new-job.ts', {});
+const originModule = compile('../lib/request-origin.ts', {});
 const payload = { requestId: '8d0d7f16-7a9a-4b53-95db-a5bf09e6ed31', kind: 'booking', customerId: 'customer1', customerName: 'Ignored client name', customerPhone: '9876543210', serviceType: 'portrait', date: '2026-10-20', location: 'Test studio', notes: '' };
 function handler({ authorized = true, failCommit = false } = {}) {
   const records = new Map([['users/customer1', { name: 'Saved Customer', phone: '9876543210', role: 'customer', isActive: true }]]);
@@ -41,6 +42,7 @@ function handler({ authorized = true, failCommit = false } = {}) {
     'firebase-admin/firestore': { FieldValue: { serverTimestamp: () => 'server-time' }, Timestamp: { fromDate: date => date } },
     '@/lib/auth': { verifyAdmin: async () => authorized ? { uid: 'admin1' } : null },
     '@/lib/firebase-admin': { adminDb: db }, '@/lib/new-job': jobModule,
+    '@/lib/request-origin': originModule,
   });
   const request = (data = payload, origin = 'https://studio.test') => ({ headers: new Headers({ origin }), nextUrl: new URL('https://studio.test/api/admin/new-job'), json: async () => data });
   return { route, request, records };

@@ -3,6 +3,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { verifyAdmin } from '@/lib/auth';
 import { adminDb } from '@/lib/firebase-admin';
+import { isSameRequestOrigin } from '@/lib/request-origin';
 
 const Id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const Schema = z.object({
@@ -30,8 +31,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   if (!await verifyAdmin()) return NextResponse.json({ error: 'Please sign in as a studio admin.' }, { status: 401 });
-  const origin = request.headers.get('origin');
-  if (origin && origin !== request.nextUrl.origin) return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
+  if (!isSameRequestOrigin(request)) return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
   const parsed = Schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Check the function name, date, time, and venue.', issues: parsed.error.issues }, { status: 400 });
   const input = parsed.data;
@@ -69,8 +69,7 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   if (!await verifyAdmin()) return NextResponse.json({ error: 'Please sign in as a studio admin.' }, { status: 401 });
-  const origin = request.headers.get('origin');
-  if (origin && origin !== request.nextUrl.origin) return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
+  if (!isSameRequestOrigin(request)) return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
   const parsed = z.object({ weddingId: Id, eventId: Id }).safeParse({ weddingId: request.nextUrl.searchParams.get('weddingId'), eventId: request.nextUrl.searchParams.get('eventId') });
   if (!parsed.success) return NextResponse.json({ error: 'Invalid function.' }, { status: 400 });
   try {

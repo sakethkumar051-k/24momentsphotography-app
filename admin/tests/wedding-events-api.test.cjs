@@ -3,6 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const originSource = fs.readFileSync(path.join(__dirname, '../lib/request-origin.ts'), 'utf8');
+const originModule = { exports: {} };
+new Function('module', 'exports', ts.transpileModule(originSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText)(originModule, originModule.exports);
 const payload = { weddingId: 'w1', eventId: 'function1', create: true, eventType: 'haldi', date: '2026-10-20', startTime: '10:00', endTime: '13:00', location: 'Studio', notes: '' };
 function setup({ admin = true } = {}) {
   const records = new Map([['weddings/w1', { brideName: 'Bride', groomName: 'Groom', customerName: 'Saved customer', customerPhone: '9876543210' }]]);
@@ -14,6 +17,7 @@ function setup({ admin = true } = {}) {
     'next/server': { NextResponse: { json: (data, options = {}) => ({ data, status: options.status || 200 }) } },
     'firebase-admin/firestore': { FieldValue: { serverTimestamp: () => 'server-time' }, Timestamp: { fromDate: value => value } },
     '@/lib/auth': { verifyAdmin: async () => admin ? { uid: 'owner' } : null }, '@/lib/firebase-admin': { adminDb: db },
+    '@/lib/request-origin': originModule.exports,
   };
   const output = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../app/api/admin/wedding-events/route.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
   const mod = { exports: {} };
