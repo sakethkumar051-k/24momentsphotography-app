@@ -35,10 +35,27 @@ async function ensureAccount(role, index) {
   return user.uid;
 }
 
+const currentIds = new Set();
 for (const role of ['customer', 'photographer', 'videographer', 'team_lead', 'editor']) {
   const created = [];
-  for (let i = 1; i <= 10; i++) created.push(await ensureAccount(role, i));
+  for (let i = 1; i <= 10; i++) {
+    const uid = await ensureAccount(role, i);
+    created.push(uid);
+    currentIds.add(uid);
+  }
   console.log(`${role}: ${created.length} emulator accounts ready`);
 }
-await ensureAccount('admin', 1);
+currentIds.add(await ensureAccount('admin', 1));
 console.log('admin: 1 emulator account ready');
+
+// Auth emulator restarts may leave old Firestore profiles behind. Keep them out
+// of Crew pickers so a tester cannot assign a wedding to a dead test login.
+let staleProfiles = 0;
+const profiles = await db.collection('users').get();
+for (const profile of profiles.docs) {
+  const email = profile.get('email');
+  if (typeof email !== 'string' || !email.endsWith('@demo.24m') || currentIds.has(profile.id)) continue;
+  await profile.ref.update({ isActive: false });
+  staleProfiles++;
+}
+console.log(`Retired ${staleProfiles} stale emulator profiles`);

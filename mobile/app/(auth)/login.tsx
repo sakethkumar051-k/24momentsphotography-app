@@ -137,7 +137,7 @@ export default function LoginScreen() {
                 <Text style={styles.kicker}>THE STUDIO</Text>
                 <Text style={styles.welcomeText}>Welcome back</Text>
                 <Text style={[styles.subtitleText, compact && styles.subtitleTextCompact]}>
-                  Sign in to follow your bookings and cash payments.
+                  Sign in to see your bookings, assignments, and updates.
                 </Text>
 
                 <StaggerFadeIn delay={360} duration={400} offsetY={12}>

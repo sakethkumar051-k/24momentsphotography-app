@@ -26,6 +26,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { Card, GoldButton, OutlineButton } from '../../components/ui';
 import { COLORS, FONTS, ASYNC_STORAGE_KEYS, LEGAL_URLS } from '../../constants';
 import { log } from '@/lib/log';
+import { crewRoleLabel, formatCrewRating } from '../../lib/crew-profile';
 
 export default function PhotographerProfileScreen() {
   const router = useRouter();
@@ -144,8 +145,7 @@ export default function PhotographerProfileScreen() {
     );
   };
 
-  // Allow dynamic reading of rating or default 5.0
-  const avgRating = (userDoc as any)?.rating?.average || '5.0';
+  const avgRating = formatCrewRating((userDoc as any)?.rating);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -162,7 +162,7 @@ export default function PhotographerProfileScreen() {
           </View>
           <Text style={styles.nameLabel}>{userDoc?.name}</Text>
           <View style={styles.roleBadgeWrapper}>
-            <Text style={styles.roleBadgeText}>Photographer</Text>
+            <Text style={styles.roleBadgeText}>{crewRoleLabel(userDoc?.role)}</Text>
           </View>
         </View>
 
@@ -174,7 +174,7 @@ export default function PhotographerProfileScreen() {
           <View style={styles.statCard}>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
               <Text style={styles.statNumber}>{avgRating}</Text>
-              <Ionicons name="star" size={16} color={COLORS.accent} style={{ marginLeft: 4 }} />
+              {avgRating !== '—' ? <Ionicons name="star" size={16} color={COLORS.accent} style={{ marginLeft: 4 }} /> : null}
             </View>
             <Text style={styles.statLabel}>Avg Rating</Text>
           </View>
@@ -324,8 +324,8 @@ const styles = StyleSheet.create({
   avatarInner: { alignItems: 'center', justifyContent: 'center' },
   avatarInitials: { fontSize: 28, fontFamily: FONTS.heading, color: COLORS.accent },
   nameLabel: { fontSize: 22, fontFamily: FONTS.heading, color: COLORS.textPrimary, textAlign: 'center', marginBottom: 10 },
-  roleBadgeWrapper: { backgroundColor: 'rgba(59,130,246,0.15)', borderWidth: 1, borderColor: '#3B82F6', paddingHorizontal: 16, paddingVertical: 4, borderRadius: 20 },
-  roleBadgeText: { fontSize: 12, fontFamily: FONTS.bodyMedium, color: '#3B82F6' },
+  roleBadgeWrapper: { backgroundColor: 'rgba(201,168,76,0.12)', borderWidth: 1, borderColor: COLORS.accent, paddingHorizontal: 16, paddingVertical: 4, borderRadius: 20 },
+  roleBadgeText: { fontSize: 12, fontFamily: FONTS.bodyMedium, color: COLORS.accent },
   statsContainer: { flexDirection: 'row', paddingHorizontal: 20, justifyContent: 'space-between', gap: 8, marginBottom: 20 },
   statCard: { flex: 1, backgroundColor: '#1A1A26', borderRadius: 16, padding: 12, alignItems: 'center', justifyContent: 'center', minHeight: 88 },
   statNumber: { fontSize: 24, fontFamily: FONTS.heading, color: COLORS.accent, marginBottom: 2 },

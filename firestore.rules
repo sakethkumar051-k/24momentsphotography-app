@@ -71,12 +71,20 @@ service cloud.firestore {
     }
 
     // ── wedding events, collection-group scope ─────────────────────────────
-    // The admin Schedule page queries every event across all weddings at once.
-    // Nested `match /weddings/{id}/events/{eventId}` rules do not apply to
-    // collection group queries, so admins need this explicit grant. Writes stay
-    // on the nested rule, which carries the per-role restrictions.
+    // The admin Schedule and crew Jobs screens query events across weddings.
+    // Collection-group queries need this explicit scope; each crew query must
+    // filter by one of the assignment fields below. Writes remain governed by
+    // the nested event rule.
     match /{path=**}/events/{eventId} {
-      allow read: if isAdmin();
+      allow read: if isAdmin()
+        || (isActiveUser() && (
+          resource.data.brideSide.teamLeadId == request.auth.uid
+          || resource.data.groomSide.teamLeadId == request.auth.uid
+          || request.auth.uid in resource.data.brideSide.photographerIds
+          || request.auth.uid in resource.data.brideSide.videographerIds
+          || request.auth.uid in resource.data.groomSide.photographerIds
+          || request.auth.uid in resource.data.groomSide.videographerIds
+        ));
     }
 
     // ── users ──────────────────────────────────────────────────────────────
