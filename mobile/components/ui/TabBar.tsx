@@ -53,6 +53,8 @@ const getLabel: GetTabLabel = (routeName) => {
 };
 
 export default function TabBar(props: any) {
+  const route = props.state.routes[props.state.index]?.name;
+  if (['book', 'wedding-inquiry', 'booking-confirmed', 'wedding-submitted'].includes(route)) return null;
   return (
     <FloatingCircleTabBar
       {...props}

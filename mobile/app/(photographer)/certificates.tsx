@@ -40,7 +40,7 @@ export default function CertificatesScreen() {
       if (!userDoc?.uid) return [];
       const storage = getStorage();
       const listRef = ref(storage, `photographers/${userDoc.uid}/certificates`);
-      try {
+      {
         const result = await listAll(listRef);
         const items = await Promise.all(
           result.items.map(async (itemRef) => {
@@ -54,8 +54,6 @@ export default function CertificatesScreen() {
           })
         );
         return items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-      } catch {
-        return [];
       }
     },
     enabled: !!userDoc?.uid,
@@ -124,7 +122,7 @@ export default function CertificatesScreen() {
           <Ionicons name="ribbon" size={28} color={COLORS.gold} />
         </View>
         <View style={styles.cardContent}>
-          <Text style={styles.cardTitle} numberOfLines={1}>
+          <Text style={styles.cardTitle}>
             {displayName || item.name}
           </Text>
           <Text style={styles.cardDate}>{formatDate(item.createdAt)}</Text>

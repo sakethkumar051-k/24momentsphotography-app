@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOut } from 'firebase/auth';
 import { clientAuth } from '@/lib/firebase-client';
-import { LayoutDashboard, CalendarDays, Camera, Users, HardDrive, BarChart3, Heart, LogOut, Menu, Package, Settings, X, Search, Calendar, Plus, CircleHelp, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, CalendarDays, Camera, Users, HardDrive, BarChart3, Heart, LogOut, Menu, Settings, X, Search, Calendar, Plus, CircleHelp, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { CommandPalette } from '@/components/CommandPalette';
 import StudioGuide from '@/components/studio/StudioGuide';
@@ -19,7 +19,6 @@ const groups = [
   { label: 'YOUR STUDIO', items: [
     { href: '/customers', label: 'Customers', icon: Users },
     { href: '/photographers', label: 'Team members', icon: Camera },
-    { href: '/packages', label: 'Prices & packages', icon: Package },
     { href: '/storage', label: 'Files & equipment', icon: HardDrive },
     { href: '/reports', label: 'Money & reports', icon: BarChart3 },
     { href: '/settings', label: 'Studio settings', icon: Settings },

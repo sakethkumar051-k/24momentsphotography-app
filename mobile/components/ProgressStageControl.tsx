@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
-  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { callFn } from '../lib/callFn';
@@ -42,6 +41,7 @@ export default function ProgressStageControl({
   title = 'LIVE STAGES',
 }: Props) {
   const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const current = progress?.stage ?? 'preparing';
   const currentIdx = PROGRESS_STAGE_ORDER.indexOf(current);
   const nextStage =
@@ -63,6 +63,7 @@ export default function ProgressStageControl({
               stage,
             };
       await callFn('setProgressStage', payload);
+      setExpanded(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not update stage';
       Alert.alert('Stage update failed', msg);
@@ -71,14 +72,14 @@ export default function ProgressStageControl({
     }
   }
 
-  function confirmNext() {
-    if (!nextStage) return;
+  function confirmStage(stage: ProgressStage) {
+    if (stage === current) return;
     Alert.alert(
       'Advance stage?',
-      `Mark as “${PROGRESS_STAGE_LABELS[nextStage]}”? The customer will be notified.`,
+      `Mark as “${PROGRESS_STAGE_LABELS[stage]}”? The customer will be notified.`,
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Advance', onPress: () => setStage(nextStage) },
+        { text: 'Update', onPress: () => setStage(stage) },
       ],
     );
   }
@@ -97,7 +98,8 @@ export default function ProgressStageControl({
       {nextStage && (
         <TouchableOpacity
           style={styles.nextBtn}
-          onPress={confirmNext}
+          onPress={() => confirmStage(nextStage)}
+          accessibilityRole="button"
           disabled={busy}
           activeOpacity={0.85}
         >
@@ -108,12 +110,17 @@ export default function ProgressStageControl({
         </TouchableOpacity>
       )}
 
-      <Text style={styles.jumpHint}>Or jump to a stage</Text>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chipRow}
+      <TouchableOpacity
+        onPress={() => setExpanded(value => !value)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        style={styles.chooseButton}
+        activeOpacity={0.7}
       >
+        <Text style={styles.chooseText}>{expanded ? 'Close stage options' : 'Choose a different stage'}</Text>
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} color={COLORS.accent} size={16} />
+      </TouchableOpacity>
+      {expanded && <View style={styles.chipRow}>
         {PROGRESS_STAGE_ORDER.map((stage) => {
           const active = stage === current;
           const past =
@@ -122,7 +129,9 @@ export default function ProgressStageControl({
             <TouchableOpacity
               key={stage}
               disabled={busy || active}
-              onPress={() => setStage(stage)}
+              onPress={() => confirmStage(stage)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active, disabled: busy || active }}
               style={[
                 styles.chip,
                 active && styles.chipActive,
@@ -141,7 +150,7 @@ export default function ProgressStageControl({
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </View>}
     </View>
   );
 }
@@ -193,22 +202,18 @@ const styles = StyleSheet.create({
   nextBtnText: {
     fontFamily: FONTS.bodySemiBold,
     fontSize: 13,
+    flexShrink: 1,
+    textAlign: 'center',
     color: '#1a1408',
   },
-  jumpHint: {
-    fontFamily: FONTS.body,
-    fontSize: 11,
-    color: COLORS.textTertiary,
-    marginBottom: 8,
-  },
-  chipRow: {
-    gap: 8,
-    paddingRight: 8,
-  },
+  chooseButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44 },
+  chooseText: { fontFamily: FONTS.bodyMedium, fontSize: 13, color: COLORS.accent, flex: 1 },
+  chipRow: { gap: 8, paddingTop: 8 },
   chip: {
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
+    paddingVertical: 12,
+    minHeight: 44,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.1)',
     backgroundColor: 'rgba(255,255,255,0.03)',
@@ -222,7 +227,7 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontFamily: FONTS.body,
-    fontSize: 11,
+    fontSize: 13,
     color: COLORS.textSecondary,
   },
   chipTextActive: {

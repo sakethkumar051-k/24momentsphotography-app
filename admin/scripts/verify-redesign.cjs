@@ -175,7 +175,7 @@ const output = path.resolve(__dirname, '../../output/admin-redesign');
   }
   for (const width of (process.env.VERIFY_ONLY ? [] : [1440, 390])) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
-    for (const route of ['/', '/bookings', '/weddings', '/new', '/packages', '/schedule', '/customers', '/photographers', '/storage', '/reports', '/settings']) {
+    for (const route of ['/', '/bookings', '/weddings', '/new', '/schedule', '/customers', '/photographers', '/storage', '/reports', '/settings']) {
       console.log(`Checking ${width}px ${route}`);
       await page.goto(base + route, { waitUntil: 'domcontentloaded', timeout: 60000 });
       await page.waitForTimeout(2200);

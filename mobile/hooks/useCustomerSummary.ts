@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   collection,
   getDocs,
@@ -112,7 +114,7 @@ export function useCustomerSummary() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
 
-  return useQuery<CustomerSummary>({
+  const result = useQuery<CustomerSummary>({
     queryKey: ['customerSummary', uid],
     enabled: !!uid,
     staleTime: 30_000,
@@ -230,4 +232,8 @@ export function useCustomerSummary() {
       };
     },
   });
+  useFocusEffect(useCallback(() => {
+    if (uid) void result.refetch();
+  }, [uid, result.refetch]));
+  return result;
 }

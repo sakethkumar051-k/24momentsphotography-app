@@ -119,3 +119,12 @@ export function locationError(input: string, min = 3): string | null {
   if (t.length < min) return `Enter a location (at least ${min} characters)`;
   return null;
 }
+
+/** Combine the two native pickers using the phone's local timezone. */
+export function bookingDateTime(date: Date, time: Date, now = new Date()): Date | null {
+  const combined = new Date(
+    date.getFullYear(), date.getMonth(), date.getDate(),
+    time.getHours(), time.getMinutes(),
+  );
+  return combined.getTime() > now.getTime() ? combined : null;
+}

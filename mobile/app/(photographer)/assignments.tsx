@@ -13,11 +13,10 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
   collection,
   onSnapshot,
-  orderBy,
   query,
   where,
   getDocs,
@@ -56,11 +55,13 @@ const STATUS_COLOR: Record<WorkAssignmentStatus, string> = {
 export default function AssignmentsScreen() {
   const { user, userDoc } = useAuth();
   const router = useRouter();
+  const params = useLocalSearchParams<{ view?: string }>();
   const [assignments, setAssignments] = useState<WorkAssignmentDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [view, setView] = useState<'active' | 'completed'>('active');
+  const [view, setView] = useState<'active' | 'completed'>(params.view === 'completed' ? 'completed' : 'active');
+  useEffect(() => { setView(params.view === 'completed' ? 'completed' : 'active'); }, [params.view]);
   const busyIds = useRef(new Set<string>());
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const [logTarget, setLogTarget] = useState<WorkAssignmentDocument | null>(
@@ -74,7 +75,6 @@ export default function AssignmentsScreen() {
     const q = query(
       collection(db, 'workAssignments'),
       where('assigneeUid', '==', user.uid),
-      orderBy('workDate', 'asc'),
     );
     const unsub = onSnapshot(
       q,

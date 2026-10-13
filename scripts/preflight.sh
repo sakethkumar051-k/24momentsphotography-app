@@ -40,7 +40,8 @@ step "1/6  Verify dependencies"
 
 [[ -d admin/node_modules ]] || fail "admin/node_modules missing — run 'npm ci' in admin/"
 [[ -d mobile/node_modules ]] || fail "mobile/node_modules missing — run 'npm ci' in mobile/"
-ok "node_modules present in admin + mobile"
+[[ -d functions/node_modules ]] || fail "functions/node_modules missing — run 'npm ci' in functions/"
+ok "node_modules present in admin, mobile, and functions"
 
 # ─── 2. Type-check both apps ─────────────────────────────
 step "2/6  Type-check"
@@ -59,6 +60,13 @@ else
   fail "mobile type-check failed"
 fi
 
+if functions/node_modules/.bin/tsc --noEmit -p functions > /tmp/functions-tsc.log 2>&1; then
+  ok "functions type-check"
+else
+  cat /tmp/functions-tsc.log
+  fail "functions type-check failed"
+fi
+
 # ─── 3. Unit tests ───────────────────────────────────────
 step "3/6  Unit tests"
 
@@ -68,6 +76,14 @@ if node --experimental-strip-types --test admin/tests/*.test.mjs admin/tests/*.t
 else
   cat /tmp/admin-tests.log
   fail "admin unit tests failed"
+fi
+
+if node --test mobile/tests/*.test.cjs > /tmp/mobile-tests.log 2>&1; then
+  PASSED=$(grep -E '^ℹ pass' /tmp/mobile-tests.log | tail -1 | awk '{print $3}')
+  ok "mobile unit tests · ${PASSED:-?} pass"
+else
+  cat /tmp/mobile-tests.log
+  fail "mobile unit tests failed"
 fi
 
 # ─── 4. Forbidden patterns ───────────────────────────────

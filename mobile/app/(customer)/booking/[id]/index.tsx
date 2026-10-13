@@ -39,6 +39,7 @@ import LifecycleIndicator from '../../../../components/LifecycleIndicator';
 import FeedbackForm from '../../../../components/FeedbackForm';
 import ChangeRequestCard from '../../../../components/ChangeRequestCard';
 import { bookingNextStep } from '../../../../lib/nextStep';
+import { serviceTypeLabel } from '../../../../lib/serviceTypeLabel';
 import {
   COLORS,
   FONTS,
@@ -320,7 +321,7 @@ export default function BookingDetailsScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <ScreenHeader
-          title={`${SERVICE_TYPE_LABELS[booking.serviceType]} Session`}
+          title={serviceTypeLabel(booking.serviceType)}
           onBack={() => router.back()}
         />
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -356,7 +357,7 @@ export default function BookingDetailsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScreenHeader
-        title={`${SERVICE_TYPE_LABELS[booking.serviceType]} Session`}
+        title={serviceTypeLabel(booking.serviceType)}
         onBack={() => router.back()}
         rightAction={
           <TouchableOpacity
@@ -410,7 +411,7 @@ export default function BookingDetailsScreen() {
           <View style={styles.detailRow}>
             <Ionicons name="camera" size={16} color={COLORS.accent} />
             <Text style={styles.detailTitle}>Service</Text>
-            <Text style={styles.detailValue}>{SERVICE_TYPE_LABELS[booking.serviceType]}</Text>
+            <Text style={styles.detailValue}>{serviceTypeLabel(booking.serviceType)}</Text>
           </View>
           {booking.cameraCount ? (
             <View style={styles.detailRow}>
@@ -625,7 +626,7 @@ export default function BookingDetailsScreen() {
         </Card>
 
         <HelpCard
-          context={`my ${SERVICE_TYPE_LABELS[booking.serviceType]} booking #${booking.id.substring(0, 8).toUpperCase()}`}
+          context={`my ${serviceTypeLabel(booking.serviceType)} booking #${booking.id.substring(0, 8).toUpperCase()}`}
           style={styles.helpBlock}
         />
 

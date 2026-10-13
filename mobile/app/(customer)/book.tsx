@@ -22,7 +22,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { db } from '../../lib/firebase';
-import { locationError, phoneError } from '../../lib/validators';
+import { bookingDateTime, locationError, phoneError } from '../../lib/validators';
 import { useAuth } from '../../hooks/useAuth';
 import { callFn } from '../../lib/callFn';
 import { ScreenHeader, GoldButton, GlassView, ServiceTypeIcon } from '../../components/ui';
@@ -102,7 +102,13 @@ export default function BookScreen() {
 
   const handleNext = () => {
     if (step === 1 && canProceedStep1) setStep(2);
-    else if (step === 2 && canProceedWhen) setStep(3);
+    else if (step === 2 && canProceedWhen) {
+      if (!bookingDateTime(eventDate!, eventTime!)) {
+        Alert.alert('Choose a future time', 'Select a date and time that has not passed.');
+        return;
+      }
+      setStep(3);
+    }
     else if (step === 3 && canProceedWhere) setStep(4);
     else if (step === 4) setStep(5);
   };
@@ -110,6 +116,12 @@ export default function BookScreen() {
   const handleSubmit = async () => {
     if (loading) return;
     if (!userDoc?.uid || !serviceType || !eventDate || !eventTime || !location) return;
+    const dateCombined = bookingDateTime(eventDate, eventTime);
+    if (!dateCombined) {
+      Alert.alert('Choose a future time', 'The selected date and time has passed. Please choose another time.');
+      setStep(2);
+      return;
+    }
     const locErr = locationError(location, 5);
     if (locErr) {
       Alert.alert('Check the location', locErr);
@@ -126,14 +138,6 @@ export default function BookScreen() {
 
     setLoading(true);
     try {
-      const dateCombined = new Date(
-        eventDate.getFullYear(),
-        eventDate.getMonth(),
-        eventDate.getDate(),
-        eventTime.getHours(),
-        eventTime.getMinutes()
-      );
-
       const bookingData = {
         customerId: userDoc.uid,
         customerName: userDoc.name,
@@ -845,11 +849,14 @@ const styles = StyleSheet.create({
   cameraRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    justifyContent: 'space-between',
+    rowGap: 8,
   },
   cameraChip: {
+    width: '31.5%',
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,

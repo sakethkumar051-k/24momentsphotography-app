@@ -329,7 +329,7 @@ input[type=checkbox], input[type=radio] { accent-color: #C9A84C; width: 18px; he
 .studio-art-frame { display: flex; align-items: center; gap: 17px; padding: 24px; background: #272113; color: #D8C18A; border: 7px solid #17171B; outline: 1px solid #5C4F2F; transform: rotate(-7deg); box-shadow: 8px 10px 0 #19160E; border-radius: 4px; }
 .studio-art-frame span { font-family: var(--font-newsreader), serif; font-size: 22px; line-height: 1.2; }
 .studio-art-dot { width: 28px; height: 28px; border-radius: 50%; background: #C9A84C; position: absolute; right: 0; bottom: 15px; }
-.studio-quick-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; }
+.studio-quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; }
 .studio-quick-card { display: flex; flex-direction: column; position: relative; background: #121214; border: 1px solid #29292F; border-radius: 16px; padding: 22px 20px; transition: transform .15s, box-shadow .15s; }
 .studio-quick-card:hover { transform: translateY(-3px); box-shadow: 0 8px 20px #00000035; }
 .studio-quick-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: #242015; color: #D2BB82; margin-bottom: 20px; }

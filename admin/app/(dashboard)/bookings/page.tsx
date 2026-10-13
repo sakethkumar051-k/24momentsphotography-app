@@ -53,7 +53,6 @@ import { BookingInstallmentsPanel } from '@/components/BookingInstallmentsPanel'
 import RecordPaymentDialog from '@/components/RecordPaymentDialog';
 import RecordCashButton from '@/components/RecordCashButton';
 import BookingDeliveryPanel from '@/components/BookingDeliveryPanel';
-import PackagePicker from '@/components/PackagePicker';
 import AdminTopbar from '@/components/ui/AdminTopbar';
 import {
   Search,
@@ -3425,23 +3424,7 @@ function QuotationSection({
           {statusBadge}
         </div>
 
-        {!isLocked && (
-          <div className="flex justify-end">
-            <PackagePicker
-              kind="booking"
-              onPick={(pkg) => {
-                setLines(
-                  pkg.lineItems.map((li) => ({
-                    label: li.label,
-                    rupees: String(paiseToRupees(li.amount)),
-                  })),
-                );
-                if (!notes.trim() && pkg.description) setNotes(pkg.description);
-                onToast(`Filled from "${pkg.name}" — edit anything you need`, 'success');
-              }}
-            />
-          </div>
-        )}
+
 
         {isLocked && quotation && (
           <div className="space-y-2 text-sm">

@@ -1,139 +1,51 @@
-import React from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet,
-  RefreshControl,
-} from 'react-native';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import React, { useCallback } from 'react';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { db } from '../../lib/firebase';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../hooks/useAuth';
 import { StatusBadge } from '../../components/StatusBadge';
 import { SkeletonList } from '../../components/SkeletonCard';
-import { COLORS, SERVICE_TYPE_LABELS, formatDate } from '../../constants';
-import type { BookingDocument } from '../../types';
+import { COLORS, formatDate } from '../../constants';
+import { useScreenLayout } from '../../lib/layout';
+
+import { fetchCrewHistory, type HistoryItem } from '../../lib/crew-history';
 
 export default function HistoryScreen() {
   const { userDoc } = useAuth();
-
-  const {
-    data: bookings,
-    isLoading,
-    isError,
-    refetch,
-    isRefetching,
-  } = useQuery({
-    queryKey: ['photographer-history', userDoc?.uid],
-    queryFn: async () => {
-      if (!userDoc?.uid) return [];
-      const q = query(
-        collection(db, 'bookings'),
-        where('assignedPhotographerId', '==', userDoc.uid),
-        where('status', 'in', ['completed', 'delivered'])
-      );
-      const snap = await getDocs(q);
-      const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as BookingDocument));
-      docs.sort((a, b) => {
-        const aTime = a.eventDate?.toDate?.()?.getTime() ?? 0;
-        const bTime = b.eventDate?.toDate?.()?.getTime() ?? 0;
-        return bTime - aTime;
-      });
-      return docs;
-    },
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const layout = useScreenLayout();
+  const { data: jobs = [], isLoading, isError, refetch, isRefetching } = useQuery<HistoryItem[]>({
+    queryKey: ['crew-history', userDoc?.uid, userDoc?.role],
     enabled: !!userDoc?.uid,
+    queryFn: () => fetchCrewHistory(userDoc!.uid, userDoc!.role),
   });
-
-  if (isLoading) {
-    return (
-      <View style={styles.container}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>History</Text>
-        </View>
-        <SkeletonList count={3} />
-      </View>
-    );
-  }
-
-  if (isError) {
-    return (
-      <View style={styles.container}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>History</Text>
-        </View>
-        <View style={styles.centerContent}>
-          <Ionicons name="cloud-offline-outline" size={56} color={COLORS.textSecondary} />
-          <Text style={styles.errorTitle}>Could not load history</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={() => refetch()}>
-            <Text style={styles.retryButtonText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  }
-
-  const renderItem = ({ item }: { item: BookingDocument }) => {
-    const eventDate = item.eventDate?.toDate?.() ?? new Date();
-    return (
-      <View style={styles.card}>
-        <View style={styles.cardHeader}>
-          <Text style={styles.cardTitle}>{SERVICE_TYPE_LABELS[item.serviceType]}</Text>
-          <StatusBadge status={item.status} />
-        </View>
-        <View style={styles.cardDetails}>
-          <View style={styles.detailRow}>
-            <Ionicons name="person-outline" size={14} color={COLORS.textSecondary} />
-            <Text style={styles.detailText}>{item.customerName}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Ionicons name="calendar-outline" size={14} color={COLORS.textSecondary} />
-            <Text style={styles.detailText}>{formatDate(eventDate)}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Ionicons name="location-outline" size={14} color={COLORS.textSecondary} />
-            <Text style={styles.detailText} numberOfLines={1}>{item.eventLocation}</Text>
-          </View>
-        </View>
-      </View>
-    );
-  };
-
+  useFocusEffect(useCallback(() => { if (userDoc?.uid) void refetch(); }, [userDoc?.uid, refetch]));
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <Text style={styles.headerTitle}>History</Text>
-        <Text style={styles.headerSubtitle}>
-          {bookings?.length ?? 0} completed job{(bookings?.length ?? 0) !== 1 ? 's' : ''}
-        </Text>
+        <Text style={styles.headerSubtitle}>{jobs.length} completed {jobs.length === 1 ? 'job' : 'jobs'}</Text>
       </View>
-      <FlatList
-        data={bookings}
-        keyExtractor={(item) => item.id}
-        renderItem={renderItem}
-        contentContainerStyle={
-          bookings?.length === 0 ? styles.emptyContainer : styles.listContent
-        }
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefetching}
-            onRefresh={refetch}
-            tintColor={COLORS.gold}
-            colors={[COLORS.gold]}
-          />
-        }
-        ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <Ionicons name="time-outline" size={64} color={COLORS.textSecondary} />
-            <Text style={styles.emptyTitle}>No completed jobs yet</Text>
-            <Text style={styles.emptySubtitle}>
-              Your completed assignments will appear here
-            </Text>
+      {isLoading ? <SkeletonList count={3} /> : isError ? <View style={styles.centerContent}>
+        <Ionicons name="cloud-offline-outline" size={48} color={COLORS.textSecondary} />
+        <Text style={styles.errorTitle}>Could not load history</Text>
+        <TouchableOpacity style={styles.retryButton} onPress={() => void refetch()}><Text style={styles.retryButtonText}>Try again</Text></TouchableOpacity>
+      </View> : <FlatList data={jobs} keyExtractor={item => item.id}
+        contentContainerStyle={[styles.listContent, { paddingBottom: layout.tabClear + 24 }, jobs.length === 0 && styles.emptyContainer]}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={COLORS.accent} />}
+        renderItem={({ item }) => <TouchableOpacity style={styles.card} activeOpacity={0.85} onPress={() => router.push(item.href as never)} accessibilityRole="button" accessibilityLabel={`Open ${item.title}, ${item.subtitle}`}>
+          <View style={styles.cardHeader}><Text style={styles.cardTitle}>{item.title}</Text><StatusBadge status={item.status} /></View>
+          <View style={styles.cardDetails}>
+            <View style={styles.detailRow}><Ionicons name="person-outline" size={16} color={COLORS.accent} /><Text style={styles.detailText}>{item.subtitle}</Text></View>
+            <View style={styles.detailRow}><Ionicons name="calendar-outline" size={16} color={COLORS.accent} /><Text style={styles.detailText}>{item.date ? formatDate(item.date) : 'Date not set'}</Text></View>
+            {!!item.location && <View style={styles.detailRow}><Ionicons name="location-outline" size={16} color={COLORS.accent} /><Text style={styles.detailText}>{item.location}</Text></View>}
           </View>
-        }
-      />
+        </TouchableOpacity>}
+        ListEmptyComponent={<View style={styles.emptyState}><Ionicons name="time-outline" size={56} color={COLORS.accent} /><Text style={styles.emptyTitle}>No completed jobs yet</Text><Text style={styles.emptySubtitle}>Finished shoots and edits will appear here.</Text></View>}
+      />}
     </View>
   );
 }

@@ -107,7 +107,8 @@ export default function WeddingDetailScreen() {
       (snap) => {
         if (cancelled) return;
         if (snap.exists()) {
-          setWedding({ id: snap.id, ...snap.data() } as WeddingDocument);
+          const data = snap.data();
+          setWedding({ id: snap.id, ...data, primaryLocation: data.primaryLocation || data.eventLocation || '' } as WeddingDocument);
         } else {
           Alert.alert('Not found', 'Wedding not found');
           router.back();
@@ -362,7 +363,8 @@ function WeddingHero({ wedding }: { wedding: WeddingDocument }) {
         <TouchableOpacity
           onPress={() => openMaps(wedding.primaryLocation)}
           accessibilityRole="button"
-          accessibilityLabel="Open venue in maps"
+          disabled={!wedding.primaryLocation}
+          accessibilityLabel={wedding.primaryLocation ? 'Open venue in maps' : 'Wedding date'}
         >
           <Text style={styles.heroLocation} numberOfLines={2}>
             {wedding.primaryLocation}
@@ -729,9 +731,11 @@ function UnlockedView({
         <TouchableOpacity
           onPress={() => openMaps(wedding.primaryLocation)}
           accessibilityRole="button"
+          disabled={!wedding.primaryLocation}
+          accessibilityLabel={wedding.primaryLocation ? 'Open venue in maps' : 'Wedding date'}
         >
           <Text style={styles.slimMeta} numberOfLines={2}>
-            {date ? formatDate(date) : 'Date TBC'} · {wedding.primaryLocation}
+            {date ? formatDate(date) : 'Date to be confirmed'}{wedding.primaryLocation ? ` · ${wedding.primaryLocation}` : ''}
           </Text>
         </TouchableOpacity>
         {(wedding.brideSideContact || wedding.groomSideContact) && (
@@ -1076,11 +1080,8 @@ function EventCard({
       >
         <View style={styles.eventHead}>
           <Ionicons name={iconName} size={18} color={COLORS.accent} />
-          <Text style={styles.eventName} numberOfLines={1}>
+          <Text style={styles.eventName}>
             {event.customLabel || WEDDING_EVENT_FULL_LABELS[event.eventType]}
-          </Text>
-          <Text style={styles.eventStatusPill}>
-            {WEDDING_EVENT_STATUS_LABELS[event.status]}
           </Text>
           <Ionicons
             name={expanded ? 'chevron-up' : 'chevron-down'}
@@ -1088,11 +1089,16 @@ function EventCard({
             color={COLORS.textSecondary}
           />
         </View>
+        <View style={styles.eventStatusRow}>
+          <Text style={styles.eventStatusPill}>
+            {WEDDING_EVENT_STATUS_LABELS[event.status]}
+          </Text>
+        </View>
         <Text style={styles.eventMeta}>
           {date ? formatDate(date) : 'Date not fixed'}
           {event.startTime && event.endTime ? ` · ${event.startTime}–${event.endTime}` : ''}
         </Text>
-        <Text style={styles.eventMeta} numberOfLines={1}>
+        <Text style={styles.eventMeta}>
           {event.location}
         </Text>
       </TouchableOpacity>
@@ -1497,7 +1503,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
     flexWrap: 'nowrap',
   },
-  journeyStep: { alignItems: 'center', flex: 1, minWidth: 0 },
+  journeyStep: { alignItems: 'center', width: 58, flexShrink: 1 },
   journeyDot: {
     width: 22,
     height: 22,
@@ -1524,7 +1530,7 @@ const styles = StyleSheet.create({
   },
   journeyLabel: {
     marginTop: 6,
-    fontSize: 12.5,
+    fontSize: 11,
     color: COLORS.textTertiary,
     fontFamily: FONTS.bodyMedium,
     textAlign: 'center',
@@ -1756,9 +1762,15 @@ const styles = StyleSheet.create({
   },
   eventName: {
     flex: 1,
+    flexShrink: 1,
     fontFamily: FONTS.headingMedium,
     color: COLORS.textPrimary,
     fontSize: 15,
+    lineHeight: 21,
+  },
+  eventStatusRow: {
+    alignItems: 'flex-start',
+    marginBottom: 8,
   },
   eventStatusPill: {
     fontFamily: FONTS.bodySemiBold,

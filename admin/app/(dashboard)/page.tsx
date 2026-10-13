@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Plus, CalendarDays, ArrowRight, CheckCircle2, Heart, Package, Clock, MapPin, Camera, RefreshCw } from 'lucide-react';
+import { Plus, CalendarDays, ArrowRight, CheckCircle2, Heart, Clock, MapPin, Camera, RefreshCw } from 'lucide-react';
 import AdminTopbar from '@/components/ui/AdminTopbar';
 import ChangeRequestInbox from '@/components/ChangeRequestInbox';
 import { adminGet } from '@/lib/admin-fetch';
@@ -93,7 +93,7 @@ export default function DashboardPage() {
     <div className="studio-content-wrap">
       <section className="studio-welcome"><div><span className="studio-kicker">LET’S MAKE TODAY SIMPLE</span><h2>Your studio.<br /><em>Everything in hand.</em></h2><p>Add a job, check your team, or finish one small task.<br className="hidden sm:block" /> Start with what you need to do.</p></div><div className="studio-welcome-art" aria-hidden="true"><div className="studio-art-frame"><Camera size={44} strokeWidth={1.2} /><span>Make room for<br />the moments.</span></div><div className="studio-art-dot" /></div></section>
       <div className="studio-quick-grid">
-        {[{ href: '/new', title: 'Add a booking', sub: 'Customer, date, and place', icon: Plus, primary: true }, { href: '/schedule', title: 'Check the calendar', sub: 'See upcoming work', icon: CalendarDays }, { href: '/weddings', title: 'Manage a wedding', sub: 'Functions, team, and delivery', icon: Heart }, { href: '/packages', title: 'Set your prices', sub: 'Save a package for next time', icon: Package }].map(({ href, title, sub, icon: Icon, primary }) => <Link key={href} href={href} className={`studio-quick-card ${primary ? 'primary' : ''}`}><span className="studio-quick-icon"><Icon size={24} /></span><strong>{title}</strong><small>{sub}</small><ArrowRight size={19} className="studio-quick-arrow" /></Link>)}
+        {[{ href: '/new', title: 'Add a booking', sub: 'Customer, date, and place', icon: Plus, primary: true }, { href: '/schedule', title: 'Check the calendar', sub: 'See upcoming work', icon: CalendarDays }, { href: '/weddings', title: 'Manage a wedding', sub: 'Functions, team, and delivery', icon: Heart }].map(({ href, title, sub, icon: Icon, primary }) => <Link key={href} href={href} className={`studio-quick-card ${primary ? 'primary' : ''}`}><span className="studio-quick-icon"><Icon size={24} /></span><strong>{title}</strong><small>{sub}</small><ArrowRight size={19} className="studio-quick-arrow" /></Link>)}
       </div>
       {isError ? <div className="studio-error" role="alert">We couldn’t load your studio. Your information is still saved.<button onClick={() => refetch()}><RefreshCw size={16} /> Try again</button></div> : isLoading ? <div className="studio-loading" role="status">Loading your studio…</div> : <>
         <div className="studio-summary"><div><span className="studio-summary-dot" /><strong>{active}</strong><span>open jobs</span></div><div><Clock size={18} /><strong>{tasks.length}</strong><span>things to check</span></div><Link href="/reports"><strong>{money(outstanding)}</strong><span>balance to collect</span><ArrowRight size={17} /></Link></div>

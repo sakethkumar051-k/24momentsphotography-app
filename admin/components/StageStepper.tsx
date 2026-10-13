@@ -30,7 +30,7 @@ function nextStage(stage: ProgressStage | undefined): ProgressStage | null {
   return PROGRESS_STAGE_ORDER[i + 1];
 }
 
-export function StageStepper({ progress, target, onToast, nativePicker = false, onUpdated }: Props) {
+export function StageStepper({ progress, target, onToast, nativePicker = true, onUpdated }: Props) {
   const [updating, setUpdating] = useState(false);
   const [picker, setPicker] = useState(false);
   const current = progress?.stage;

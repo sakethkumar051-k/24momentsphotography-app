@@ -11,7 +11,7 @@ assertQaSeedTarget(
 const require = createRequire(import.meta.url);
 const { initializeApp, deleteApp } = require('firebase/app');
 const { getAuth, connectAuthEmulator, signInWithEmailAndPassword, signOut } = require('firebase/auth');
-const { getFirestore, connectFirestoreEmulator, doc, getDoc } = require('firebase/firestore');
+const { getFirestore, connectFirestoreEmulator, doc, getDoc, collection, collectionGroup, query, where, getDocs } = require('firebase/firestore');
 const app = initializeApp({ apiKey: 'demo-key', projectId: process.env.FIREBASE_PROJECT_ID });
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -34,9 +34,27 @@ try {
       if (!profile.exists() || profile.data().role !== role) {
         throw new Error(`${email}: role profile is missing or unreadable`);
       }
+      await getDocs(query(collection(db, 'notifications'), where('userId', '==', user.uid)));
+      if (role === 'customer') {
+        const weddings = await getDocs(query(collection(db, 'weddings'), where('customerId', '==', user.uid)));
+        if (weddings.empty) throw new Error(`${email}: no seeded wedding to test`);
+        await getDocs(query(collection(db, 'bookings'), where('customerId', '==', user.uid)));
+      } else if (role !== 'admin') {
+        const work = await getDocs(query(collection(db, 'workAssignments'), where('assigneeUid', '==', user.uid)));
+        if (work.empty) throw new Error(`${email}: no seeded assignment to test`);
+        if (role !== 'editor') {
+          const field = { photographer: 'brideSide.photographerIds', videographer: 'brideSide.videographerIds', team_lead: 'brideSide.teamLeadId' }[role];
+          const events = await getDocs(query(collectionGroup(db, 'events'), where(field, role === 'team_lead' ? '==' : 'array-contains', user.uid)));
+          if (events.empty) throw new Error(`${email}: no seeded function to test`);
+          await getDoc(events.docs[0].ref);
+        }
+      } else {
+        await getDocs(collection(db, 'users'));
+        await getDocs(collectionGroup(db, 'events'));
+      }
       await signOut(auth);
     }
-    console.log(`${role}: ${count}/${count} sign-ins and profile reads passed`);
+    console.log(`${role}: ${count}/${count} sign-ins, app data, notifications, and permission reads passed`);
   }
 } finally {
   await deleteApp(app);

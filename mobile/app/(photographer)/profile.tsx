@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -11,7 +11,8 @@ import {
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { fetchCrewHistory } from '../../lib/crew-history';
 import { StaggerFadeIn } from '../../components/auth/AuthEntrance';
 import { doc, updateDoc, serverTimestamp, collection, query, where, getCountFromServer } from 'firebase/firestore';
 import { sendPasswordResetEmail } from 'firebase/auth';
@@ -43,20 +44,13 @@ export default function PhotographerProfileScreen() {
     setPhone(userDoc?.phone || '');
   }, [editing, userDoc?.name, userDoc?.phone]);
 
-  const { data: totalJobs = 0 } = useQuery({
-    queryKey: ['photographer-completed-jobs', userDoc?.uid],
-    queryFn: async () => {
-      if (!userDoc?.uid) return 0;
-      const q = query(
-        collection(db, 'bookings'), 
-        where('assignedPhotographerId', '==', userDoc.uid),
-        where('status', 'in', ['completed', 'delivered'])
-      );
-      const snap = await getCountFromServer(q);
-      return snap.data().count;
-    },
+  const { data: history, isError: historyError, refetch: refreshHistory } = useQuery({
+    queryKey: ['crew-history', userDoc?.uid, userDoc?.role],
+    queryFn: () => fetchCrewHistory(userDoc!.uid, userDoc!.role),
     enabled: !!userDoc?.uid,
   });
+  useFocusEffect(useCallback(() => { if (userDoc?.uid) void refreshHistory(); }, [userDoc?.uid, refreshHistory]));
+  const totalJobs = historyError || !history ? '—' : history.length;
 
   const { data: certsCount = 0 } = useQuery({
     queryKey: ['photographer-certs-count', userDoc?.uid],
@@ -110,9 +104,9 @@ export default function PhotographerProfileScreen() {
     if (!userDoc?.email) return;
     try {
       await sendPasswordResetEmail(auth, userDoc.email);
-      Alert.alert('Email Sent', 'Instructions to reset your password have been securely dispatched to your inbox.');
+      Alert.alert('Email Sent', 'Check your inbox for a link to reset your password.');
     } catch {
-      Alert.alert('Error', 'We could not send a password reset protocol at this time.');
+      Alert.alert('Error', 'Could not send the reset email. Please try again.');
     }
   };
 

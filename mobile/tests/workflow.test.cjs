@@ -11,6 +11,18 @@ function load() {
 }
 const workflow = load();
 const stamp = (date) => ({ toDate: () => new Date(date) });
+test('crew jobs keep overdue work, put live jobs first, and move closed events to history', () => {
+  const events = [
+    { id: 'cancelled', status: 'cancelled', eventDate: stamp('2026-10-26') },
+    { id: 'done', status: 'completed', eventDate: stamp('2026-10-25') },
+    { id: 'next', status: 'team_assigned', eventDate: stamp('2026-10-20') },
+    { id: 'old', status: 'scheduled', eventDate: stamp('2026-09-01') },
+    { id: 'live', status: 'in_progress', eventDate: stamp('2026-10-13') },
+    { id: 'delivered', status: 'delivered', eventDate: stamp('2026-10-12') },
+  ];
+  assert.deepEqual(workflow.crewEventList(events, 'active').map(e => e.id), ['live', 'old', 'next']);
+  assert.deepEqual(workflow.crewEventList(events, 'completed').map(e => e.id), ['done', 'delivered']);
+});
 test('active daily work excludes completed items and keeps undated work visible last', () => {
   assert.equal(typeof workflow.groupAssignments, 'function');
   const groups = workflow.groupAssignments([
@@ -42,4 +54,10 @@ test('hours reject partial numbers and enforce the supported range', () => {
   for (const bad of ['4abc', '1e1', '', 'Infinity', '0.4', '24.1']) assert.equal(workflow.parseWorkHours(bad), null);
   assert.equal(workflow.parseWorkHours(' 4.5 '), 4.5);
   assert.equal(workflow.parseWorkHours('24'), 24);
+});
+test('wedding countdown uses local calendar days on every screen', () => {
+  assert.equal(typeof workflow.calendarDaysUntil, 'function');
+  assert.equal(workflow.calendarDaysUntil(new Date(2026, 9, 25, 0), new Date(2026, 9, 13, 23, 59)), 12);
+  assert.equal(workflow.calendarDaysUntil(new Date(2026, 9, 13, 22), new Date(2026, 9, 13, 8)), 0);
+  assert.equal(workflow.calendarDaysUntil(null), null);
 });

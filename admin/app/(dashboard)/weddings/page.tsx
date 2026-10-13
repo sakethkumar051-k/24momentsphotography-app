@@ -16,6 +16,7 @@ import {
 import { callFn } from '@/lib/call-fn';
 import { clientDb } from '@/lib/firebase-client';
 import { useAdminAuthUid } from '@/hooks/useAdminAuthUid';
+import { calendarDaysUntil } from '@/lib/calendar-days';
 import { reviveTimestamps } from '@/lib/revive-timestamps';
 import { adminGet } from '@/lib/admin-fetch';
 import { weddingWorkflow } from '@/lib/wedding-workflow';
@@ -33,7 +34,6 @@ import { WeddingGearPanel } from '@/components/WeddingGearPanel';
 import { LifecycleStepper } from '@/components/LifecycleStepper';
 import { EventDeliveryPanel } from '@/components/EventDeliveryPanel';
 import EventCrewChat from '@/components/EventCrewChat';
-import PackagePicker from '@/components/PackagePicker';
 import RecordPaymentDialog from '@/components/RecordPaymentDialog';
 import RecordCashButton from '@/components/RecordCashButton';
 import { weddingPaymentSummary } from '@/lib/payment-math';
@@ -154,7 +154,7 @@ function useWeddings() {
         throw new Error(body?.error || `Failed to load weddings (${res.status})`);
       }
       const json = (await res.json()) as { weddings: unknown[] };
-      return reviveTimestamps(json.weddings) as WeddingDocument[];
+      return (reviveTimestamps(json.weddings) as WeddingDocument[]).map(wedding => ({ ...wedding, primaryLocation: wedding.primaryLocation || (wedding as WeddingDocument & { eventLocation?: string }).eventLocation || '' }));
     },
   });
 }
@@ -620,7 +620,8 @@ function WeddingDetail({
       doc(clientDb, 'weddings', wedding.id),
       (snap) => {
         if (snap.exists()) {
-          setLive({ id: snap.id, ...snap.data() } as WeddingDocument);
+          const data = snap.data();
+          setLive({ id: snap.id, ...data, primaryLocation: data.primaryLocation || data.eventLocation || '' } as WeddingDocument);
         }
       },
     );
@@ -646,7 +647,7 @@ function WeddingDetail({
   // Hero KPIs
   const eventDate = live.weddingDate?.toDate?.();
   const daysToEvent = eventDate
-    ? Math.max(0, Math.ceil((eventDate.getTime() - Date.now()) / 86400000))
+    ? Math.max(0, calendarDaysUntil(eventDate) ?? 0)
     : null;
   const payment = weddingPaymentSummary({
     totalPaise: live.quotation?.totalAmount ?? 0,
@@ -1002,7 +1003,7 @@ function OverviewTab({
                   ? String(
                       Math.max(
                         0,
-                        Math.ceil((date.getTime() - Date.now()) / 86400000),
+                        calendarDaysUntil(date) ?? 0,
                       ),
                     )
                   : '—'
@@ -1922,28 +1923,7 @@ function QuotationTab({
               <span className="text-[11px]" style={{ color: '#A1A1AC' }}>
                 {events.length} {events.length === 1 ? 'event' : 'events'}
               </span>
-              {events.length > 0 && status !== 'accepted' && (
-                <PackagePicker
-                  kind="wedding"
-                  onPick={(pkg) => {
-                    // Line items fill the event rows in order; anything left over
-                    // stays blank so the admin can see what still needs a price.
-                    setPrices((prev) => {
-                      const next = { ...prev };
-                      events.forEach((e, i) => {
-                        const item = pkg.lineItems[i];
-                        if (item) next[e.id] = String(item.amount / 100);
-                      });
-                      return next;
-                    });
-                    if (!notes.trim() && pkg.description) setNotes(pkg.description);
-                    onToast(
-                      `Filled from "${pkg.name}" — check each event and edit if needed`,
-                      'success',
-                    );
-                  }}
-                />
-              )}
+
             </div>
           }
         >

@@ -8,7 +8,6 @@ const copy: Record<string, [string, string]> = {
   Bookings: ['Bookings', 'Find a customer. Open their job. Take the next step.'],
   Weddings: ['Weddings', 'Functions, team, prices, and delivery for each couple.'],
   Crew: ['Team members', 'The people who make every moment happen.'],
-  Packages: ['Prices & packages', 'Save your usual prices. Reuse them in a quote.'],
   Storage: ['Files & equipment', 'Know where your files are and who has your equipment.'],
   Finance: ['Money & reports', 'See what you received and what customers still owe.'],
   Settings: ['Studio settings', 'Your studio details, in one place.'],

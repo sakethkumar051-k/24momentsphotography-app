@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Animated,
   Easing,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -45,7 +46,7 @@ export default function WeddingSubmittedScreen() {
           style={StyleSheet.absoluteFill}
         />
       </View>
-      <View style={styles.content}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Animated.View
           style={[styles.checkRing, { transform: [{ scale }], opacity }]}
         >
@@ -87,7 +88,7 @@ export default function WeddingSubmittedScreen() {
             </View>
           ))}
         </View>
-      </View>
+      </ScrollView>
 
       <View style={styles.footer}>
         <GoldButton
@@ -118,11 +119,13 @@ const styles = StyleSheet.create({
     height: 400,
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     paddingHorizontal: 24,
-    paddingTop: 40,
+    paddingTop: 24,
+    paddingBottom: 24,
   },
+  scroll: { flex: 1 },
   checkRing: {
     width: 104,
     height: 104,

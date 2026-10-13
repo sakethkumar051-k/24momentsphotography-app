@@ -12,8 +12,7 @@ import {
   type DiskDeliveryLifecycle,
   type DiskDeliveryStage,
 } from '@/types';
-import { ChevronDown, Loader2, ArrowRight } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Loader2, ArrowRight } from 'lucide-react';
 
 type Track = 'album' | 'diskDelivery';
 
@@ -45,7 +44,6 @@ export function LifecycleStepper({
 }: Props) {
   const [updating, setUpdating] = useState(false);
   const [savingTracking, setSavingTracking] = useState(false);
-  const [picker, setPicker] = useState(false);
   const [tracking, setTracking] = useState<string>(
     lifecycle?.trackingNumber ?? '',
   );
@@ -65,7 +63,6 @@ export function LifecycleStepper({
 
   async function setStage(stage: string) {
     setUpdating(true);
-    setPicker(false);
     try {
       const payload: Record<string, unknown> =
         target.kind === 'booking'
@@ -123,7 +120,7 @@ export function LifecycleStepper({
       </div>
 
       {(track === 'diskDelivery' || track === 'album') && (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             type="text"
             aria-label={track === 'album' ? 'Album tracking number' : 'Disk tracking number'}
@@ -135,7 +132,7 @@ export function LifecycleStepper({
                 ? 'Album tracking # (optional)'
                 : 'Courier tracking # (optional)'
             }
-            className="flex-1 bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-1.5 text-xs text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
+            className="flex-1 min-w-0 basis-48 bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-1.5 text-xs text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
           />
           <button
             type="button"
@@ -175,41 +172,19 @@ export function LifecycleStepper({
             Advance to {labels[next as keyof typeof labels] ?? next}
           </button>
         )}
-        <div className="relative">
-          <button
-            onClick={() => setPicker((p) => !p)}
+        <select
+            aria-label={`Set ${track === 'album' ? 'album' : 'disk delivery'} stage`}
+            value=""
+            onChange={(event) => {
+              if (event.target.value) void setStage(event.target.value);
+            }}
             disabled={updating || savingTracking || trackingDirty}
-            className="btn-outline py-1.5 px-3 text-xs flex items-center gap-1.5 disabled:opacity-40"
+            className="btn-outline max-w-full min-w-0 text-sm disabled:opacity-40"
           >
-            Set specific stage
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-          {picker && (
-            <div className="absolute z-10 right-0 mt-1 min-w-[220px] bg-[#121214] border border-[#2A2A3A] rounded-lg shadow-xl py-1">
-              {order.map((s) => (
-                <button
-                  key={s}
-                  onClick={() => setStage(s)}
-                  className={cn(
-                    'w-full text-left px-3 py-1.5 text-xs hover:bg-white/5 transition-colors',
-                    s === current ? 'text-gold' : 'text-gray-300',
-                  )}
-                >
-                  {labels[s as keyof typeof labels] ?? s}
-                </button>
-              ))}
-              {/* Allow setting "returned" for disk track (not in main order). */}
-              {track === 'diskDelivery' && (
-                <button
-                  onClick={() => setStage('returned')}
-                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-white/5 text-gray-400 border-t border-[#2A2A3A]/60 mt-1 pt-2"
-                >
-                  Returned to studio
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+            <option value="">Set specific stage</option>
+            {order.map((stage) => <option key={stage} value={stage}>{labels[stage as keyof typeof labels] ?? stage}</option>)}
+            {track === 'diskDelivery' && <option value="returned">Returned to studio</option>}
+        </select>
       </div>
 
       {lifecycle?.history && lifecycle.history.length > 0 && (

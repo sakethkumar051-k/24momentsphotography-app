@@ -21,7 +21,6 @@ import {
   serverTimestamp,
   Timestamp,
   arrayUnion,
-  getDoc,
 } from 'firebase/firestore';
 import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -46,7 +45,6 @@ import {
   formatDate,
 } from '../../../../../constants';
 import type {
-  WeddingDocument,
   WeddingEventDocument,
 } from '../../../../../types';
 import { log } from '@/lib/log';
@@ -65,7 +63,6 @@ export default function WeddingEventJobScreen() {
   const { userDoc } = useAuth();
   const router = useRouter();
 
-  const [wedding, setWedding] = useState<WeddingDocument | null>(null);
   const [event, setEvent] = useState<WeddingEventDocument | null>(null);
   const [loading, setLoading] = useState(true);
   const [workLogId, setWorkLogId] = useState<string | null>(null);
@@ -74,26 +71,6 @@ export default function WeddingEventJobScreen() {
   const gpsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const gpsFailuresRef = useRef(0);
   const MAX_GPS_FAILURES = 5;
-
-  // Load wedding (for couple names etc.)
-  useEffect(() => {
-    if (!weddingId) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const snap = await getDoc(doc(db, 'weddings', weddingId));
-        if (cancelled) return;
-        if (snap.exists()) {
-          setWedding({ id: snap.id, ...snap.data() } as WeddingDocument);
-        }
-      } catch (err) {
-        log.warn('load wedding failed', err);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [weddingId]);
 
   // Realtime event listener
   useEffect(() => {
@@ -283,10 +260,10 @@ export default function WeddingEventJobScreen() {
   // Couple/customer details are denormalized onto the event doc by the
   // admin editor and the inquiry flow. Crew cannot read the parent wedding
   // doc (firestore.rules), so the event copy is the reliable source.
-  const brideName = event.brideName ?? wedding?.brideName ?? null;
-  const groomName = event.groomName ?? wedding?.groomName ?? null;
-  const customerName = event.customerName ?? wedding?.customerName ?? null;
-  const customerPhone = event.customerPhone ?? wedding?.customerPhone ?? null;
+  const brideName = event.brideName ?? null;
+  const groomName = event.groomName ?? null;
+  const customerName = event.customerName ?? null;
+  const customerPhone = event.customerPhone ?? null;
 
   // Figure out this user's side/role on the event.
   const uid = userDoc?.uid;
@@ -354,7 +331,7 @@ export default function WeddingEventJobScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <Ionicons name={iconName} size={20} color={COLORS.accent} />
             <Text style={styles.eventName}>
-              {WEDDING_EVENT_FULL_LABELS[event.eventType]}
+              {event.customLabel || WEDDING_EVENT_FULL_LABELS[event.eventType]}
             </Text>
             <View style={styles.statusPill}>
               <Text style={styles.statusPillText}>

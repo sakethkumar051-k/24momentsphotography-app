@@ -1,3 +1,4 @@
+import { calendarDaysUntil } from '../../lib/workflow';
 import React, { useCallback, useState } from 'react';
 import {
   View,
@@ -31,6 +32,7 @@ import {
 } from '../../constants';
 import { GoldButton, HelpCard, LoadingSkeleton } from '../../components/ui';
 import { useScreenLayout } from '../../lib/layout';
+import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
 import type { ServiceType } from '../../types';
 
 const SERVICE_TYPES: ServiceType[] = [
@@ -364,9 +366,7 @@ function WeddingCard({
 }) {
   const { wedding, money, eventsTotal, eventsDone } = summary;
   const date = wedding.weddingDate?.toDate?.() ?? null;
-  const daysAway = date
-    ? Math.ceil((date.getTime() - Date.now()) / 86400000)
-    : null;
+  const daysAway = calendarDaysUntil(date);
 
   return (
     <Pressable
@@ -381,7 +381,7 @@ function WeddingCard({
       </Text>
       <Text style={styles.weddingDate}>
         {date ? formatDate(date) : 'Date not fixed yet'}
-        {daysAway != null && daysAway > 0 ? ` · ${daysAway} days to go` : ''}
+        {daysAway != null && daysAway > 0 ? ` · ${daysAway} ${daysAway === 1 ? 'day' : 'days'} to go` : ''}
       </Text>
 
       {nextTitle ? (
@@ -429,18 +429,18 @@ function BookingRow({
       onPress={onPress}
       style={({ pressed }) => [styles.bookingRow, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`${SERVICE_LABELS[booking.serviceType]} shoot. ${step.title}`}
+      accessibilityLabel={`${serviceTypeLabel(booking.serviceType)}. ${step.title}`}
     >
       <View style={styles.bookingIcon}>
         <Ionicons
-          name={SERVICE_ICON[booking.serviceType]}
+          name={SERVICE_ICON[booking.serviceType] || 'camera-outline'}
           size={20}
           color={COLORS.textSecondary}
         />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.bookingTitle}>
-          {SERVICE_LABELS[booking.serviceType]}
+          {serviceTypeLabel(booking.serviceType)}
         </Text>
         <Text style={styles.bookingMeta}>
           {date ? formatDate(date) : 'Date not fixed'}

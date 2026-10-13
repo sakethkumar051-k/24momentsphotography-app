@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,10 +10,9 @@ import {
   Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import {
   collection,
-  collectionGroup,
   query,
   where,
   getDocs,
@@ -28,7 +27,6 @@ import { StatusBadge, LoadingSkeleton, EmptyState, GoldButton, OutlineButton, Se
 import { COLORS, FONTS, SERVICE_TYPE_LABELS, formatDate, formatTime } from '../../constants';
 import type {
   BookingDocument,
-  WeddingEventDocument,
   WorkAssignmentDocument,
   WorkAssignmentStatus,
 } from '../../types';
@@ -38,16 +36,9 @@ import {
   WEDDING_EVENT_STATUS_LABELS,
 } from '../../constants';
 import { log } from '@/lib/log';
-
-type AssignedRole = 'team_lead' | 'photographer' | 'videographer';
-type JobSide = 'bride' | 'groom';
-
-interface AssignedEvent extends WeddingEventDocument {
-  weddingId: string;
-  couple: string;
-  myRole: AssignedRole;
-  mySide: JobSide;
-}
+import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
+import { fetchAssignedEvents, type AssignedEvent } from '../../lib/crew-events';
+import { crewEventList } from '../../lib/workflow';
 
 const EDIT_QUEUE_STATUSES: WorkAssignmentStatus[] = [
   'pending',
@@ -137,65 +128,6 @@ async function fetchEditorQueue(uid: string): Promise<{
   return { active, recentDone };
 }
 
-async function fetchAssignedEvents(uid: string): Promise<AssignedEvent[]> {
-  const queries = [
-    { side: 'bride' as const, role: 'photographer' as const, field: 'brideSide.photographerIds' },
-    { side: 'bride' as const, role: 'videographer' as const, field: 'brideSide.videographerIds' },
-    { side: 'groom' as const, role: 'photographer' as const, field: 'groomSide.photographerIds' },
-    { side: 'groom' as const, role: 'videographer' as const, field: 'groomSide.videographerIds' },
-    { side: 'bride' as const, role: 'team_lead' as const, field: 'brideSide.teamLeadId' },
-    { side: 'groom' as const, role: 'team_lead' as const, field: 'groomSide.teamLeadId' },
-  ];
-
-  const results = await Promise.all(
-    queries.map(async (q) => {
-      try {
-        const isArray = q.role !== 'team_lead';
-        const snap = await getDocs(
-          query(
-            collectionGroup(db, 'events'),
-            where(
-              q.field,
-              isArray ? 'array-contains' : '==',
-              uid,
-            ),
-            limit(50),
-          ),
-        );
-        return snap.docs.map((d) => ({
-          ...(d.data() as WeddingEventDocument),
-          id: d.id,
-          side: q.side,
-          role: q.role,
-        }));
-      } catch (err) {
-        log.warn(
-          'collectionGroup events query failed',
-          q.field,
-          err,
-        );
-        return [];
-      }
-    }),
-  );
-
-  // Dedupe — an event may match multiple side/role combos if the user is
-  // doubled up — keep the first match.
-  const seen = new Map<string, AssignedEvent>();
-  for (const row of results.flat()) {
-    if (seen.has(row.id)) continue;
-    const couple = '';
-    seen.set(row.id, {
-      ...(row as unknown as WeddingEventDocument),
-      weddingId: (row as unknown as WeddingEventDocument).weddingId,
-      couple,
-      myRole: row.role,
-      mySide: row.side,
-    } as AssignedEvent);
-  }
-  return Array.from(seen.values());
-}
-
 function ActiveJobTimer({ startTime }: { startTime: Date }) {
   const [elapsed, setElapsed] = useState('');
 
@@ -222,6 +154,7 @@ export default function PhotographerJobsScreen() {
   const {
     data: editQueue,
     isLoading: editLoading,
+    isError: editError,
     isRefetching: editRefetching,
     refetch: refetchEdit,
   } = useQuery({
@@ -233,6 +166,7 @@ export default function PhotographerJobsScreen() {
   const {
     data: bookings,
     isLoading,
+    isError: bookingsError,
     isRefetching,
     refetch,
   } = useQuery({
@@ -259,16 +193,19 @@ export default function PhotographerJobsScreen() {
     enabled: !!userDoc?.uid && !isEditor,
   });
 
-  const { data: weddingEvents, refetch: refetchWedding } = useQuery({
+  const { data: weddingEvents, isLoading: weddingLoading, isError: weddingError, refetch: refetchWedding } = useQuery({
     queryKey: ['assigned-wedding-events', userDoc?.uid],
     queryFn: () => fetchAssignedEvents(userDoc!.uid),
     enabled: !!userDoc?.uid && !isEditor,
   });
 
-  const upcomingWeddingEvents = (weddingEvents ?? []).filter((e) => {
-    const t = e.eventDate?.toDate?.().getTime() ?? 0;
-    return t > Date.now() - 7 * 86400000;
-  });
+  const upcomingWeddingEvents = crewEventList(weddingEvents ?? [], 'active');
+
+  useFocusEffect(useCallback(() => {
+    if (!userDoc?.uid) return;
+    if (isEditor) void refetchEdit();
+    else { void refetch(); void refetchWedding(); }
+  }, [userDoc?.uid, isEditor, refetchEdit, refetch, refetchWedding]));
 
   const activeJob = bookings?.find(b => b.status === 'in_progress');
 
@@ -296,6 +233,7 @@ export default function PhotographerJobsScreen() {
   const todayStr = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
   if (isEditor) {
+    if (editError) return <SafeAreaView style={styles.container}><View style={styles.header}><Text style={styles.headerTitle}>Edit queue</Text></View><View style={styles.card}><Text style={styles.cardTitle}>Could not load your edits</Text><Text style={styles.detailText}>Check your connection and try again.</Text><OutlineButton title="Try again" onPress={() => void refetchEdit()} /></View></SafeAreaView>;
     if (editLoading) {
       return (
         <SafeAreaView style={styles.container}>
@@ -429,7 +367,7 @@ export default function PhotographerJobsScreen() {
     );
   }
 
-  if (isLoading) {
+  if (isLoading || weddingLoading) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
@@ -480,7 +418,7 @@ export default function PhotographerJobsScreen() {
     const isActive = ev.status === 'in_progress';
     return (
       <StaggerFadeIn
-        key={`wed-${ev.id}`}
+        key={`wed-${ev.weddingId}-${ev.id}`}
         delay={index * 80}
         duration={420}
         offsetY={16}
@@ -512,7 +450,7 @@ export default function PhotographerJobsScreen() {
                 />
               </View>
               <Text style={styles.cardTitle}>
-                {WEDDING_EVENT_FULL_LABELS[ev.eventType]}
+                {ev.customLabel || WEDDING_EVENT_FULL_LABELS[ev.eventType] || 'Wedding event'}
               </Text>
             </View>
             <View
@@ -536,6 +474,7 @@ export default function PhotographerJobsScreen() {
           </View>
 
           <View style={styles.cardBody}>
+            <Text style={styles.cardTitle}>{ev.couple}</Text>
             <View style={styles.detailRow}>
               <Ionicons name="heart" size={14} color={COLORS.accent} />
               <Text style={styles.detailText}>
@@ -611,7 +550,7 @@ export default function PhotographerJobsScreen() {
               <View style={styles.serviceTypeIconWrap}>
                 <ServiceTypeIcon type={item.serviceType} size={22} />
               </View>
-              <Text style={styles.cardTitle}>{SERVICE_TYPE_LABELS[item.serviceType]}</Text>
+              <Text style={styles.cardTitle}>{serviceTypeLabel(item.serviceType)}</Text>
             </View>
             <StatusBadge status={item.status} size="sm" />
           </View>
@@ -677,6 +616,7 @@ export default function PhotographerJobsScreen() {
         ListHeaderComponent={
           <View>
             {renderActiveBanner()}
+            {(bookingsError || weddingError) && <View style={styles.card}><Text style={styles.cardTitle}>Could not load all jobs</Text><Text style={styles.detailText}>Check your connection and try again.</Text><OutlineButton title="Try again" onPress={() => { void refetch(); void refetchWedding(); }} /></View>}
             {upcomingWeddingEvents.length > 0 && (
               <View style={{ marginBottom: 4 }}>
                 <Text

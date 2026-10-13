@@ -2,15 +2,8 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  collection,
-  query,
-  where,
-  getDocs,
-  orderBy,
-  limit,
-} from 'firebase/firestore';
-import { clientDb } from '@/lib/firebase-client';
+import { adminGet } from '@/lib/admin-fetch';
+import { reviveTimestamps } from '@/lib/revive-timestamps';
 import { formatDate, formatCurrency, shortId, bookingStatusColor, cn } from '@/lib/utils';
 import AdminTopbar from '@/components/ui/AdminTopbar';
 import LoadError from '@/components/studio/LoadError';
@@ -35,6 +28,8 @@ interface CustomerRow {
   phone: string;
   isActive: boolean;
   createdAt: { toDate: () => Date };
+  totalBookings: number;
+  totalPaid: number;
 }
 
 interface CustomerBooking {
@@ -61,6 +56,9 @@ const SERVICE_LABELS: Record<string, string> = {
   corporate: 'Corporate',
   maternity: 'Maternity',
   newborn: 'Newborn',
+  birthday: 'Birthday photography',
+  baby_shoot: 'Baby photography',
+  pre_wedding: 'Pre-wedding shoot',
   other: 'Other',
 };
 
@@ -76,72 +74,18 @@ function useCustomers() {
   return useQuery({
     queryKey: ['customers'],
     queryFn: async () => {
-      const snap = await getDocs(
-        query(
-          collection(clientDb, 'users'),
-          where('role', '==', 'customer'),
-          orderBy('createdAt', 'desc'),
-          limit(1000),
-        ),
-      );
-      return snap.docs.map(
-        (d) => ({ uid: d.id, ...d.data() } as CustomerRow),
-      );
+      const response = await adminGet('/api/admin/customers');
+      if (!response.ok) throw new Error('Could not load customers');
+      return reviveTimestamps((await response.json()).customers) as CustomerRow[];
     },
   });
 }
 
 function useCustomerStats(customers: CustomerRow[] | undefined) {
-  return useQuery<Map<string, CustomerStats>>({
-    queryKey: ['customer-stats', customers?.length],
-    enabled: !!customers && customers.length > 0,
-    staleTime: 60_000,
-    queryFn: async () => {
-      const statsMap = new Map<string, CustomerStats>();
-
-      // Recent bookings window — stats are indicative; full history is on the
-      // customer detail view.
-      const bookingsSnap = await getDocs(
-        query(
-          collection(clientDb, 'bookings'),
-          orderBy('createdAt', 'desc'),
-          limit(2000),
-        ),
-      );
-      bookingsSnap.docs.forEach((d) => {
-        const data = d.data();
-        const customerId = data.customerId;
-        if (!customerId) return;
-        const existing = statsMap.get(customerId) || {
-          totalBookings: 0,
-          totalPaid: 0,
-        };
-        existing.totalBookings += 1;
-        statsMap.set(customerId, existing);
-      });
-
-      const paymentsSnap = await getDocs(
-        query(
-          collection(clientDb, 'payments'),
-          where('status', '==', 'paid'),
-          limit(5000),
-        ),
-      );
-      paymentsSnap.docs.forEach((d) => {
-        const data = d.data();
-        const customerId = data.customerId;
-        if (!customerId) return;
-        const existing = statsMap.get(customerId) || {
-          totalBookings: 0,
-          totalPaid: 0,
-        };
-        existing.totalPaid += data.amount || 0;
-        statsMap.set(customerId, existing);
-      });
-
-      return statsMap;
-    },
-  });
+  const data = useMemo(() => new Map<string, CustomerStats>((customers ?? []).map(customer => [customer.uid, {
+    totalBookings: customer.totalBookings, totalPaid: customer.totalPaid,
+  }])), [customers]);
+  return { data };
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -304,22 +248,23 @@ function CustomerDetail({
 }) {
   const [bookings, setBookings] = useState<CustomerBooking[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(true);
+  const [bookingsError, setBookingsError] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     setLoadingBookings(true);
-    getDocs(
-      query(
-        collection(clientDb, 'bookings'),
-        where('customerId', '==', customer.uid),
-        orderBy('createdAt', 'desc'),
-      ),
-    ).then((snap) => {
-      setBookings(
-        snap.docs.map((d) => ({ id: d.id, ...d.data() } as CustomerBooking)),
-      );
-      setLoadingBookings(false);
-    });
-  }, [customer.uid]);
+    let active = true;
+    setBookingsError(false);
+    adminGet(`/api/admin/customers?customerId=${encodeURIComponent(customer.uid)}`)
+      .then(async response => {
+        if (!response.ok) throw new Error('Could not load customer bookings');
+        const body = await response.json();
+        if (active) setBookings(reviveTimestamps(body.bookings) as CustomerBooking[]);
+      })
+      .catch(() => { if (active) setBookingsError(true); })
+      .finally(() => { if (active) setLoadingBookings(false); });
+    return () => { active = false; };
+  }, [customer.uid, reload]);
 
   return (
     <>
@@ -332,12 +277,12 @@ function CustomerDetail({
       {/* Panel */}
       <div className="fixed top-0 right-0 bottom-0 w-full max-w-[480px] z-50 bg-[#121214] border-l border-[#2A2A3A] flex flex-col animate-slide-in-right">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 h-16 border-b border-[#2A2A3A] shrink-0">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-3 px-6 min-h-16 py-3 border-b border-[#2A2A3A] shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-full bg-gradient-to-br from-gold/20 to-gold/5 flex items-center justify-center text-sm font-bold text-gold border border-gold/20">
               {customer.name?.charAt(0)?.toUpperCase() || '?'}
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <h3
                 className="font-semibold text-[#F5F2EA] text-sm"
                 style={{ fontFamily: 'Outfit, sans-serif' }}
@@ -349,7 +294,8 @@ function CustomerDetail({
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA] transition-colors"
+            aria-label="Close customer details"
+            className="p-3 shrink-0 rounded-lg hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -364,7 +310,7 @@ function CustomerDetail({
             </h4>
             <div className="flex items-center gap-3 text-sm">
               <Mail className="w-4 h-4 text-gray-500" />
-              <span className="text-gray-300">{customer.email}</span>
+              <span className="text-gray-300 min-w-0 break-all">{customer.email}</span>
             </div>
             <div className="flex items-center gap-3 text-sm">
               <Phone className="w-4 h-4 text-gray-500" />
@@ -406,6 +352,8 @@ function CustomerDetail({
                   />
                 ))}
               </div>
+            ) : bookingsError ? (
+              <LoadError subject="customer bookings" retry={() => setReload(value => value + 1)} />
             ) : bookings.length === 0 ? (
               <div className="text-center py-12 text-gray-500 text-sm">
                 No bookings yet.

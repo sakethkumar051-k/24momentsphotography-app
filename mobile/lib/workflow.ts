@@ -1,4 +1,24 @@
-import type { WorkAssignmentDocument, WorkAssignmentStatus } from '../types';
+import type { WorkAssignmentDocument, WorkAssignmentStatus, WeddingEventDocument } from '../types';
+
+export function calendarDaysUntil(date: Date | null, now = new Date()): number | null {
+  if (!date || !Number.isFinite(date.getTime())) return null;
+  const day = (value: Date) => Date.UTC(value.getFullYear(), value.getMonth(), value.getDate());
+  return Math.round((day(date) - day(now)) / 86400000);
+}
+
+export function crewEventList<T extends Pick<WeddingEventDocument, 'status' | 'eventDate'>>(events: T[], view: 'active' | 'completed'): T[] {
+  return events.filter(event => String(event.status) !== 'cancelled' && (['completed', 'delivered'].includes(event.status)) === (view === 'completed'))
+    .sort((a, b) => {
+      if (view === 'active' && (a.status === 'in_progress') !== (b.status === 'in_progress')) {
+        return a.status === 'in_progress' ? -1 : 1;
+      }
+      const aTime = a.eventDate?.toDate?.()?.getTime();
+      const bTime = b.eventDate?.toDate?.()?.getTime();
+      if (!Number.isFinite(aTime)) return Number.isFinite(bTime) ? 1 : 0;
+      if (!Number.isFinite(bTime)) return -1;
+      return view === 'completed' ? bTime! - aTime! : aTime! - bTime!;
+    });
+}
 
 /** Local calendar grouping matches the date selected by the studio. */
 export function groupAssignments(assignments: WorkAssignmentDocument[], view: 'active' | 'completed'): [string, WorkAssignmentDocument[]][] {

@@ -1,3 +1,4 @@
+import { calendarDaysUntil } from '../../lib/workflow';
 import React, { useCallback, useState } from 'react';
 import {
   View,
@@ -29,12 +30,6 @@ import {
 import { HelpCard } from '../../components/ui';
 import { useScreenLayout } from '../../lib/layout';
 import type { WeddingDocument, WeddingStatus } from '../../types';
-
-function daysFrom(date: Date | null): number | null {
-  if (!date) return null;
-  const diff = date.getTime() - Date.now();
-  return Math.round(diff / 86400000);
-}
 
 function isPast(w: WeddingDocument): boolean {
   return w.status === 'delivered' || w.status === 'completed';
@@ -195,7 +190,7 @@ function WeddingCard({
 }) {
   const { wedding, money, eventsTotal, eventsDone, step } = summary;
   const date = wedding.weddingDate?.toDate?.() ?? null;
-  const days = daysFrom(date);
+  const days = calendarDaysUntil(date);
   const statusLabel = WEDDING_STATUS_LABELS[wedding.status as WeddingStatus];
 
   return (
@@ -218,7 +213,7 @@ function WeddingCard({
           </Text>
           <Text style={styles.cardMeta}>
             {date ? formatDate(date) : 'Date not fixed yet'}
-            {days != null && days > 0 ? ` · ${days} days to go` : ''}
+            {days != null && days > 0 ? ` · ${days} ${days === 1 ? 'day' : 'days'} to go` : ''}
           </Text>
           <Text style={styles.sharedHint}>
             Shared login · Bride and Groom tabs inside

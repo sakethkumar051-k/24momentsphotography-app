@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   collection,
@@ -38,6 +38,7 @@ import type {
 } from '../../types';
 import { log } from '@/lib/log';
 import { useScreenLayout } from '../../lib/layout';
+import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
 
 const SERVICE_ICON: Record<ServiceType, keyof typeof Ionicons.glyphMap> = {
   wedding: 'heart',
@@ -125,7 +126,7 @@ export default function CustomerBookingsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all');
 
-  const fetchBookings = async () => {
+  const fetchBookings = useCallback(async () => {
     if (!user) return;
     try {
       // Equality on customerId + orderBy(eventDate) would need a composite
@@ -152,12 +153,11 @@ export default function CustomerBookingsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [user?.uid]);
 
-  useEffect(() => {
-    fetchBookings();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  useFocusEffect(useCallback(() => {
+    void fetchBookings();
+  }, [fetchBookings]));
 
   const filtered = useMemo(() => {
     if (filter === 'all') return bookings;
@@ -353,20 +353,17 @@ function BookingRow({
             size={16}
             color={COLORS.textSecondary}
           />
-          <Text style={styles.rowTitle} numberOfLines={1}>
-            {SERVICE_TYPE_LABELS[booking.serviceType]}
+          <Text style={styles.rowTitle}>
+            {serviceTypeLabel(booking.serviceType)}
           </Text>
         </View>
         <Text style={styles.rowSub} numberOfLines={2}>
           {booking.eventLocation || 'Location to be confirmed'}
         </Text>
-        <Text style={styles.rowNext} numberOfLines={2}>
-          {status.label}
-        </Text>
+        <View style={{ alignItems: 'flex-start', marginTop: 8 }}>
+          <StatusPill tone={status.tone} live={live}>{status.label}</StatusPill>
+        </View>
       </View>
-      <StatusPill tone={status.tone} live={live}>
-        {status.label}
-      </StatusPill>
     </TouchableOpacity>
   );
 }

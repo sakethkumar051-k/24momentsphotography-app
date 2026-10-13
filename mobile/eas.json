@@ -27,7 +27,8 @@
         "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "moments-app-621be.firebasestorage.app",
         "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "273517723986",
         "EXPO_PUBLIC_FIREBASE_APP_ID": "1:273517723986:web:44c4a2f962f1343d3dba8b",
-        "EXPO_PUBLIC_REVIEWER_EMAILS": "reviewer@24moments.app"
+        "EXPO_PUBLIC_REVIEWER_EMAILS": "reviewer@24moments.app",
+        "EXPO_NO_DOTENV": "1"
       }
     },
     "simulator": {
@@ -55,7 +56,8 @@
         "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "moments-app-621be.firebasestorage.app",
         "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "273517723986",
         "EXPO_PUBLIC_FIREBASE_APP_ID": "1:273517723986:web:44c4a2f962f1343d3dba8b",
-        "EXPO_PUBLIC_REVIEWER_EMAILS": "reviewer@24moments.app"
+        "EXPO_PUBLIC_REVIEWER_EMAILS": "reviewer@24moments.app",
+        "EXPO_NO_DOTENV": "1"
       }
     }
   },

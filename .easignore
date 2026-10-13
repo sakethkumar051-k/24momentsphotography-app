@@ -42,3 +42,7 @@ yarn-error.log*
 /client-demo/
 /design-handoff/
 /product-review/
+
+# Disposable QA data and local verification artifacts
+/output/
+/docs/

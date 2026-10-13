@@ -17,11 +17,15 @@ jobs:
           cache-dependency-path: |
             admin/package-lock.json
             mobile/package-lock.json
+            functions/package-lock.json
       - name: Install admin
         run: npm ci
         working-directory: admin
       - name: Install mobile
         run: npm ci --legacy-peer-deps
         working-directory: mobile
-      - name: Preflight
+      - name: Install functions
+        run: npm ci
+        working-directory: functions
+      - name: Verify apps
         run: ./scripts/preflight.sh --fast

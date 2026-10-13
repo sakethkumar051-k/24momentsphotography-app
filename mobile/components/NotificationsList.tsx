@@ -42,10 +42,10 @@ const NotificationItem = ({ item, onDelete, onPress }: NotificationItemProps) =>
         </View>
 
         <View style={styles.contentContainer}>
-          <Text style={styles.titleText} numberOfLines={1}>
+          <Text style={styles.titleText}>
             {item.title || 'Update'}
           </Text>
-          <Text style={styles.bodyText} numberOfLines={2}>
+          <Text style={styles.bodyText}>
             {item.body || ''}
           </Text>
           <Text style={styles.timeText}>{timeAgo(item.receivedAt)}</Text>

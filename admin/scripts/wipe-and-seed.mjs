@@ -397,7 +397,7 @@ async function seed() {
         email: `customer${i}@demo.24m`,
         password: PASSWORD,
         name: `Customer ${i}`,
-        phone: `91${String(8000000000 + i)}`,
+        phone: String(8000000000 + i),
         role: 'customer',
       }),
     );
@@ -542,6 +542,7 @@ async function seed() {
       brideName: bride,
       groomName: groom,
       weddingDate: ts(weddingDay),
+      primaryLocation: cities[i],
       eventLocation: cities[i],
       status: statusCycle,
       quotation: {
