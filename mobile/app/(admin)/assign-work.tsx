@@ -28,6 +28,7 @@ import { db } from '../../lib/firebase';
 import { callFn } from '../../lib/callFn';
 import {
   ScreenHeader,
+  EmptyState,
   GoldButton,
   OutlineButton,
 } from '../../components/ui';
@@ -96,7 +97,7 @@ export default function AdminAssignWorkScreen() {
     if (params.eventId) setEventId(String(params.eventId));
   }, [params.parentType, params.parentId, params.bookingId, params.weddingId, params.eventId]);
 
-  const { data: crew = [], isLoading: loadingCrew } = useQuery({
+  const { data: crew = [], isLoading: loadingCrew, error: crewError, refetch: refetchCrew } = useQuery({
     queryKey: ['admin-crew-assign'],
     queryFn: async () => {
       try {
@@ -236,6 +237,8 @@ export default function AdminAssignWorkScreen() {
           <Text style={styles.label}>Assignee</Text>
           {loadingCrew ? (
             <ActivityIndicator color={COLORS.accent} style={{ marginVertical: 12 }} />
+          ) : crewError ? (
+            <EmptyState icon="alert-circle-outline" title="Couldn’t load the crew" subtitle="Try again to choose an assignee." actionLabel="Try again" onAction={() => void refetchCrew()} />
           ) : (
             <ScrollView
               horizontal
@@ -264,7 +267,7 @@ export default function AdminAssignWorkScreen() {
               ))}
             </ScrollView>
           )}
-          {!loadingCrew && crew.length === 0 ? <Text style={styles.selectedHint}>No active crew members are available. Add or reactivate a team member first.</Text> : null}
+          {!loadingCrew && !crewError && crew.length === 0 ? <Text style={styles.selectedHint}>No active crew members are available. Add or reactivate a team member first.</Text> : null}
           {selected ? (
             <Text style={styles.selectedHint}>Selected: {selected.name}</Text>
           ) : null}

@@ -21,6 +21,8 @@ export default function ScreenHeader({
       <View style={styles.leftSection}>
         {onBack && (
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
             onPress={onBack}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             style={styles.backButton}

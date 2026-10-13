@@ -1,4 +1,5 @@
-import React, { useCallback, useState } from 'react';
+import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
+import React, { useCallback } from 'react';
 import {
   View,
   Text,
@@ -15,7 +16,6 @@ import {
   query,
   where,
   getDocs,
-  orderBy,
   limit,
 } from 'firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
@@ -44,37 +44,10 @@ const STATUS_COLOR: Record<WorkAssignmentStatus, string> = {
 };
 
 async function fetchAssignments(): Promise<WorkAssignmentDocument[]> {
-  try {
-    const snap = await getDocs(
-      query(
-        collection(db, 'workAssignments'),
-        where('status', 'in', ACTIVE_STATUSES),
-        orderBy('workDate', 'desc'),
-        limit(100),
-      ),
-    );
-    return snap.docs.map(
-      (d) => ({ id: d.id, ...d.data() } as WorkAssignmentDocument),
-    );
-  } catch (err) {
-    log.warn('live assignments ordered query failed, falling back', err);
-    const snap = await getDocs(
-      query(
-        collection(db, 'workAssignments'),
-        where('status', 'in', ACTIVE_STATUSES),
-        limit(100),
-      ),
-    );
-    const docs = snap.docs.map(
-      (d) => ({ id: d.id, ...d.data() } as WorkAssignmentDocument),
-    );
-    docs.sort((a, b) => {
-      const at = a.workDate?.toDate?.()?.getTime() ?? 0;
-      const bt = b.workDate?.toDate?.()?.getTime() ?? 0;
-      return bt - at;
-    });
-    return docs;
-  }
+  // Ordering in Firestore excludes legacy assignments without a workDate.
+  const snap = await getDocs(query(collection(db, 'workAssignments'), where('status', 'in', ACTIVE_STATUSES), limit(200)));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() } as WorkAssignmentDocument))
+    .sort((a, b) => (b.workDate?.toDate?.()?.getTime() ?? 0) - (a.workDate?.toDate?.()?.getTime() ?? 0));
 }
 
 type LiveRow =
@@ -83,28 +56,16 @@ type LiveRow =
 
 export default function AdminLiveScreen() {
   const router = useRouter();
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const {
     data: assignments = [],
     isLoading: loadingA,
     isRefetching: refetchingA,
     refetch: refetchA,
+    error: assignmentsError,
   } = useQuery({
     queryKey: ['admin-live-assignments'],
-    queryFn: async () => {
-      try {
-        setErrorMsg(null);
-        return await fetchAssignments();
-      } catch (err) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : 'Could not load work assignments';
-        setErrorMsg(msg);
-        throw err;
-      }
-    },
+    queryFn: fetchAssignments,
   });
 
   const {
@@ -112,6 +73,7 @@ export default function AdminLiveScreen() {
     isLoading: loadingB,
     isRefetching: refetchingB,
     refetch: refetchB,
+    error: bookingsError,
   } = useQuery({
     queryKey: ['admin-live-bookings'],
     queryFn: async () => {
@@ -147,9 +109,9 @@ export default function AdminLiveScreen() {
         <Text style={styles.headerSubtitle}>Who’s working on what</Text>
       </View>
 
-      {errorMsg ? (
+      {assignmentsError || bookingsError ? (
         <View style={styles.errorBox}>
-          <Text style={styles.errorText}>{errorMsg}</Text>
+          <Text style={styles.errorText}>Couldn’t load all live work. Pull down to try again.</Text>
         </View>
       ) : null}
 
@@ -179,8 +141,10 @@ export default function AdminLiveScreen() {
           ListEmptyComponent={
             <View style={{ marginTop: 40 }}>
               <EmptyState
-                title="Nothing live right now"
+                title={assignmentsError || bookingsError ? "Live work unavailable" : "Nothing live right now"}
                 subtitle="Active assignments and in-progress bookings will appear here"
+                actionLabel={assignmentsError || bookingsError ? "Try again" : undefined}
+                onAction={onRefresh}
                 icon="radio-outline"
               />
             </View>
@@ -202,7 +166,7 @@ export default function AdminLiveScreen() {
                   </View>
                   <Text style={styles.role}>Photographer · booking</Text>
                   <Text style={styles.title}>
-                    {SERVICE_TYPE_LABELS[b.serviceType] || b.serviceType} ·{' '}
+                    {serviceTypeLabel(b.serviceType)} ·{' '}
                     {b.customerName}
                   </Text>
                   <Text style={styles.parent}>{b.eventLocation}</Text>

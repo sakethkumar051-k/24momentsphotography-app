@@ -69,6 +69,9 @@ export default function GoldButton({
 
   return (
     <AnimatedPressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       onPress={handlePress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
@@ -103,7 +106,6 @@ export default function GoldButton({
                 styles.text,
                 { fontSize: size === 'lg' ? TYPE.button : TYPE.body },
               ]}
-              numberOfLines={1}
               maxFontSizeMultiplier={MAX_FONT_SCALE}
             >
               {title}

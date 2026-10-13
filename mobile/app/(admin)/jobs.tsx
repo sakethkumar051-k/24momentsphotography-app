@@ -1,3 +1,4 @@
+import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
 import React, { useMemo, useState } from 'react';
 import {
   View,
@@ -176,7 +177,7 @@ export default function AdminJobsScreen() {
       {error ? (
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>
-            Couldn’t load jobs. Pull to retry — an index may be required.
+            Couldn’t load jobs. Pull down to try again.
           </Text>
         </View>
       ) : null}
@@ -227,7 +228,7 @@ export default function AdminJobsScreen() {
                 </View>
                 <Text style={styles.meta}>{item.customerName}</Text>
                 <Text style={styles.meta}>
-                  {d ? formatDate(d) : 'Date TBD'} · {item.primaryLocation}
+                  {d ? formatDate(d) : 'Date not set'} · {item.primaryLocation}
                 </Text>
               </TouchableOpacity>
             );
@@ -263,7 +264,7 @@ export default function AdminJobsScreen() {
               >
                 <View style={styles.cardTop}>
                   <Text style={styles.cardTitle}>
-                    {SERVICE_TYPE_LABELS[item.serviceType] || item.serviceType}
+                    {serviceTypeLabel(item.serviceType)}
                   </Text>
                   <StatusBadge status={item.status} size="sm" />
                 </View>

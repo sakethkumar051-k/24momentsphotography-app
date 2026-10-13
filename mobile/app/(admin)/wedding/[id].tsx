@@ -121,8 +121,10 @@ export default function AdminWeddingDetailScreen() {
         </View>
       ) : weddingError || !wedding ? (
         <EmptyState
-          title="Wedding not found"
-          subtitle="This wedding may have been removed"
+          title={weddingError ? "Couldn’t load the wedding" : "Wedding not found"}
+          subtitle={weddingError ? "Try again to load the wedding." : "This wedding may have been removed"}
+          actionLabel={weddingError ? "Try again" : undefined}
+          onAction={() => void refetchW()}
           icon="alert-circle-outline"
         />
       ) : (
@@ -150,7 +152,7 @@ export default function AdminWeddingDetailScreen() {
               </Text>
             </View>
             <Text style={styles.meta}>
-              {weddingDate ? formatDate(weddingDate) : 'Date TBD'}
+              {weddingDate ? formatDate(weddingDate) : 'Date not set'}
             </Text>
             <Text style={styles.meta}>{wedding.primaryLocation}</Text>
           </View>
@@ -197,7 +199,7 @@ export default function AdminWeddingDetailScreen() {
               Couldn’t load events. Pull to retry.
             </Text>
           ) : null}
-          {events.length === 0 ? (
+          {!eventsError && events.length === 0 ? (
             <EmptyState
               title="No events yet"
               subtitle="Add events from the admin web dashboard"

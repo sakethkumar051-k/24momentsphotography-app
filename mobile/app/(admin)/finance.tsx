@@ -27,7 +27,7 @@ import {
   type LooseJob,
   type LoosePayment,
 } from '../../lib/finance-analytics';
-import { ScreenHeader } from '../../components/ui';
+import { ScreenHeader, EmptyState, LoadingSkeleton } from '../../components/ui';
 import { COLORS, FONTS, formatPrice } from '../../constants';
 import { log } from '@/lib/log';
 
@@ -46,7 +46,7 @@ export default function AdminFinanceScreen() {
   const startMs = monthStart.getTime();
   const endMs = now.getTime() + 86_400_000;
 
-  const { data, isLoading, isRefetching, refetch } = useQuery({
+  const { data, error, isLoading, isRefetching, refetch } = useQuery({
     queryKey: ['admin-mobile-finance'],
     queryFn: async () => {
       try {
@@ -143,6 +143,24 @@ export default function AdminFinanceScreen() {
 
   const agingMax = Math.max(1, ...AGING_KEYS.map((k) => aging[k]));
 
+  // Never present a failed or unfinished financial read as a zero balance.
+  if (isLoading || error) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <ScreenHeader title="Finance" onBack={() => router.back()} />
+        <ScrollView contentContainerStyle={styles.scroll}>
+          {isLoading ? (
+            <View style={{ gap: 12 }}>
+              {[1, 2, 3].map(key => <LoadingSkeleton key={key} width="100%" height={100} borderRadius={14} />)}
+            </View>
+          ) : (
+            <EmptyState title="Couldn't load finance" subtitle="Your balances are unavailable. Try again to load them." icon="alert-circle-outline" actionLabel="Try again" onAction={() => void refetch()} />
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScreenHeader title="Finance" onBack={() => router.back()} />
@@ -164,7 +182,7 @@ export default function AdminFinanceScreen() {
 
         <View style={styles.kpiGrid}>
           <Kpi
-            label="Collected MTD"
+            label="Collected this month"
             value={formatPrice(collectedThisMonth)}
             icon="cash-outline"
           />

@@ -13,6 +13,7 @@ import { ASYNC_STORAGE_KEYS, MAX_NOTIFICATIONS } from '../constants';
 import { db } from '../lib/firebase';
 import { log } from '../lib/log';
 import { useAuth } from './useAuth';
+import { notificationStorageKey } from '../lib/notification-storage';
 
 import type { StoredNotification } from '../components/NotificationsList';
 
@@ -29,9 +30,9 @@ interface LocalFlags {
 
 const EMPTY_FLAGS: LocalFlags = { read: [], dismissed: [] };
 
-async function loadFlags(): Promise<LocalFlags> {
+async function loadFlags(uid: string): Promise<LocalFlags> {
   try {
-    const raw = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.notificationFlags);
+    const raw = await AsyncStorage.getItem(notificationStorageKey(ASYNC_STORAGE_KEYS.notificationFlags, uid));
     if (!raw) return { ...EMPTY_FLAGS };
     const parsed = JSON.parse(raw) as Partial<LocalFlags>;
     return {
@@ -43,7 +44,7 @@ async function loadFlags(): Promise<LocalFlags> {
   }
 }
 
-async function saveFlags(flags: LocalFlags): Promise<void> {
+async function saveFlags(uid: string, flags: LocalFlags): Promise<void> {
   // Cap both lists so the record cannot grow without bound on a long-lived
   // install; the oldest ids fall off with the notifications they refer to.
   const trimmed: LocalFlags = {
@@ -51,15 +52,15 @@ async function saveFlags(flags: LocalFlags): Promise<void> {
     dismissed: flags.dismissed.slice(-500),
   };
   await AsyncStorage.setItem(
-    ASYNC_STORAGE_KEYS.notificationFlags,
+    notificationStorageKey(ASYNC_STORAGE_KEYS.notificationFlags, uid),
     JSON.stringify(trimmed),
   );
 }
 
 /** Foreground FCM messages cached by the root layout before Firestore syncs. */
-async function loadLocalQueue(): Promise<StoredNotification[]> {
+async function loadLocalQueue(uid: string): Promise<StoredNotification[]> {
   try {
-    const raw = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.notifications);
+    const raw = await AsyncStorage.getItem(notificationStorageKey(ASYNC_STORAGE_KEYS.notifications, uid));
     return raw ? (JSON.parse(raw) as StoredNotification[]) : [];
   } catch {
     return [];
@@ -102,12 +103,15 @@ export function useNotifications() {
     data: notifications = [],
     refetch,
     isLoading,
+    isRefetching,
+    error,
   } = useQuery<StoredNotification[]>({
     queryKey: ['notifications', uid],
     enabled: !!uid,
     refetchInterval: 30_000,
     queryFn: async () => {
-      const flags = await loadFlags();
+      if (!uid) return [];
+      const flags = await loadFlags(uid);
       const dismissed = new Set(flags.dismissed);
       const read = new Set(flags.read);
 
@@ -177,10 +181,11 @@ export function useNotifications() {
             .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
         } catch (err2) {
           log.warn('fetch notifications fallback failed', err2);
+          throw err2;
         }
       }
 
-      const local = (await loadLocalQueue()).map((n) => ({
+      const local = (await loadLocalQueue(uid!)).map((n) => ({
         ...n,
         read: n.read || read.has(n.id),
       }));
@@ -200,34 +205,34 @@ export function useNotifications() {
 
   const markRead = useMutation({
     mutationFn: async (id: string) => {
-      const flags = await loadFlags();
+      const flags = await loadFlags(uid!);
       if (!flags.read.includes(id)) flags.read.push(id);
-      await saveFlags(flags);
+      await saveFlags(uid!, flags);
     },
     onSuccess: invalidate,
   });
 
   const markAllRead = useMutation({
     mutationFn: async () => {
-      const flags = await loadFlags();
+      const flags = await loadFlags(uid!);
       const ids = new Set(flags.read);
       notifications.forEach((n) => ids.add(n.id));
-      await saveFlags({ ...flags, read: [...ids] });
+      await saveFlags(uid!, { ...flags, read: [...ids] });
     },
     onSuccess: invalidate,
   });
 
   const deleteNotification = useMutation({
     mutationFn: async (id: string) => {
-      const flags = await loadFlags();
+      const flags = await loadFlags(uid!);
       if (!flags.dismissed.includes(id)) flags.dismissed.push(id);
-      await saveFlags(flags);
+      await saveFlags(uid!, flags);
 
       // Also drop it from the local foreground-push queue so it cannot come
       // back on the next merge.
-      const local = await loadLocalQueue();
+      const local = await loadLocalQueue(uid!);
       await AsyncStorage.setItem(
-        ASYNC_STORAGE_KEYS.notifications,
+        notificationStorageKey(ASYNC_STORAGE_KEYS.notifications, uid),
         JSON.stringify(local.filter((n) => n.id !== id)),
       );
     },
@@ -244,5 +249,7 @@ export function useNotifications() {
     markRead,
     refetch,
     isLoading,
+    isRefetching,
+    error,
   };
 }

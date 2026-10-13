@@ -1,5 +1,15 @@
 import type { WorkAssignmentDocument, WorkAssignmentStatus, WeddingEventDocument } from '../types';
 
+/** Inclusive local dates; calendar arithmetic also handles daylight-saving changes. */
+export function calendarWindow(now: Date, days: number): { start: Date; end: Date } {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + days - 1);
+  end.setHours(23, 59, 59, 999);
+  return { start, end };
+}
+
 export function calendarDaysUntil(date: Date | null, now = new Date()): number | null {
   if (!date || !Number.isFinite(date.getTime())) return null;
   const day = (value: Date) => Date.UTC(value.getFullYear(), value.getMonth(), value.getDate());

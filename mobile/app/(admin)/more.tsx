@@ -29,7 +29,7 @@ const MENU: Array<{
     label: 'Finance',
     href: '/(admin)/finance',
     icon: 'stats-chart-outline',
-    subtitle: 'Collections, AR and GST',
+    subtitle: 'Collections, balances and dues',
   },
   {
     label: 'Crew',

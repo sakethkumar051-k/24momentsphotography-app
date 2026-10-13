@@ -1,3 +1,4 @@
+import { serviceTypeLabel } from '../../../lib/serviceTypeLabel';
 import React from 'react';
 import {
   View,
@@ -63,8 +64,10 @@ export default function AdminBookingDetailScreen() {
         </View>
       ) : error || !booking ? (
         <EmptyState
-          title="Booking not found"
-          subtitle="This booking may have been removed"
+          title={error ? "Couldn’t load the booking" : "Booking not found"}
+          subtitle={error ? "Try again to load the booking." : "This booking may have been removed"}
+          actionLabel={error ? "Try again" : undefined}
+          onAction={() => void refetch()}
           icon="alert-circle-outline"
         />
       ) : (
@@ -82,7 +85,7 @@ export default function AdminBookingDetailScreen() {
           <View style={styles.hero}>
             <View style={styles.heroTop}>
               <Text style={styles.title}>
-                {SERVICE_TYPE_LABELS[booking.serviceType] || booking.serviceType}
+                {serviceTypeLabel(booking.serviceType)}
               </Text>
               <StatusBadge status={booking.status} size="md" />
             </View>
@@ -90,7 +93,7 @@ export default function AdminBookingDetailScreen() {
             <Text style={styles.meta}>
               {eventDate
                 ? `${formatDate(eventDate)} · ${formatTime(eventDate)}`
-                : 'Date TBD'}
+                : 'Date not set'}
             </Text>
             <Text style={styles.meta}>{booking.eventLocation}</Text>
           </View>

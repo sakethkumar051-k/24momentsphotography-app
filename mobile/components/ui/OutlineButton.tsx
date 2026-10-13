@@ -66,6 +66,9 @@ export default function OutlineButton({
 
   return (
     <AnimatedPressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       onPress={handlePress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
@@ -91,7 +94,6 @@ export default function OutlineButton({
           )}
           <Text
             style={[styles.text, textStyle]}
-            numberOfLines={1}
             maxFontSizeMultiplier={MAX_FONT_SCALE}
           >
             {title}

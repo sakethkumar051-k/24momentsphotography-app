@@ -61,3 +61,17 @@ test('wedding countdown uses local calendar days on every screen', () => {
   assert.equal(workflow.calendarDaysUntil(new Date(2026, 9, 13, 22), new Date(2026, 9, 13, 8)), 0);
   assert.equal(workflow.calendarDaysUntil(null), null);
 });
+
+test('seven-day schedule includes today through day six, across month boundaries', () => {
+  assert.equal(typeof workflow.calendarWindow, 'function');
+  const now = new Date(2026, 9, 29, 17, 40);
+  const { start, end } = workflow.calendarWindow(now, 7);
+  assert.equal(start.getDate(), 29);
+  assert.equal(start.getHours(), 0);
+  assert.equal(end.getMonth(), 10);
+  assert.equal(end.getDate(), 4);
+  assert.equal(end.getHours(), 23);
+  assert.ok(new Date(2026, 10, 4, 23, 59, 59, 999) <= end);
+  assert.ok(new Date(2026, 10, 5, 0) > end);
+  assert.equal(now.getHours(), 17);
+});

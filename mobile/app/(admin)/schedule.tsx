@@ -33,6 +33,8 @@ import {
 import type { BookingDocument, WeddingEventDocument } from '../../types';
 import { WEDDING_EVENT_LABELS } from '../../types';
 import { log } from '@/lib/log';
+import { calendarWindow } from '../../lib/workflow';
+import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
 
 type DayItem =
   | { kind: 'booking'; data: BookingDocument; at: number }
@@ -43,11 +45,7 @@ function dayKey(d: Date) {
 }
 
 function nextSevenBounds() {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 7);
-  end.setHours(23, 59, 59, 999);
+  const { start, end } = calendarWindow(new Date(), 7);
   return {
     start: Timestamp.fromDate(start),
     end: Timestamp.fromDate(end),
@@ -83,6 +81,7 @@ export default function AdminScheduleScreen() {
         );
       } catch (err) {
         log.warn('schedule bookings', err);
+        throw err;
       }
       try {
         const eSnap = await getDocs(
@@ -183,8 +182,7 @@ export default function AdminScheduleScreen() {
           {error ? (
             <View style={styles.errorBox}>
               <Text style={styles.errorText}>
-                Couldn’t load schedule. A Firestore index may be missing — pull
-                to retry.
+                Couldn’t load the schedule. Pull down to try again.
               </Text>
             </View>
           ) : null}
@@ -210,7 +208,7 @@ export default function AdminScheduleScreen() {
                         >
                           <Text style={styles.kind}>BOOKING</Text>
                           <Text style={styles.title}>
-                            {SERVICE_TYPE_LABELS[b.serviceType] || b.serviceType} ·{' '}
+                            {serviceTypeLabel(b.serviceType)} ·{' '}
                             {b.customerName}
                           </Text>
                           <Text style={styles.meta}>

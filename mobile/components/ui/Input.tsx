@@ -44,6 +44,7 @@ export default function Input({
       <Text style={styles.label}>{label}</Text>
       <View style={[styles.inputContainer, { borderColor }]}>
         <TextInput
+          accessibilityLabel={label}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}

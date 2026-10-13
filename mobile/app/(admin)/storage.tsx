@@ -22,8 +22,6 @@ import {
   limit,
   query,
   serverTimestamp,
-  updateDoc,
-  doc,
   where,
 } from 'firebase/firestore';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -44,6 +42,7 @@ import type {
   StorageRecordDocument,
 } from '../../types';
 import { log } from '@/lib/log';
+import { checkOutGear, returnGear } from '../../lib/gear';
 
 const GEAR_KINDS: GearAssetKind[] = [
   'camera',
@@ -75,6 +74,7 @@ export default function AdminStorageScreen() {
     isLoading: loadingDisks,
     isRefetching: refetchingDisks,
     refetch: refetchDisks,
+    error: disksError,
   } = useQuery({
     queryKey: ['admin-storage-disks'],
     queryFn: async () => {
@@ -92,6 +92,7 @@ export default function AdminStorageScreen() {
     isLoading: loadingAssets,
     isRefetching: refetchingAssets,
     refetch: refetchAssets,
+    error: assetsError,
   } = useQuery({
     queryKey: ['admin-gear-assets'],
     queryFn: async () => {
@@ -107,6 +108,7 @@ export default function AdminStorageScreen() {
     isLoading: loadingCheckouts,
     isRefetching: refetchingCheckouts,
     refetch: refetchCheckouts,
+    error: checkoutsError,
   } = useQuery({
     queryKey: ['admin-gear-checkouts-out'],
     queryFn: async () => {
@@ -123,7 +125,7 @@ export default function AdminStorageScreen() {
         );
       } catch (err) {
         log.warn('gear checkouts query', err);
-        return [];
+        throw err;
       }
     },
   });
@@ -167,26 +169,10 @@ export default function AdminStorageScreen() {
     }
     setSaving(true);
     try {
-      await addDoc(collection(db, 'gearCheckouts'), {
-        assetId: asset.id,
-        assetName: asset.name,
-        assetKind: asset.kind,
-        parentType: 'booking',
-        parentId: checkoutNote.trim(),
-        bookingId: checkoutNote.trim(),
-        weddingId: null,
-        weddingEventId: null,
+      await checkOutGear(db, asset.id, {
         checkedOutByUid: user.uid,
         checkedOutByName: userDoc?.name || 'Admin',
-        checkedOutAt: serverTimestamp(),
-        returnedAt: null,
-        returnedByUid: null,
         notes: checkoutNote.trim(),
-        status: 'out',
-      });
-      await updateDoc(doc(db, 'gearAssets', asset.id), {
-        status: 'checked_out',
-        updatedAt: serverTimestamp(),
       });
       setSelectedAsset(null);
       setCheckoutNote('');
@@ -201,7 +187,7 @@ export default function AdminStorageScreen() {
     }
   }
 
-  function returnStub(asset: GearAssetDocument) {
+  function confirmReturn(asset: GearAssetDocument) {
     Alert.alert(
       'Return gear',
       `Mark ${asset.name} as returned to studio?`,
@@ -211,11 +197,10 @@ export default function AdminStorageScreen() {
           text: 'Return',
           onPress: async () => {
             try {
-              await updateDoc(doc(db, 'gearAssets', asset.id), {
-                status: 'in_studio',
-                updatedAt: serverTimestamp(),
-              });
+              if (!user) return;
+              await returnGear(db, asset.id, user.uid);
               queryClient.invalidateQueries({ queryKey: ['admin-gear-assets'] });
+              queryClient.invalidateQueries({ queryKey: ['admin-gear-checkouts-out'] });
             } catch (err) {
               const msg =
                 err instanceof Error ? err.message : 'Could not update';
@@ -242,6 +227,8 @@ export default function AdminStorageScreen() {
         <View style={styles.center}>
           <ActivityIndicator color={COLORS.accent} size="large" />
         </View>
+      ) : disksError || assetsError || checkoutsError ? (
+        <EmptyState icon="alert-circle-outline" title="Couldn’t load storage" subtitle="Try again to load your disks, equipment and checkouts." actionLabel="Try again" onAction={() => { void refetchDisks(); void refetchAssets(); void refetchCheckouts(); }} />
       ) : (
         <ScrollView
           contentContainerStyle={styles.scroll}
@@ -272,7 +259,7 @@ export default function AdminStorageScreen() {
                 <Text style={styles.meta}>
                   Drive {d.driveNumber || '—'} · {d.physicalLocation || '—'}
                 </Text>
-                <Text style={styles.meta} numberOfLines={1}>
+                <Text style={styles.meta}>
                   {d.folderPath || d.bookingRef || '—'}
                 </Text>
               </View>
@@ -284,7 +271,7 @@ export default function AdminStorageScreen() {
             <GoldButton
               title="Add asset"
               onPress={() => setAddOpen(true)}
-              style={{ height: 36, paddingHorizontal: 14 }}
+              style={{ paddingHorizontal: 14 }}
             />
           </View>
           {assets.length === 0 ? (
@@ -311,13 +298,13 @@ export default function AdminStorageScreen() {
                     <OutlineButton
                       title="Checkout"
                       onPress={() => setSelectedAsset(a)}
-                      style={{ height: 40, flex: 1 }}
+                      style={{ flex: 1 }}
                     />
                   ) : (
                     <OutlineButton
                       title="Return"
-                      onPress={() => returnStub(a)}
-                      style={{ height: 40, flex: 1 }}
+                      onPress={() => confirmReturn(a)}
+                      style={{ flex: 1 }}
                     />
                   )}
                 </View>
@@ -347,7 +334,7 @@ export default function AdminStorageScreen() {
         </ScrollView>
       )}
 
-      <Modal visible={addOpen} transparent animationType="fade">
+      <Modal visible={addOpen} transparent animationType="fade" onRequestClose={() => { if (!saving) { setAddOpen(false); setSelectedAsset(null); } }}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalWrap}
@@ -393,7 +380,7 @@ export default function AdminStorageScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
-      <Modal visible={!!selectedAsset} transparent animationType="fade">
+      <Modal visible={!!selectedAsset} transparent animationType="fade" onRequestClose={() => { if (!saving) { setAddOpen(false); setSelectedAsset(null); } }}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalWrap}

@@ -1,9 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, FlatList } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS, TYPE, timeAgo } from '../constants';
-import { Card } from './ui';
+import { Card, EmptyState, LoadingSkeleton } from './ui';
 import { useNotifications } from '../hooks/useNotifications';
 import { useAuth } from '../hooks/useAuth';
 import { log } from '../lib/log';
@@ -70,7 +70,7 @@ const NotificationItem = ({ item, onDelete, onPress }: NotificationItemProps) =>
 export default function NotificationsList() {
   const router = useRouter();
   const { userDoc } = useAuth();
-  const { notifications, deleteNotification, markRead, markAllRead, unreadCount } = useNotifications();
+  const { notifications, deleteNotification, markRead, markAllRead, unreadCount, isLoading, isRefetching, error, refetch } = useNotifications();
 
   const handlePress = async (item: StoredNotification) => {
     if (!item.read) {
@@ -131,8 +131,10 @@ export default function NotificationsList() {
   ]);
 
   const ListHeader = () => {
-    if (unreadCount === 0) return null;
     return (
+      <View>
+      {error ? <Text style={{ color: COLORS.error, marginBottom: 12 }}>Couldn’t refresh alerts. Pull down to try again.</Text> : null}
+      {unreadCount > 0 ? (
       <View style={styles.listHeaderRow}>
         <Text style={styles.listHeaderLabel}>
           {unreadCount} unread
@@ -140,6 +142,8 @@ export default function NotificationsList() {
         <TouchableOpacity onPress={() => markAllRead.mutate()} activeOpacity={0.7}>
           <Text style={styles.markAllText}>Mark all read</Text>
         </TouchableOpacity>
+      </View>
+      ) : null}
       </View>
     );
   };
@@ -169,7 +173,11 @@ export default function NotificationsList() {
           notifications.length === 0 && { flex: 1 },
         ]}
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={COLORS.accent} />}
         ListEmptyComponent={
+          isLoading ? <LoadingSkeleton width="100%" height={120} borderRadius={14} /> : error ? (
+            <EmptyState icon="alert-circle-outline" title="Couldn’t load alerts" subtitle="Try again to load messages and studio updates." actionLabel="Try again" onAction={() => void refetch()} />
+          ) : (
           <View style={styles.emptyContainer}>
             {/* Concentric rings + glass-blurred gold center disc */}
             <View style={styles.emptyConcentric}>
@@ -188,6 +196,7 @@ export default function NotificationsList() {
               Messages, payments, bookings, and shoot updates all land here.
             </Text>
           </View>
+          )
         }
       />
     </View>
@@ -218,7 +227,7 @@ const styles = StyleSheet.create({
   timeText: { fontFamily: FONTS.body, fontSize: TYPE.caption, color: COLORS.textTertiary },
   rightContainer: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 12 },
   unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.accent },
-  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32, marginTop: '40%' },
+  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 32 },
   emptyConcentric: { width: 130, height: 130, marginBottom: 22 },
   ring1: {
     position: 'absolute',

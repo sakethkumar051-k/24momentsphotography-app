@@ -1,4 +1,5 @@
 import 'react-native-gesture-handler';
+import { notificationStorageKey } from '../lib/notification-storage';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import '../lib/firebase';
 import React, { useEffect, useRef } from 'react';
@@ -111,7 +112,7 @@ function AnimatedSplash() {
 }
 
 function RootLayoutInner() {
-  const { loading, userDoc } = useAuth();
+  const { loading, userDoc, user } = useAuth();
   const openedFromTray = useRef(false);
   const { online, checking, refresh } = useNetworkStatus();
 
@@ -221,19 +222,23 @@ function RootLayoutInner() {
   }, []);
 
   useEffect(() => {
-    if (isExpoGo()) return;
+    if (isExpoGo() || !user) return;
+    const uid = user.uid;
+    let active = true;
     let unsubscribe: (() => void) | undefined;
     let unsubOpened: (() => void) | undefined;
     (async () => {
       try {
         const messaging = await import('@react-native-firebase/messaging');
+        if (!active) return;
         const m = messaging.default();
         const role = userDoc?.role;
 
         const openFromData = (data: Record<string, string> | undefined) => {
-          if (!data) return;
+          if (!active || !data) return;
           const href = hrefForNotification(role, data);
           setTimeout(() => {
+            if (!active) return;
             try {
               globalRouter.push(href);
             } catch {
@@ -252,7 +257,9 @@ function RootLayoutInner() {
           .catch(() => {});
 
         unsubscribe = m.onMessage(async (remoteMessage) => {
-          const raw = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.notifications);
+          if (!active) return;
+          const storageKey = notificationStorageKey(ASYNC_STORAGE_KEYS.notifications, uid);
+          const raw = await AsyncStorage.getItem(storageKey);
           const existing: StoredNotification[] = raw ? JSON.parse(raw) : [];
           const data = (remoteMessage.data ?? {}) as Record<string, string>;
           const newNotif: StoredNotification = {
@@ -264,7 +271,8 @@ function RootLayoutInner() {
             read: false,
           };
           const updated = [newNotif, ...existing].slice(0, MAX_NOTIFICATIONS);
-          await AsyncStorage.setItem(ASYNC_STORAGE_KEYS.notifications, JSON.stringify(updated));
+          await AsyncStorage.setItem(storageKey, JSON.stringify(updated));
+          if (!active) return;
           emitInAppBanner({
             id: newNotif.id,
             title: newNotif.title || '24 Moments',
@@ -277,10 +285,11 @@ function RootLayoutInner() {
       }
     })();
     return () => {
+      active = false;
       unsubscribe?.();
       unsubOpened?.();
     };
-  }, [userDoc?.role]);
+  }, [user?.uid, userDoc?.role]);
 
   if (loading) {
     return <AnimatedSplash />;

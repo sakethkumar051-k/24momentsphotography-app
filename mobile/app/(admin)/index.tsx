@@ -1,3 +1,4 @@
+import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
 import React from 'react';
 import {
   View,
@@ -184,8 +185,7 @@ export default function AdminHomeScreen() {
         {queryError ? (
           <View style={styles.errorBox}>
             <Text style={styles.errorText}>
-              Couldn’t load today’s schedule. A Firestore index may be missing —
-              pull to retry.
+              Couldn’t load today’s schedule. Pull down to try again.
             </Text>
           </View>
         ) : null}
@@ -217,7 +217,7 @@ export default function AdminHomeScreen() {
               >
                 <View style={styles.cardTop}>
                   <Text style={styles.cardTitle}>
-                    {SERVICE_TYPE_LABELS[b.serviceType] || b.serviceType}
+                    {serviceTypeLabel(b.serviceType)}
                   </Text>
                   <StatusBadge status={b.status} size="sm" />
                 </View>
