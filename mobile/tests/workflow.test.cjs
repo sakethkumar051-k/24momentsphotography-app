@@ -11,6 +11,13 @@ function load() {
 }
 const workflow = load();
 const stamp = (date) => ({ toDate: () => new Date(date) });
+test('crew event ordering uses the function start time rather than the date placeholder time', () => {
+  const events = [
+    { id: 'evening', status: 'team_assigned', eventDate: stamp('2026-10-15T00:00:00'), startTime: '19:00' },
+    { id: 'morning', status: 'team_assigned', eventDate: stamp('2026-10-15T12:00:00'), startTime: '09:00' },
+  ];
+  assert.deepEqual(workflow.crewEventList(events, 'active').map(e => e.id), ['morning', 'evening']);
+});
 test('crew jobs keep overdue work, put live jobs first, and move closed events to history', () => {
   const events = [
     { id: 'cancelled', status: 'cancelled', eventDate: stamp('2026-10-26') },

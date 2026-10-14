@@ -10,6 +10,9 @@ This extends [the 13 October record](2026-10-13-production-checks.md). It record
 - Owner Home, Jobs/function details and lead roster, assignment selection/date/save, Finance, Storage, Schedule, Crew, Profile, Alerts and sign-out have been inspected on the iPhone simulator. Schedule shows exactly seven dates and correctly orders mixed bookings/functions by their actual start time.
 - After a full reload, back navigation from Storage opened under More returns to More. Fast Refresh alone did not recreate the navigator's history configuration; the full reload resolved that testing discrepancy.
 - Photographer sign-in, Jobs and Work load the correct account's data. Starting `qa-mobile-photographer-1` succeeded through the updated QA API. A 2.5-hour work log was saved and verified in Firestore after an interrupted UI call; it was not submitted twice.
+- Videographer Jobs, event detail/team roster, completed history, Work, Alerts, certificates empty state, Profile and sign-out were inspected. Starting the seeded video assignment succeeded through the QA API. Its alerts remained separate from the photographer and owner accounts.
+- Crew Jobs now display and order functions by their actual start time rather than the timestamp used to store the date. A regression test failed before the fix and passed afterward; native cards show Sangeet at 7 PM and Wedding at 8 AM. Missing dates/times have explicit labels. Assignment counts are withheld while loading or failed rather than implying zero work.
+- Customer 2 completed the wedding inquiry wizard with optional times left blank. Submission succeeded, the confirmation showed all three next steps and both footer actions without overlap, and View My Weddings displayed the newly created inquiry alongside the existing wedding. Screenshot: `output/qa-20261013/ios-inquiry-confirmation.png`.
 - Legacy wedding venues and team-lead names are visible. Customer function lists now retain undated records and sort same-day functions by start time. Owner date-dependent query keys include the date, preventing yesterday's cached rows from being reused under today's heading.
 - A zero monetary balance displays as ₹0; unknown or invalid amounts remain distinct.
 
@@ -19,7 +22,7 @@ This extends [the 13 October record](2026-10-13-production-checks.md). It record
 | --- | --- |
 | Admin, mobile and Functions TypeScript | Passed |
 | Admin unit tests | 87 passed |
-| Mobile unit tests | 20 passed |
+| Mobile unit tests | 21 passed |
 | Next.js production build | Passed with Next 15.5.27 |
 | iOS, Android and web production exports | Passed |
 | Release bundle configuration scan | Eight bundles checked; no QA project, localhost API or local Auth endpoint matches |
@@ -43,11 +46,11 @@ The requested deep security scan plugin previously failed before starting becaus
 
 ## Remaining release gates
 
-- Finish the latest customer request-confirmation check, videographer native flow, full keyboard/larger-text checks, certificate download, and remaining error-path acceptance. Prior lead/editor/customer coverage is in the earlier record; it does not prove every role's every feature was tested.
+- Finish full keyboard/larger-text checks, certificate download, and remaining error-path acceptance. Prior lead/editor/customer coverage is in the earlier record; it does not prove every role's every feature was tested.
 - Test on real Android and iPhone devices, including push, permission denial/approval, GPS, media saving, app suspension, offline recovery and account switching. No Android native UI pass is claimed.
 - Verify in-app account deletion, recent-login recovery, associated-data handling and a public deletion-request webpage. Store privacy declarations and review accounts must match the production implementation.
 - Apple Developer enrollment, iOS distribution signing, TestFlight/App Review and Google Play setup/testing/submission remain account-owner requirements. See [the release guide](../production-release-guide.md).
-- A signed Android build for the previous `576ca14` revision finished successfully (EAS build `6639ea0a-b072-4a67-9ffc-95afdf927938`, version code 4). It does not contain this continuation's latest changes. Create and verify a replacement build before store testing.
+- A signed Android build for the previous `576ca14` revision finished successfully (EAS build `6639ea0a-b072-4a67-9ffc-95afdf927938`, version code 4). It does not contain this continuation's latest changes. The queued version-code 5 build was cancelled because the subsequent crew-time fix superseded it. Create and verify a replacement build from the final revision before store testing.
 - Source changes to Cloud Functions have compiled and passed runtime validation; deployment of those SDK/runtime updates to the live Firebase Functions environment is not claimed here.
 
 Public mobile release acceptance remains incomplete. Web deployment, unit tests and simulator screenshots alone do not establish production readiness for both stores.

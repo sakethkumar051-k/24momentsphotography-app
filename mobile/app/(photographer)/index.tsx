@@ -38,7 +38,7 @@ import {
 import { log } from '@/lib/log';
 import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
 import { fetchAssignedEvents, type AssignedEvent } from '../../lib/crew-events';
-import { crewEventList } from '../../lib/workflow';
+import { crewEventList, eventStartMillis } from '../../lib/workflow';
 
 const EDIT_QUEUE_STATUSES: WorkAssignmentStatus[] = [
   'pending',
@@ -411,7 +411,8 @@ export default function PhotographerJobsScreen() {
     ev: AssignedEvent,
     index: number,
   ) => {
-    const eventDate = ev.eventDate?.toDate?.() ?? new Date();
+    const eventDate = ev.eventDate?.toDate?.();
+    const startsAt = eventDate && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(ev.startTime || '') ? new Date(eventStartMillis(eventDate, ev.startTime)) : null;
     const iconName =
       (WEDDING_EVENT_ICONS[ev.eventType] as keyof typeof Ionicons.glyphMap) ||
       'calendar-outline';
@@ -489,7 +490,7 @@ export default function PhotographerJobsScreen() {
             <View style={styles.detailRow}>
               <Ionicons name="calendar" size={14} color="#8A8A9A" />
               <Text style={styles.detailText}>
-                {formatDate(eventDate)} at {formatTime(eventDate)}
+                {eventDate ? `${formatDate(eventDate)}${startsAt ? ` at ${formatTime(startsAt)}` : ' · Time not set'}` : 'Date not set'}
               </Text>
             </View>
             <View style={styles.detailRow}>

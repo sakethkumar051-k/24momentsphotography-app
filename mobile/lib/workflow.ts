@@ -41,14 +41,16 @@ export function calendarDaysUntil(date: Date | null, now = new Date()): number |
   return Math.round((day(date) - day(now)) / 86400000);
 }
 
-export function crewEventList<T extends Pick<WeddingEventDocument, 'status' | 'eventDate'>>(events: T[], view: 'active' | 'completed'): T[] {
+export function crewEventList<T extends Pick<WeddingEventDocument, 'status' | 'eventDate'> & { startTime?: string }>(events: T[], view: 'active' | 'completed'): T[] {
   return events.filter(event => String(event.status) !== 'cancelled' && (['completed', 'delivered'].includes(event.status)) === (view === 'completed'))
     .sort((a, b) => {
       if (view === 'active' && (a.status === 'in_progress') !== (b.status === 'in_progress')) {
         return a.status === 'in_progress' ? -1 : 1;
       }
-      const aTime = a.eventDate?.toDate?.()?.getTime();
-      const bTime = b.eventDate?.toDate?.()?.getTime();
+      const aDate = a.eventDate?.toDate?.();
+      const bDate = b.eventDate?.toDate?.();
+      const aTime = aDate && Number.isFinite(aDate.getTime()) ? eventStartMillis(aDate, a.startTime) : undefined;
+      const bTime = bDate && Number.isFinite(bDate.getTime()) ? eventStartMillis(bDate, b.startTime) : undefined;
       if (!Number.isFinite(aTime)) return Number.isFinite(bTime) ? 1 : 0;
       if (!Number.isFinite(bTime)) return -1;
       return view === 'completed' ? bTime! - aTime! : aTime! - bTime!;

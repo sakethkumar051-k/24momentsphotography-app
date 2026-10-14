@@ -126,7 +126,7 @@ export default function AssignmentsScreen() {
       <View style={styles.tabs}>
         {(['active', 'completed'] as const).map(tab => (
           <TouchableOpacity key={tab} accessibilityRole="tab" accessibilityState={{ selected: view === tab }} onPress={() => setView(tab)} style={[styles.filter, view === tab && styles.filterSelected]}>
-            <Text style={styles.filterText}>{tab === 'active' ? `Active (${activeCount})` : `Completed (${assignments.length - activeCount})`}</Text>
+            <Text style={styles.filterText}>{loading || loadError ? (tab === 'active' ? 'Active' : 'Completed') : (tab === 'active' ? `Active (${activeCount})` : `Completed (${assignments.length - activeCount})`)}</Text>
           </TouchableOpacity>
         ))}
       </View>
