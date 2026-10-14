@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -196,9 +197,9 @@ export default function ChangeRequestCard({
         transparent
         onRequestClose={() => setSheet(null)}
       >
-        <View style={styles.backdrop}>
+        <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.sheet}>
-            <ScrollView keyboardShouldPersistTaps="handled">
+            <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
               <Text style={styles.sheetTitle}>
                 {sheet === 'cancel'
                   ? 'Cancel this booking?'
@@ -289,7 +290,7 @@ export default function ChangeRequestCard({
               />
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
