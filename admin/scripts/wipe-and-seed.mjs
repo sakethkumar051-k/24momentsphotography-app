@@ -25,6 +25,7 @@ import { createRequire } from 'module';
 import { readFileSync, existsSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { assertQaSeedTarget, assertQaStorageTarget } from '../lib/emulator-target.ts';
 
 const require = createRequire(import.meta.url);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -52,13 +53,22 @@ function loadEnvFile(path) {
 }
 loadEnvFile(resolve(root, 'admin/.env.local'));
 
-const admin = require(resolve(root, 'admin/node_modules/firebase-admin'));
+const { initializeApp, getApps, cert } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
+const { getStorage } = require('firebase-admin/storage');
 
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID;
 const CLIENT_EMAIL = process.env.FIREBASE_CLIENT_EMAIL;
 const PRIVATE_KEY = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
 
-if (!PROJECT_ID || !CLIENT_EMAIL || !PRIVATE_KEY) {
+const isQaProject = PROJECT_ID?.startsWith('demo-');
+if (isQaProject) {
+  assertQaSeedTarget(PROJECT_ID, process.env.FIREBASE_AUTH_EMULATOR_HOST, process.env.FIRESTORE_EMULATOR_HOST);
+  assertQaStorageTarget(PROJECT_ID, process.env.STORAGE_EMULATOR_HOST);
+}
+
+if (!PROJECT_ID || (!isQaProject && (!CLIENT_EMAIL || !PRIVATE_KEY))) {
   console.error('Missing FIREBASE_* credentials in admin/.env.local');
   process.exit(1);
 }
@@ -100,23 +110,20 @@ function assertWipeAllowed(projectId) {
   }
 }
 
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.cert({
-      projectId: PROJECT_ID,
-      clientEmail: CLIENT_EMAIL,
-      privateKey: PRIVATE_KEY,
-    }),
+if (!getApps().length) {
+  initializeApp({
+    projectId: PROJECT_ID,
+    ...(isQaProject ? {} : { credential: cert({ projectId: PROJECT_ID, clientEmail: CLIENT_EMAIL, privateKey: PRIVATE_KEY }) }),
     storageBucket:
       process.env.FIREBASE_STORAGE_BUCKET ||
       `${PROJECT_ID}.firebasestorage.app`,
   });
 }
 
-const db = admin.firestore();
-const auth = admin.auth();
-const FieldValue = admin.firestore.FieldValue;
-const Timestamp = admin.firestore.Timestamp;
+const db = getFirestore();
+const auth = getAuth();
+
+
 
 const PASSWORD = 'Test1234!';
 const now = new Date();
@@ -176,7 +183,7 @@ async function isAdminUser(uid, claimsRole) {
 
 async function wipeStorage() {
   try {
-    const bucket = admin.storage().bucket();
+    const bucket = getStorage().bucket();
     const [files] = await bucket.getFiles({ autoPaginate: true });
     if (!files.length) {
       console.log('  storage: empty');

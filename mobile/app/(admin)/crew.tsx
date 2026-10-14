@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -8,13 +8,13 @@ import {
   ActivityIndicator,
   Linking,
   TouchableOpacity,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
   collection,
   getDocs,
-  limit,
   query,
   where,
 } from 'firebase/firestore';
@@ -25,7 +25,6 @@ import { db } from '../../lib/firebase';
 import { ScreenHeader, EmptyState } from '../../components/ui';
 import { COLORS, FONTS } from '../../constants';
 import type { UserDocument, UserRole } from '../../types';
-import { log } from '@/lib/log';
 
 const CREW_ROLES: UserRole[] = [
   'photographer',
@@ -43,53 +42,26 @@ const ROLE_LABEL: Record<string, string> = {
 
 export default function AdminCrewScreen() {
   const router = useRouter();
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [role, setRole] = useState<string>('all');
 
   const {
     data: crew = [],
     isLoading,
     isRefetching,
     refetch,
+    error,
   } = useQuery({
     queryKey: ['admin-crew'],
     queryFn: async () => {
-      setErrorMsg(null);
-      try {
-        const snap = await getDocs(
-          query(
-            collection(db, 'users'),
-            where('role', 'in', CREW_ROLES),
-            limit(100),
-          ),
-        );
-        const docs = snap.docs.map(
-          (d) => ({ uid: d.id, ...d.data() } as UserDocument),
-        );
-        docs.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-        return docs;
-      } catch (err) {
-        log.warn('crew role-in query failed, filtering client-side', err);
-        try {
-          const snap = await getDocs(query(collection(db, 'users'), limit(200)));
-          const docs = snap.docs
-            .map((d) => ({ uid: d.id, ...d.data() } as UserDocument))
-            .filter((u) => CREW_ROLES.includes(u.role));
-          docs.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-          return docs;
-        } catch (err2) {
-          const msg =
-            err2 instanceof Error ? err2.message : 'Could not load crew';
-          setErrorMsg(msg);
-          throw err2;
-        }
-      }
+      const snap = await getDocs(query(collection(db, 'users'), where('role', 'in', CREW_ROLES)));
+      return snap.docs.map(d => ({ ...d.data(), uid: d.id } as UserDocument))
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true }));
     },
   });
 
-  const subtitle = useMemo(
-    () => `${crew.length} team member${crew.length === 1 ? '' : 's'}`,
-    [crew.length],
-  );
+  const visibleCrew = crew.filter(member => (role === 'all' || member.role === role) && `${member.name || ''} ${member.phone || ''} ${ROLE_LABEL[member.role] || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const subtitle = `${visibleCrew.length} team member${visibleCrew.length === 1 ? '' : 's'}`;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -99,19 +71,25 @@ export default function AdminCrewScreen() {
         subtitle={subtitle}
       />
 
-      {errorMsg ? (
-        <View style={styles.errorBox}>
-          <Text style={styles.errorText}>{errorMsg}</Text>
+      <View style={styles.filters}>
+        <TextInput accessibilityLabel="Find a team member" style={styles.search} placeholder="Search by name or phone"
+          placeholderTextColor={COLORS.textTertiary} value={search} onChangeText={setSearch} autoCorrect={false} />
+        <View style={styles.roles}>
+          {['all', ...CREW_ROLES].map(value => <TouchableOpacity key={value} accessibilityRole="tab" accessibilityState={{ selected: role === value }}
+            style={[styles.roleChip, role === value && styles.roleChipActive]} onPress={() => setRole(value)}>
+            <Text style={[styles.roleChipText, role === value && styles.roleChipTextActive]}>{value === 'all' ? 'Everyone' : ROLE_LABEL[value]}</Text>
+          </TouchableOpacity>)}
         </View>
-      ) : null}
-
+      </View>
       {isLoading ? (
         <View style={styles.center}>
           <ActivityIndicator color={COLORS.accent} size="large" />
         </View>
+      ) : error ? (
+        <EmptyState icon="alert-circle-outline" title="Couldn’t load your team" subtitle="Check your connection and try again." actionLabel="Try again" onAction={() => { void refetch(); }} />
       ) : (
         <FlatList
-          data={crew}
+          data={visibleCrew}
           keyExtractor={(item) => item.uid}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
@@ -124,15 +102,14 @@ export default function AdminCrewScreen() {
           }
           ListEmptyComponent={
             <EmptyState
-              title="No crew yet"
-              subtitle="Photographers and team members will appear here"
+              title={search || role !== 'all' ? "No matching team members" : "No crew yet"}
+              subtitle={search || role !== 'all' ? "Try another name or choose Everyone" : "Photographers and team members will appear here"}
               icon="people-outline"
             />
           }
           ListFooterComponent={
             <Text style={styles.footerNote}>
-              Read-only on mobile. Assign wedding crews from the admin web
-              dashboard.
+              Choose a function under Jobs to assign work. Manage team membership on the studio dashboard.
             </Text>
           }
           renderItem={({ item }) => (
@@ -153,7 +130,7 @@ export default function AdminCrewScreen() {
                   {ROLE_LABEL[item.role] || item.role}
                 </Text>
                 {item.phone ? (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Call ${item.name || 'team member'}`}
                     style={styles.phoneRow}
                     onPress={() => Linking.openURL(`tel:${item.phone}`)}
                   >
@@ -174,6 +151,13 @@ export default function AdminCrewScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
+  filters: { paddingHorizontal: 16, marginBottom: 12 },
+  search: { borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, minHeight: 48, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, color: COLORS.textPrimary, backgroundColor: COLORS.bgInput, fontFamily: FONTS.body },
+  roles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 12 },
+  roleChip: { borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 44, justifyContent: 'center' },
+  roleChipActive: { borderColor: COLORS.accent, backgroundColor: COLORS.accentMuted },
+  roleChipText: { color: COLORS.textSecondary, fontFamily: FONTS.bodyMedium, fontSize: 13 },
+  roleChipTextActive: { color: COLORS.accent },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   list: { paddingHorizontal: 16, paddingBottom: 110 },
   card: {
@@ -213,7 +197,8 @@ const styles = StyleSheet.create({
     color: COLORS.accent,
   },
   phoneRow: {
-    marginTop: 6,
+    minHeight: 44,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

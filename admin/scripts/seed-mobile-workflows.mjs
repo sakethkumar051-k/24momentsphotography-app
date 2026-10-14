@@ -3,20 +3,22 @@ import { createRequire } from 'node:module';
 import { assertQaSeedTarget } from '../lib/emulator-target.ts';
 assertQaSeedTarget(process.env.FIREBASE_PROJECT_ID, process.env.FIREBASE_AUTH_EMULATOR_HOST, process.env.FIRESTORE_EMULATOR_HOST);
 const require = createRequire(import.meta.url);
-const admin = require('firebase-admin');
-admin.initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID });
-const db = admin.firestore();
-const timestamp = admin.firestore.Timestamp;
-const now = admin.firestore.FieldValue.serverTimestamp;
+const { initializeApp } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
+initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID });
+const db = getFirestore();
+const timestamp = Timestamp;
+const now = FieldValue.serverTimestamp;
 const roles = { photographer: 'photo', videographer: 'video', team_lead: 'lead', editor: 'editor' };
 const weddingSnap = await db.collection('weddings').where('status', '==', 'active').get();
 const weddings = weddingSnap.docs.filter(doc => doc.get('customerId'));
 if (!weddings.length) throw new Error('Run the QA studio seed before creating mobile workloads.');
-const owner = await admin.auth().getUserByEmail('admin1@demo.24m');
+const owner = await getAuth().getUserByEmail('admin1@demo.24m');
 for (let index = 1; index <= 10; index++) {
   const crew = {};
   for (const [role, prefix] of Object.entries(roles)) {
-    const user = await admin.auth().getUserByEmail(`${prefix}${index}@demo.24m`);
+    const user = await getAuth().getUserByEmail(`${prefix}${index}@demo.24m`);
     const profile = await db.collection('users').doc(user.uid).get();
     crew[role] = { uid: user.uid, name: profile.get('name') || `QA ${role} ${index}` };
   }

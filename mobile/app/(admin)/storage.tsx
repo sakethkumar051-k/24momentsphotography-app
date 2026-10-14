@@ -19,7 +19,6 @@ import {
   addDoc,
   collection,
   getDocs,
-  limit,
   query,
   serverTimestamp,
   where,
@@ -43,6 +42,8 @@ import type {
 } from '../../types';
 import { log } from '@/lib/log';
 import { checkOutGear, returnGear } from '../../lib/gear';
+import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
+import { WEDDING_EVENT_LABELS } from '../../types';
 
 const GEAR_KINDS: GearAssetKind[] = [
   'camera',
@@ -60,6 +61,12 @@ export default function AdminStorageScreen() {
   const { user, userDoc } = useAuth();
   const queryClient = useQueryClient();
 
+  const [section, setSection] = useState<'equipment' | 'disks'>('equipment');
+  const [search, setSearch] = useState('');
+  const [jobType, setJobType] = useState<'booking' | 'weddingEvent'>('booking');
+  const [jobSearch, setJobSearch] = useState('');
+  const [jobId, setJobId] = useState('');
+  const [weddingId, setWeddingId] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [assetName, setAssetName] = useState('');
   const [assetKind, setAssetKind] = useState<GearAssetKind>('camera');
@@ -79,7 +86,7 @@ export default function AdminStorageScreen() {
     queryKey: ['admin-storage-disks'],
     queryFn: async () => {
       const snap = await getDocs(
-        query(collection(db, 'storageRecords'), limit(50)),
+        collection(db, 'storageRecords'),
       );
       return snap.docs.map(
         (d) => ({ id: d.id, ...d.data() } as StorageRecordDocument),
@@ -96,7 +103,7 @@ export default function AdminStorageScreen() {
   } = useQuery({
     queryKey: ['admin-gear-assets'],
     queryFn: async () => {
-      const snap = await getDocs(query(collection(db, 'gearAssets'), limit(80)));
+      const snap = await getDocs(collection(db, 'gearAssets'));
       return snap.docs.map(
         (d) => ({ id: d.id, ...d.data() } as GearAssetDocument),
       );
@@ -117,7 +124,6 @@ export default function AdminStorageScreen() {
           query(
             collection(db, 'gearCheckouts'),
             where('status', '==', 'out'),
-            limit(50),
           ),
         );
         return snap.docs.map(
@@ -129,6 +135,33 @@ export default function AdminStorageScreen() {
       }
     },
   });
+
+  const projects = useQuery({
+    queryKey: ['admin-gear-projects'], enabled: !!selectedAsset,
+    queryFn: async () => {
+      const [bookings, weddings] = await Promise.all([
+        getDocs(collection(db, 'bookings')),
+        getDocs(collection(db, 'weddings')),
+      ]);
+      return {
+        bookings: bookings.docs.map(d => ({ id: d.id, label: `${d.data().customerName || 'Customer'} · ${serviceTypeLabel(d.data().serviceType)}` })),
+        weddings: weddings.docs.map(d => ({ id: d.id, label: `${d.data().brideName || 'Bride'} & ${d.data().groomName || 'Groom'}` })),
+      };
+    },
+  });
+  const functions = useQuery({
+    queryKey: ['admin-gear-functions', weddingId], enabled: !!selectedAsset && jobType === 'weddingEvent' && !!weddingId,
+    queryFn: async () => {
+      const snap = await getDocs(collection(db, 'weddings', weddingId, 'events'));
+      return snap.docs.map(d => ({ id: d.id, label: String(d.data().customLabel || WEDDING_EVENT_LABELS[d.data().eventType as keyof typeof WEDDING_EVENT_LABELS] || 'Function') }));
+    },
+  });
+  const jobChoices = (jobType === 'booking' ? projects.data?.bookings : projects.data?.weddings) || [];
+  const visibleJobChoices = jobChoices.filter(j => j.label.toLowerCase().includes(jobSearch.trim().toLowerCase()));
+  const needle = search.trim().toLowerCase();
+  const visibleDisks = disks.filter(d => `${d.diskName || ''} ${d.driveNumber || ''} ${d.physicalLocation || ''} ${d.folderPath || ''} ${d.bookingRef || ''}`.toLowerCase().includes(needle));
+  const visibleAssets = assets.filter(a => `${a.name} ${a.kind} ${a.serialNumber || ''} ${a.status || ''}`.toLowerCase().includes(needle));
+  const visibleCheckouts = checkouts.filter(c => `${c.assetName} ${c.checkedOutByName || ''} ${c.notes || ''}`.toLowerCase().includes(needle));
 
   async function addAsset() {
     if (!user || !assetName.trim()) {
@@ -160,10 +193,10 @@ export default function AdminStorageScreen() {
 
   async function checkoutAsset(asset: GearAssetDocument) {
     if (!user) return;
-    if (!checkoutNote.trim()) {
+    if (!jobId || (jobType === 'weddingEvent' && !weddingId)) {
       Alert.alert(
-        'Open wedding to checkout',
-        'Add a parent note (booking/wedding id) or open the wedding from Jobs to checkout gear against a job.',
+        'Choose a job',
+        'Select a booking or wedding function for this equipment.',
       );
       return;
     }
@@ -173,6 +206,7 @@ export default function AdminStorageScreen() {
         checkedOutByUid: user.uid,
         checkedOutByName: userDoc?.name || 'Admin',
         notes: checkoutNote.trim(),
+        parentType: jobType, parentId: jobId, weddingId: jobType === 'weddingEvent' ? weddingId : undefined,
       });
       setSelectedAsset(null);
       setCheckoutNote('');
@@ -223,6 +257,19 @@ export default function AdminStorageScreen() {
         onBack={() => router.back()}
       />
 
+      <View style={styles.toolbar}>
+        <View style={styles.tabs}>
+          {(['equipment', 'disks'] as const).map(item => (
+            <TouchableOpacity key={item} accessibilityRole="tab" accessibilityState={{ selected: section === item }}
+              style={[styles.tab, section === item && styles.tabActive]} onPress={() => { setSection(item); setSearch(''); }}>
+              <Text style={[styles.tabText, section === item && styles.tabTextActive]}>{item === 'equipment' ? 'Equipment' : 'Disks'}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <TextInput accessibilityLabel={section === 'equipment' ? 'Search equipment' : 'Search disks'} style={styles.input}
+          placeholder={section === 'equipment' ? 'Search equipment or serial number' : 'Search disk, drive or location'}
+          placeholderTextColor={COLORS.textTertiary} value={search} onChangeText={setSearch} autoCorrect={false} />
+      </View>
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={COLORS.accent} size="large" />
@@ -245,15 +292,16 @@ export default function AdminStorageScreen() {
             />
           }
         >
-          <Text style={styles.sectionLabel}>DISKS</Text>
-          {disks.length === 0 ? (
+          {section === 'disks' ? <>
+          <Text style={styles.sectionLabel}>DISKS · {visibleDisks.length}</Text>
+          {visibleDisks.length === 0 ? (
             <EmptyState
-              title="No disk records"
-              subtitle="Storage records from the studio will appear here"
+              title={needle ? "No matching disks" : "No disk records"}
+              subtitle={needle ? "Try a different name or location" : "Storage records from the studio will appear here"}
               icon="server-outline"
             />
           ) : (
-            disks.map((d) => (
+            visibleDisks.map((d) => (
               <View key={d.id} style={styles.card}>
                 <Text style={styles.cardTitle}>{d.diskName || 'Disk'}</Text>
                 <Text style={styles.meta}>
@@ -266,22 +314,22 @@ export default function AdminStorageScreen() {
             ))
           )}
 
+          </> : <>
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionLabel}>GEAR ASSETS</Text>
+            <Text style={styles.sectionLabel}>EQUIPMENT · {visibleAssets.length}</Text>
             <GoldButton
-              title="Add asset"
+              title="Add equipment"
               onPress={() => setAddOpen(true)}
-              style={{ paddingHorizontal: 14 }}
             />
           </View>
-          {assets.length === 0 ? (
+          {visibleAssets.length === 0 ? (
             <EmptyState
-              title="No gear yet"
-              subtitle="Add cameras, lenses, and other assets"
+              title={needle ? "No matching equipment" : "No equipment yet"}
+              subtitle={needle ? "Try a different name or serial number" : "Add cameras, lenses, and other equipment"}
               icon="camera-outline"
             />
           ) : (
-            assets.map((a) => (
+            visibleAssets.map((a) => (
               <View key={a.id} style={styles.card}>
                 <View style={styles.cardTop}>
                   <Text style={styles.cardTitle}>{a.name}</Text>
@@ -296,8 +344,8 @@ export default function AdminStorageScreen() {
                 <View style={styles.actions}>
                   {a.status === 'in_studio' || !a.status ? (
                     <OutlineButton
-                      title="Checkout"
-                      onPress={() => setSelectedAsset(a)}
+                      title="Check out"
+                      onPress={() => { setSelectedAsset(a); setJobType('booking'); setJobId(''); setWeddingId(''); setJobSearch(''); setCheckoutNote(''); }}
                       style={{ flex: 1 }}
                     />
                   ) : (
@@ -315,22 +363,23 @@ export default function AdminStorageScreen() {
           <Text style={[styles.sectionLabel, { marginTop: 8 }]}>
             CHECKED OUT
           </Text>
-          {checkouts.length === 0 ? (
-            <Text style={styles.emptyLine}>No open checkouts</Text>
+          {visibleCheckouts.length === 0 ? (
+            <Text style={styles.emptyLine}>{needle ? "No matching checkouts" : "No open checkouts"}</Text>
           ) : (
-            checkouts.map((c) => (
+            visibleCheckouts.map((c) => (
               <View key={c.id} style={styles.card}>
                 <Text style={styles.cardTitle}>{c.assetName}</Text>
                 <Text style={styles.meta}>
                   {c.assetKind} · {c.checkedOutByName}
                 </Text>
                 <Text style={styles.meta}>
-                  Parent: {c.parentId}
+                  {c.parentType === 'weddingEvent' ? 'Wedding function' : 'Booking'}
                   {c.notes ? ` · ${c.notes}` : ''}
                 </Text>
               </View>
             ))
           )}
+          </> }
         </ScrollView>
       )}
 
@@ -339,20 +388,21 @@ export default function AdminStorageScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalWrap}
         >
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Add gear asset</Text>
+          <ScrollView style={styles.modalCard} contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
+            <Text style={styles.modalTitle}>Add equipment</Text>
             <TextInput
               style={styles.input}
-              placeholder="Name"
+              accessibilityLabel="Equipment name"
+              placeholder="Equipment name"
               placeholderTextColor={COLORS.textTertiary}
               value={assetName}
               onChangeText={setAssetName}
             />
-            <Text style={styles.kindLabel}>Kind</Text>
+            <Text style={styles.kindLabel}>Equipment type</Text>
             <View style={styles.kindRow}>
               {GEAR_KINDS.map((k) => (
                 <TouchableOpacity
-                  key={k}
+                  key={k} accessibilityRole="radio" accessibilityState={{ selected: assetKind === k }}
                   style={[
                     styles.kindChip,
                     assetKind === k && styles.kindChipActive,
@@ -370,13 +420,13 @@ export default function AdminStorageScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-            <GoldButton title="Save" onPress={addAsset} loading={saving} />
+            <GoldButton title="Add equipment" onPress={addAsset} loading={saving} />
             <OutlineButton
               title="Cancel"
-              onPress={() => setAddOpen(false)}
+              disabled={saving} onPress={() => setAddOpen(false)}
               style={{ marginTop: 10 }}
             />
-          </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
 
@@ -385,35 +435,66 @@ export default function AdminStorageScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalWrap}
         >
-          <View style={styles.modalCard}>
+          <ScrollView style={styles.modalCard} contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
             <Text style={styles.modalTitle}>
-              Checkout {selectedAsset?.name}
+              Check out {selectedAsset?.name}
             </Text>
-            <Text style={styles.hint}>
-              Enter a booking/wedding note or parent id. For full wedding
-              checkout flows, open the wedding from Jobs.
-            </Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Parent note / booking id"
-              placeholderTextColor={COLORS.textTertiary}
-              value={checkoutNote}
-              onChangeText={setCheckoutNote}
-            />
+            <Text style={styles.hint}>Choose the job that needs this equipment.</Text>
+            <View style={styles.tabs}>
+              {(['booking', 'weddingEvent'] as const).map(type => (
+                <TouchableOpacity key={type} accessibilityRole="tab" accessibilityState={{ selected: jobType === type }}
+                  style={[styles.tab, jobType === type && styles.tabActive]}
+                  onPress={() => { setJobType(type); setJobId(''); setWeddingId(''); setJobSearch(''); }}>
+                  <Text style={[styles.tabText, jobType === type && styles.tabTextActive]}>{type === 'booking' ? 'Booking' : 'Wedding'}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput accessibilityLabel="Search jobs" style={styles.input} placeholder="Search by customer or couple"
+              placeholderTextColor={COLORS.textTertiary} value={jobSearch} onChangeText={setJobSearch} autoCorrect={false} />
+            {projects.isLoading ? <ActivityIndicator color={COLORS.accent} /> : projects.error ? (
+              <OutlineButton title="Try loading jobs again" onPress={() => { void projects.refetch(); }} />
+            ) : (
+              <ScrollView style={styles.choices} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                {visibleJobChoices.map(j => {
+                  const selected = jobType === 'booking' ? jobId === j.id : weddingId === j.id;
+                  return <TouchableOpacity key={j.id} accessibilityRole="radio" accessibilityState={{ selected }}
+                    style={[styles.choice, selected && styles.choiceActive]}
+                    onPress={() => { if (jobType === 'booking') setJobId(j.id); else { setWeddingId(j.id); setJobId(''); } }}>
+                    <Text style={styles.choiceText}>{selected ? '✓  ' : ''}{j.label}</Text>
+                  </TouchableOpacity>;
+                })}
+                {!visibleJobChoices.length && <Text style={styles.hint}>No matching jobs. Try another name.</Text>}
+              </ScrollView>
+            )}
+            {jobType === 'weddingEvent' && !!weddingId && <>
+              <Text style={styles.kindLabel}>Choose the function</Text>
+              {functions.isLoading ? <ActivityIndicator color={COLORS.accent} /> : functions.error ? (
+                <OutlineButton title="Try loading functions again" onPress={() => { void functions.refetch(); }} />
+              ) : <ScrollView style={styles.choices} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                {(functions.data || []).map(f => <TouchableOpacity key={f.id} accessibilityRole="radio" accessibilityState={{ selected: jobId === f.id }}
+                  style={[styles.choice, jobId === f.id && styles.choiceActive]} onPress={() => setJobId(f.id)}>
+                  <Text style={styles.choiceText}>{jobId === f.id ? '✓  ' : ''}{f.label}</Text>
+                </TouchableOpacity>)}
+                {!functions.data?.length && <Text style={styles.hint}>No functions have been added to this wedding.</Text>}
+              </ScrollView>}
+            </>}
+            <TextInput accessibilityLabel="Checkout notes" style={styles.input} placeholder="Notes (optional)" multiline
+              placeholderTextColor={COLORS.textTertiary} value={checkoutNote} onChangeText={setCheckoutNote} />
             <GoldButton
-              title="Confirm checkout"
+              title="Check out equipment"
+              disabled={!jobId || !!projects.error || (jobType === 'weddingEvent' && !!functions.error)}
               loading={saving}
               onPress={() => selectedAsset && checkoutAsset(selectedAsset)}
             />
             <OutlineButton
-              title="Cancel"
+              title="Cancel" disabled={saving}
               onPress={() => {
                 setSelectedAsset(null);
                 setCheckoutNote('');
               }}
               style={{ marginTop: 10 }}
             />
-          </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
@@ -423,12 +504,21 @@ export default function AdminStorageScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  toolbar: { paddingHorizontal: 16 },
+  tabs: { flexDirection: 'row', backgroundColor: COLORS.bgCard, borderRadius: 14, padding: 4, gap: 4, marginBottom: 12 },
+  tab: { flex: 1, minHeight: 48, paddingVertical: 12, paddingHorizontal: 8, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  tabActive: { backgroundColor: COLORS.accent },
+  tabText: { color: COLORS.textSecondary, fontFamily: FONTS.bodySemiBold, fontSize: 14 },
+  tabTextActive: { color: COLORS.bg },
+  choices: { maxHeight: 180, marginBottom: 12 },
+  choice: { padding: 12, minHeight: 48, borderWidth: 1, borderColor: COLORS.border, borderRadius: 10, marginBottom: 6 },
+  choiceActive: { borderColor: COLORS.accent, backgroundColor: COLORS.accentMuted },
+  choiceText: { color: COLORS.textPrimary, fontFamily: FONTS.body, fontSize: 14, lineHeight: 20 },
+  modalContent: { padding: 18 },
   scroll: { paddingHorizontal: 16, paddingBottom: 110 },
   sectionHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 12,
+    gap: 4,
+    marginTop: 4,
     marginBottom: 10,
   },
   sectionLabel: {
@@ -464,7 +554,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-    textTransform: 'capitalize',
   },
   statusPill: {
     fontSize: 11,
@@ -490,7 +579,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 18,
+    maxHeight: '85%',
+    flexGrow: 0,
   },
   modalTitle: {
     fontSize: 18,

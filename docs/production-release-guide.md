@@ -1,6 +1,6 @@
 # Team24Moments — Android and iPhone release guide
 
-Prepared on 14 October 2026. This guide separates the things you need to arrange from the engineering checks needed before public release. A successful build does not mean the app is already published.
+Prepared on 14 October 2026; updated on 15 October 2026. This guide separates the things you need to arrange from the engineering checks needed before public release. A successful build does not mean the app is already published.
 
 ## Start with these requirements
 
@@ -10,13 +10,15 @@ Prepared on 14 October 2026. This guide separates the things you need to arrange
 | Published account owner | The studio owner or its registered business | The studio owner or its registered business |
 | Registration cost | US$25 once; checkout handles local payment details | US$99 annually, with local pricing where available |
 | Identity | Complete Google's identity/contact verification and any device verification requested | Apple Account with two-factor authentication and identity verification |
-| Business account | Use the genuine legal business details and provide the documents Google requests | Organization enrollment needs a legal entity, D-U-N-S number, authority to sign agreements, business email and working website |
+| Business account | Organization enrollment needs a D-U-N-S number, matching legal name/address, website and verified business contacts | Organization enrollment needs a legal entity, D-U-N-S number, authority to sign agreements, business email and working website |
 | Testing devices | At least one real Android phone; recruit additional testers if required | At least one real iPhone; install TestFlight after enrollment |
 | Store material | Logo, screenshots, descriptions, support contact, privacy and deletion URLs | Logo, screenshots, descriptions, support contact, privacy URL and review login |
 
 The registration fees and verification steps come from [Google's signup guide](https://support.google.com/googleplay/android-developer/answer/6112435?hl=en-en) and [Apple's enrollment guide](https://developer.apple.com/help/account/membership/program-enrollment/). For Apple, an individual or sole proprietor's legal personal name appears as the seller; an organization uses its verified legal entity name. Choose the account type that matches the studio's actual legal status.
 
 Keep ownership with the studio. Enter passwords and verification codes directly into the official sites or local credential prompts. Invite collaborators through the stores' user-management features.
+
+For Google organization enrollment, obtain the D-U-N-S number early: Google says this can take up to 30 days. The name and address must match the organization's Google Payments profile. See [Google's account information requirements](https://support.google.com/googleplay/android-developer/answer/13628312?hl=en-en).
 
 ## What is already prepared in this project
 
@@ -36,7 +38,7 @@ Keep ownership with the studio. Enter passwords and verification codes directly 
 
 Use the established package/bundle identifier when creating both store records. Changing an identifier after release creates a different app. Keep the existing Android upload key unless a deliberate key-reset process is required.
 
-The current verification record is [the QA report](qa/2026-10-13-production-checks.md). Remaining device checks, dependency findings, privacy/deletion checks and signing setup are release gates.
+The current verification record is [the QA report](qa/2026-10-15-release-checks.md). Remaining device checks, dependency findings, privacy/deletion checks and signing setup are release gates.
 
 ## Android: from account to public release
 
@@ -109,4 +111,4 @@ Build and submission automation can be added after account setup. Keep internal/
 
 ## What to provide after you complete account setup
 
-Send the non-secret details: Google Play account type and verification status; Apple membership approval and Team ID; App Store Connect numeric app ID; support email; approved legal/business name; intended launch countries; and tester availability. Tell me when the signing and submission credentials are configured locally. This is enough to connect the remaining release steps without sharing account passwords in chat.
+Send the non-secret details: Google Play account type and verification status; Apple membership approval and Team ID; App Store Connect numeric app ID; support email and studio phone/WhatsApp number; approved legal/business name; intended launch countries; and tester availability. Tell me when the signing and submission credentials are configured locally. This is enough to connect the remaining release steps without sharing account passwords in chat.

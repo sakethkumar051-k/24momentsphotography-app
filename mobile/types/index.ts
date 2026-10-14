@@ -536,6 +536,12 @@ export interface WeddingEventDocument {
   brideSide: WeddingEventSideTeam;
   groomSide: WeddingEventSideTeam;
 
+  /** Legacy functions may have a shared lead or photographer outside the side rosters. */
+  assignedTeamLeadId?: string | null;
+  assignedTeamLeadName?: string | null;
+  assignedPhotographerId?: string | null;
+  assignedPhotographerName?: string | null;
+
   // Denormalized from the parent wedding so rostered crew (who cannot read
   // the wedding doc) can still see who they're shooting and contact the
   // customer. Stamped by the admin editor / inquiry flow.

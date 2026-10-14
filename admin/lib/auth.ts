@@ -26,7 +26,7 @@ async function sessionFromDecoded(decoded: {
 
 export async function verifyAdmin(): Promise<AdminSession | null> {
   try {
-    const authHeader = headers().get('authorization');
+    const authHeader = (await headers()).get('authorization');
     if (authHeader?.toLowerCase().startsWith('bearer ')) {
       const idToken = authHeader.slice(7).trim();
       if (idToken) {
@@ -35,7 +35,7 @@ export async function verifyAdmin(): Promise<AdminSession | null> {
       }
     }
 
-    const token = cookies().get('firebase-token')?.value;
+    const token = (await cookies()).get('firebase-token')?.value;
     if (!token) return null;
 
     let decoded;

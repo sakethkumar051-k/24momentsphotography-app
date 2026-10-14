@@ -29,9 +29,9 @@ function firstExistingFile(...candidates) {
  * from mobile/ so extra.eas.projectId is written. Do not invent a project id.
  * Builds without a project id still work; OTA will not until that id exists.
  */
-module.exports = () => {
+module.exports = ({ config = appJson.expo } = {}) => {
   const mapsKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '';
-  const expo = appJson.expo;
+  const expo = config;
   const projectId =
     process.env.EAS_PROJECT_ID || expo.extra?.eas?.projectId || '';
   const androidGoogleServices = firstExistingFile(
@@ -45,7 +45,6 @@ module.exports = () => {
     './GoogleService-Info.plist',
   );
   return {
-    expo: {
       ...expo,
       runtimeVersion: expo.runtimeVersion || { policy: 'appVersion' },
       updates: {
@@ -78,6 +77,5 @@ module.exports = () => {
           googleMaps: { apiKey: mapsKey },
         },
       },
-    },
   };
 };

@@ -1,4 +1,5 @@
 import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
+import { weddingVenue } from '../../lib/workflow';
 import React, { useMemo, useState } from 'react';
 import {
   View,
@@ -228,7 +229,7 @@ export default function AdminJobsScreen() {
                 </View>
                 <Text style={styles.meta}>{item.customerName}</Text>
                 <Text style={styles.meta}>
-                  {d ? formatDate(d) : 'Date not set'} · {item.primaryLocation}
+                  {d ? formatDate(d) : 'Date not set'} · {weddingVenue(item)}
                 </Text>
               </TouchableOpacity>
             );

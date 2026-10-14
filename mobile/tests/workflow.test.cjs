@@ -75,3 +75,33 @@ test('seven-day schedule includes today through day six, across month boundaries
   assert.ok(new Date(2026, 10, 5, 0) > end);
   assert.equal(now.getHours(), 17);
 });
+
+test('legacy venues stay readable and absent venues do not produce empty labels', () => {
+  assert.equal(typeof workflow.weddingVenue, 'function');
+  assert.equal(workflow.weddingVenue({ primaryLocation: 'Studio', eventLocation: 'Old venue' }), 'Studio');
+  assert.equal(workflow.weddingVenue({ primaryLocation: ' ', eventLocation: 'Old venue' }), 'Old venue');
+  assert.equal(workflow.weddingVenue({}), 'Venue not set');
+});
+
+test('owner live work puts working and blocked people before future pending work', () => {
+  assert.equal(typeof workflow.liveAssignments, 'function');
+  assert.deepEqual(workflow.liveAssignments([
+    { id: 'future', status: 'pending', workDate: stamp('2026-11-09') },
+    { id: 'old', status: 'pending', workDate: stamp('2026-10-01') },
+    { id: 'done', status: 'done' },
+    { id: 'unknown', status: 'pending' },
+    { id: 'blocked', status: 'blocked' },
+    { id: 'working', status: 'in_progress', workDate: stamp('2026-10-14') },
+  ]).map(item => item.id), ['working', 'blocked', 'old', 'future', 'unknown']);
+});
+
+test('same-day functions use their actual start time in the schedule', () => {
+  assert.equal(typeof workflow.eventStartMillis, 'function');
+  const date = new Date(2026, 9, 14, 12);
+  const at = time => workflow.eventStartMillis(date, time);
+  assert.ok(at('09:00') < at('12:00'));
+  assert.ok(at('15:00') < at('19:00'));
+  assert.equal(at('99:00'), date.getTime());
+  assert.equal(at(''), date.getTime());
+  assert.equal(date.getHours(), 12);
+});

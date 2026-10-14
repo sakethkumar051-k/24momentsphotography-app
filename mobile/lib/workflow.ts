@@ -10,6 +10,31 @@ export function calendarWindow(now: Date, days: number): { start: Date; end: Dat
   return { start, end };
 }
 
+export function weddingVenue(wedding: { primaryLocation?: string | null; eventLocation?: string | null }): string {
+  return wedding.primaryLocation?.trim() || wedding.eventLocation?.trim() || 'Venue not set';
+}
+
+export function eventStartMillis(date: Date | null | undefined, startTime?: string): number {
+  if (!date || !Number.isFinite(date.getTime())) return 0;
+  const at = new Date(date);
+  if (startTime && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(startTime)) {
+    const [hours, minutes] = startTime.split(':').map(Number);
+    at.setHours(hours, minutes, 0, 0);
+  }
+  return at.getTime();
+}
+
+export function liveAssignments<T extends Pick<WorkAssignmentDocument, 'status' | 'workDate'>>(assignments: T[]): T[] {
+  const rank = { in_progress: 0, blocked: 1, pending: 2, done: 3 };
+  return assignments.filter(item => item.status !== 'done').sort((a, b) => {
+    const priority = rank[a.status] - rank[b.status];
+    if (priority) return priority;
+    const at = a.workDate?.toDate?.()?.getTime() ?? Infinity;
+    const bt = b.workDate?.toDate?.()?.getTime() ?? Infinity;
+    return at - bt;
+  });
+}
+
 export function calendarDaysUntil(date: Date | null, now = new Date()): number | null {
   if (!date || !Number.isFinite(date.getTime())) return null;
   const day = (value: Date) => Date.UTC(value.getFullYear(), value.getMonth(), value.getDate());

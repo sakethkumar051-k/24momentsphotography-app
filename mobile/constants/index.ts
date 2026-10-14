@@ -277,7 +277,7 @@ export const TIMELINE_STEPS = [
 
 // Utility functions
 export function formatPrice(paise: number | null): string {
-  if (!paise) return '—';
+  if (paise == null || !Number.isFinite(paise)) return '—';
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',

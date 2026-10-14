@@ -48,14 +48,14 @@ export function useAuth(): AuthState {
       if (isExpoGo()) return;
       try {
         const messaging = await import('@react-native-firebase/messaging');
-        const m = messaging.default();
+        const m = messaging.getMessaging();
         // Permission required on iOS for FCM to deliver.
         try {
-          await m.requestPermission();
+          await messaging.requestPermission(m);
         } catch {
           /* ignore */
         }
-        const token = await m.getToken();
+        const token = await messaging.getToken(m);
         // Setup spans several awaits; bail out if the listener was torn down
         // (unmount / auth change) in between, or the just-registered
         // onTokenRefresh handler would leak and keep writing stale tokens.
@@ -65,7 +65,7 @@ export function useAuth(): AuthState {
         }
         if (fcmUnsubRef.current) fcmUnsubRef.current();
         if (isCancelled()) return;
-        fcmUnsubRef.current = m.onTokenRefresh((newToken: string) => {
+        fcmUnsubRef.current = messaging.onTokenRefresh(m, (newToken: string) => {
           if (newToken) updateFcmToken(uid, newToken);
         });
       } catch {

@@ -18,13 +18,26 @@ const db = getFirestore(app); connectFirestoreEmulator(db, '127.0.0.1', 8080);
 const id = `qa-gear-test-${Date.now()}`;
 try {
   const { user } = await signInWithEmailAndPassword(auth, 'admin1@demo.24m', 'Test1234!');
+  const bookingId = (await getDocs(collection(db, 'bookings'))).docs[0].id;
+  const weddingId = (await getDocs(collection(db, 'weddings'))).docs[0].id;
+  const eventId = (await getDocs(collection(db, 'weddings', weddingId, 'events'))).docs[0].id;
   await setDoc(doc(db, 'gearAssets', id), { name: 'QA camera', kind: 'camera', status: 'in_studio' });
-  const attempts = await Promise.allSettled([1, 2].map(() => checkOutGear(db, id, { checkedOutByUid: user.uid, checkedOutByName: 'QA owner', notes: 'QA booking' })));
+  await assert.rejects(() => checkOutGear(db, id, { checkedOutByUid: user.uid, checkedOutByName: 'QA owner', notes: 'A human note', parentType: 'booking', parentId: `${id}-missing` }), /no longer available/i);
+  assert.equal((await getDoc(doc(db, 'gearAssets', id))).data().status, 'in_studio', 'A missing job must not check out equipment');
+  const attempts = await Promise.allSettled([1, 2].map(() => checkOutGear(db, id, { checkedOutByUid: user.uid, checkedOutByName: 'QA owner', notes: 'A human note', parentType: 'booking', parentId: bookingId })));
   assert.equal(attempts.filter(x => x.status === 'fulfilled').length, 1, 'Concurrent taps must create only one checkout');
   const asset = (await getDoc(doc(db, 'gearAssets', id))).data();
   assert.equal(asset.status, 'checked_out');
   const checkoutRef = doc(db, 'gearCheckouts', asset.activeCheckoutId);
   assert.equal((await getDoc(checkoutRef)).data().status, 'out');
+  assert.equal((await getDoc(checkoutRef)).data().bookingId, bookingId, 'The selected booking ID must be stored independently of the note');
+  assert.equal((await getDoc(checkoutRef)).data().notes, 'A human note');
+  await returnGear(db, id, user.uid);
+  await checkOutGear(db, id, { checkedOutByUid: user.uid, checkedOutByName: 'QA owner', notes: '', parentType: 'weddingEvent', parentId: eventId, weddingId });
+  const eventCheckout = (await getDoc(doc(db, 'gearAssets', id))).data().activeCheckoutId;
+  assert.equal((await getDoc(doc(db, 'gearCheckouts', eventCheckout))).data().weddingId, weddingId);
+  assert.equal((await getDoc(doc(db, 'gearCheckouts', eventCheckout))).data().weddingEventId, eventId);
+  assert.equal((await getDoc(doc(db, 'gearCheckouts', eventCheckout))).data().bookingId, null);
   await returnGear(db, id, user.uid);
   assert.equal((await getDoc(doc(db, 'gearAssets', id))).data().status, 'in_studio');
   assert.equal((await getDoc(checkoutRef)).data().status, 'returned');
@@ -38,7 +51,7 @@ try {
   await setDoc(doc(db, 'gearAssets', id), { name: 'QA inconsistent camera', kind: 'camera', status: 'checked_out' });
   await assert.rejects(() => returnGear(db, id, user.uid), /No open checkout/);
   assert.equal((await getDoc(doc(db, 'gearAssets', id))).data().status, 'checked_out', 'A failed return must leave the asset unchanged');
-  console.log('PASS: concurrent checkout, atomic return ledger and repeat return');
+  console.log('PASS: real job validation, booking/function links, concurrent checkout, atomic return ledger and repeat return');
 } finally {
   const rows = await getDocs(query(collection(db, 'gearCheckouts'), where('assetId', '==', id)));
   await Promise.all(rows.docs.map(d => deleteDoc(d.ref)));

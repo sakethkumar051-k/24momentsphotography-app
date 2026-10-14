@@ -36,6 +36,8 @@ import { COLORS, FONTS } from '../../constants';
 import type { UserDocument, UserRole } from '../../types';
 import { log } from '@/lib/log';
 import { parseYmdToMillis } from '../../lib/validators';
+import { WEDDING_EVENT_LABELS } from '../../types';
+import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
 
 const CREW_ROLES: UserRole[] = [
   'photographer',
@@ -62,6 +64,7 @@ export default function AdminAssignWorkScreen() {
   }>();
 
   const [assigneeUid, setAssigneeUid] = useState('');
+  const [crewSearch, setCrewSearch] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [workDate, setWorkDate] = useState(todayYmd());
@@ -111,14 +114,14 @@ export default function AdminAssignWorkScreen() {
         return snap.docs
           .map((d) => ({ uid: d.id, ...d.data() } as UserDocument))
           .filter((u) => u.isActive !== false)
-          .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+          .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true }));
       } catch (err) {
         log.warn('assign-work crew query', err);
         const snap = await getDocs(query(collection(db, 'users'), limit(200)));
         return snap.docs
           .map((d) => ({ uid: d.id, ...d.data() } as UserDocument))
           .filter((u) => CREW_ROLES.includes(u.role) && u.isActive !== false)
-          .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+          .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true }));
       }
     },
   });
@@ -127,11 +130,11 @@ export default function AdminAssignWorkScreen() {
     let active = true;
     setLoadingProjects(true); setProjectError(false);
     Promise.all([
-      getDocs(query(collection(db, 'bookings'), limit(200))),
-      getDocs(query(collection(db, 'weddings'), limit(200))),
+      getDocs(collection(db, 'bookings')),
+      getDocs(collection(db, 'weddings')),
     ]).then(([bookingSnap, weddingSnap]) => {
       if (!active) return;
-      setBookings(bookingSnap.docs.map(d => ({ id: d.id, label: `${String(d.data().customerName || d.data().serviceType || 'Booking')} · ${String(d.data().serviceType || 'Shoot')}` })));
+      setBookings(bookingSnap.docs.map(d => ({ id: d.id, label: `${String(d.data().customerName || d.data().serviceType || 'Booking')} · ${serviceTypeLabel(d.data().serviceType)}` })));
       setWeddings(weddingSnap.docs.map(d => ({ id: d.id, label: `${String(d.data().brideName || 'Bride')} & ${String(d.data().groomName || 'Groom')}` })));
     }).catch(err => { log.warn('assign-work project query', err); if (active) setProjectError(true); })
       .finally(() => { if (active) setLoadingProjects(false); });
@@ -142,14 +145,15 @@ export default function AdminAssignWorkScreen() {
     if (!weddingId) { setEvents([]); setEventId(''); return; }
     let active = true;
     setLoadingEvents(true); setEventError(false);
-    getDocs(query(collection(db, 'weddings', weddingId, 'events'), limit(100)))
-      .then(snap => { if (active) setEvents(snap.docs.map(d => ({ id: d.id, label: String(d.data().customLabel || d.data().eventType || 'Function') }))); })
+    getDocs(collection(db, 'weddings', weddingId, 'events'))
+      .then(snap => { if (active) setEvents(snap.docs.map(d => ({ id: d.id, label: String(d.data().customLabel || WEDDING_EVENT_LABELS[d.data().eventType as keyof typeof WEDDING_EVENT_LABELS] || 'Function') }))); })
       .catch(err => { log.warn('assign-work events query', err); if (active) setEventError(true); })
       .finally(() => { if (active) setLoadingEvents(false); });
     return () => { active = false; };
   }, [weddingId, projectRetry]);
 
   const selected = crew.find((c) => c.uid === assigneeUid);
+  const crewChoices = crew.filter(c => `${c.name} ${c.role.replace('_', ' ')}`.toLowerCase().includes(crewSearch.trim().toLowerCase()));
   const parentChoices = (parentType === 'booking' ? bookings : weddings).filter(item => item.label.toLowerCase().includes(projectSearch.trim().toLowerCase()));
 
 
@@ -234,22 +238,23 @@ export default function AdminAssignWorkScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.label}>Assignee</Text>
+          <Text style={styles.label}>Choose a team member</Text>
+          <TextInput accessibilityLabel="Search team members" style={styles.input} value={crewSearch} onChangeText={setCrewSearch} placeholder="Search name or role" placeholderTextColor={COLORS.textTertiary} />
           {loadingCrew ? (
             <ActivityIndicator color={COLORS.accent} style={{ marginVertical: 12 }} />
           ) : crewError ? (
             <EmptyState icon="alert-circle-outline" title="Couldn’t load the crew" subtitle="Try again to choose an assignee." actionLabel="Try again" onAction={() => void refetchCrew()} />
           ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.crewRow}
+            <View style={{ maxHeight: 260 }}><ScrollView
+              nestedScrollEnabled keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ gap: 8 }}
             >
-              {crew.map((c) => (
+              {crewChoices.map((c) => (
                 <TouchableOpacity
                   key={c.uid}
+                  accessibilityRole="button" accessibilityState={{ selected: assigneeUid === c.uid }}
                   style={[
-                    styles.crewChip,
+                    styles.crewChip, { minHeight: 56 },
                     assigneeUid === c.uid && styles.crewChipActive,
                   ]}
                   onPress={() => setAssigneeUid(c.uid)}
@@ -265,14 +270,15 @@ export default function AdminAssignWorkScreen() {
                   <Text style={styles.crewRole}>{c.role.replace('_', ' ')}</Text>
                 </TouchableOpacity>
               ))}
-            </ScrollView>
+            </ScrollView></View>
           )}
+          {!loadingCrew && !crewError && crew.length > 0 && crewChoices.length === 0 ? <Text style={styles.selectedHint}>No team members match. Try a different name or role.</Text> : null}
           {!loadingCrew && !crewError && crew.length === 0 ? <Text style={styles.selectedHint}>No active crew members are available. Add or reactivate a team member first.</Text> : null}
           {selected ? (
             <Text style={styles.selectedHint}>Selected: {selected.name}</Text>
           ) : null}
 
-          <Text style={styles.label}>Title</Text>
+          <Text style={styles.label}>What should they do?</Text>
           <TextInput
             style={styles.input}
             value={title}
@@ -281,7 +287,7 @@ export default function AdminAssignWorkScreen() {
             placeholderTextColor={COLORS.textTertiary}
           />
 
-          <Text style={styles.label}>Description</Text>
+          <Text style={styles.label}>Instructions (optional)</Text>
           <TextInput
             style={[styles.input, styles.textarea]}
             value={description}
@@ -305,6 +311,8 @@ export default function AdminAssignWorkScreen() {
           {showDatePicker ? <DateTimePicker
             value={new Date(`${workDate}T12:00:00`)}
             mode="date"
+            themeVariant="dark"
+            accentColor={COLORS.accent}
             display={Platform.OS === 'ios' ? 'inline' : 'default'}
             onChange={(_event, selected) => {
               if (Platform.OS !== 'ios') setShowDatePicker(false);
@@ -313,7 +321,7 @@ export default function AdminAssignWorkScreen() {
           /> : null}
           {showDatePicker && Platform.OS === 'ios' ? <OutlineButton title="Done choosing date" onPress={() => setShowDatePicker(false)} style={{ marginTop: 8 }} /> : null}
 
-          <Text style={styles.label}>Parent type</Text>
+          <Text style={styles.label}>Work is for</Text>
           <View style={styles.segment}>
             {(['booking', 'weddingEvent'] as ParentType[]).map((t) => (
               <TouchableOpacity
@@ -327,7 +335,7 @@ export default function AdminAssignWorkScreen() {
                     parentType === t && styles.segmentTextActive,
                   ]}
                 >
-                  {t === 'booking' ? 'Booking' : 'Wedding event'}
+                  {t === 'booking' ? 'Booking' : 'Wedding function'}
                 </Text>
               </TouchableOpacity>
             ))}

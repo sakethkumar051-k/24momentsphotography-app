@@ -15,8 +15,9 @@ import {
   doc,
   getDoc,
   getDocs,
-  orderBy,
   query,
+  where,
+  limit,
 } from 'firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -38,12 +39,20 @@ import {
 } from '../../../constants';
 import type { WeddingDocument, WeddingEventDocument } from '../../../types';
 import { WEDDING_EVENT_LABELS } from '../../../types';
-import { log } from '@/lib/log';
+import { weddingVenue, eventStartMillis } from '../../../lib/workflow';
 
 export default function AdminWeddingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+
+  const { data: crewNames = new Map<string, string>(), refetch: refetchCrew } = useQuery({
+    queryKey: ['admin-event-crew-names'],
+    queryFn: async () => {
+      const snap = await getDocs(query(collection(db, 'users'), where('role', 'in', ['team_lead', 'photographer', 'videographer', 'editor']), limit(500)));
+      return new Map(snap.docs.map(doc => [doc.id, String(doc.data().name || 'Crew member')]));
+    },
+  });
 
   const {
     data: wedding,
@@ -71,39 +80,10 @@ export default function AdminWeddingDetailScreen() {
     queryKey: ['admin-wedding-events', id],
     queryFn: async () => {
       if (!id) return [];
-      try {
-        const snap = await getDocs(
-          query(
-            collection(db, 'weddings', id, 'events'),
-            orderBy('eventDate', 'asc'),
-          ),
-        );
-        return snap.docs.map(
-          (d) =>
-            ({
-              id: d.id,
-              ...d.data(),
-              weddingId: id,
-            }) as WeddingEventDocument,
-        );
-      } catch (err) {
-        log.warn('wedding events orderBy failed', err);
-        const snap = await getDocs(collection(db, 'weddings', id, 'events'));
-        const docs = snap.docs.map(
-          (d) =>
-            ({
-              id: d.id,
-              ...d.data(),
-              weddingId: id,
-            }) as WeddingEventDocument,
-        );
-        docs.sort(
-          (a, b) =>
-            (a.eventDate?.toDate?.()?.getTime() ?? 0) -
-            (b.eventDate?.toDate?.()?.getTime() ?? 0),
-        );
-        return docs;
-      }
+      // Sort the complete function list locally so legacy undated functions remain visible.
+      const snap = await getDocs(collection(db, 'weddings', id, 'events'));
+      return snap.docs.map(d => ({ ...d.data(), id: d.id, weddingId: id } as WeddingEventDocument))
+        .sort((a, b) => (eventStartMillis(a.eventDate?.toDate?.(), a.startTime) || Infinity) - (eventStartMillis(b.eventDate?.toDate?.(), b.startTime) || Infinity));
     },
     enabled: !!id,
   });
@@ -137,6 +117,7 @@ export default function AdminWeddingDetailScreen() {
               onRefresh={() => {
                 refetchW();
                 refetchE();
+                refetchCrew();
               }}
               tintColor={COLORS.accent}
             />
@@ -154,7 +135,7 @@ export default function AdminWeddingDetailScreen() {
             <Text style={styles.meta}>
               {weddingDate ? formatDate(weddingDate) : 'Date not set'}
             </Text>
-            <Text style={styles.meta}>{wedding.primaryLocation}</Text>
+            <Text style={styles.meta}>{weddingVenue(wedding)}</Text>
           </View>
 
           <View style={styles.summaryCard}>
@@ -193,7 +174,7 @@ export default function AdminWeddingDetailScreen() {
             style={{ marginBottom: 20 }}
           />
 
-          <Text style={styles.sectionLabel}>EVENTS</Text>
+          <Text style={styles.sectionLabel}>FUNCTIONS</Text>
           {eventsError ? (
             <Text style={styles.errorText}>
               Couldn’t load events. Pull to retry.
@@ -240,6 +221,19 @@ export default function AdminWeddingDetailScreen() {
                   </TouchableOpacity>
                   {open ? (
                     <View style={styles.eventBody}>
+                      <Text style={styles.sectionLabel}>ASSIGNED CREW</Text>
+                      {ev.assignedTeamLeadId || ev.assignedTeamLeadName ? <Text style={[styles.meta, { marginBottom: 12 }]}>Event lead: {(ev.assignedTeamLeadId && crewNames.get(ev.assignedTeamLeadId)) || ev.assignedTeamLeadName || 'Assigned team lead'}</Text> : null}
+                      {(['brideSide', 'groomSide'] as const).map(side => {
+                        const team = ev[side];
+                        return (
+                          <View key={side} style={{ gap: 4, marginBottom: 14 }}>
+                            <Text style={styles.eventTitle}>{side === 'brideSide' ? 'Bride’s crew' : 'Groom’s crew'}</Text>
+                            <Text style={styles.meta}>Team lead: {(team?.teamLeadId && crewNames.get(team.teamLeadId)) || team?.teamLeadName || (team?.teamLeadId ? 'Assigned team lead' : 'Not assigned')}</Text>
+                            <Text style={styles.meta}>Photographers: {team?.photographerIds?.length ? team.photographerIds.map((uid, i) => crewNames.get(uid) || team.photographerNames?.[i] || `Photographer ${i + 1}`).join(', ') : team?.photographerNames?.join(', ') || 'Not assigned'}</Text>
+                            <Text style={styles.meta}>Videographers: {team?.videographerIds?.length ? team.videographerIds.map((uid, i) => crewNames.get(uid) || team.videographerNames?.[i] || `Videographer ${i + 1}`).join(', ') : team?.videographerNames?.join(', ') || 'Not assigned'}</Text>
+                          </View>
+                        );
+                      })}
                       <ProgressStageControl
                         progress={ev.progress}
                         target={{
@@ -249,7 +243,7 @@ export default function AdminWeddingDetailScreen() {
                         }}
                       />
                       <GoldButton
-                        title="Assign for this event"
+                        title="Assign this function"
                         onPress={() =>
                           router.push({
                             pathname: '/(admin)/assign-work',
@@ -261,7 +255,7 @@ export default function AdminWeddingDetailScreen() {
                             },
                           })
                         }
-                        style={{ marginTop: 12, height: 44 }}
+                        style={{ marginTop: 12 }}
                       />
                       <GoldButton
                         title="Crew chat"
@@ -270,7 +264,7 @@ export default function AdminWeddingDetailScreen() {
                             `/(admin)/crew-chat/${id}/${ev.id}` as never,
                           )
                         }
-                        style={{ marginTop: 8, height: 44 }}
+                        style={{ marginTop: 8 }}
                       />
                     </View>
                   ) : null}

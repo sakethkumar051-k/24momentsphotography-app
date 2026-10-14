@@ -33,7 +33,7 @@ import {
 import type { BookingDocument, WeddingEventDocument } from '../../types';
 import { WEDDING_EVENT_LABELS } from '../../types';
 import { log } from '@/lib/log';
-import { calendarWindow } from '../../lib/workflow';
+import { calendarWindow, eventStartMillis } from '../../lib/workflow';
 import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
 
 type DayItem =
@@ -63,7 +63,7 @@ export default function AdminScheduleScreen() {
     refetch,
     error,
   } = useQuery({
-    queryKey: ['admin-schedule-7d'],
+    queryKey: ['admin-schedule-7d', start.toMillis()],
     queryFn: async () => {
       let bookings: BookingDocument[] = [];
       let events: WeddingEventDocument[] = [];
@@ -134,7 +134,7 @@ export default function AdminScheduleScreen() {
         ...events.map((e) => ({
           kind: 'event' as const,
           data: e,
-          at: e.eventDate?.toDate?.()?.getTime() ?? 0,
+          at: eventStartMillis(e.eventDate?.toDate?.(), e.startTime),
         })),
       ];
       rows.sort((a, b) => a.at - b.at);
@@ -153,11 +153,10 @@ export default function AdminScheduleScreen() {
     for (const item of items) {
       const d = new Date(item.at || Date.now());
       const key = dayKey(d);
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(item);
+      map.get(key)?.push(item);
     }
     return Array.from(map.entries());
-  }, [items]);
+  }, [items, start.toMillis()]);
 
   return (
     <SafeAreaView style={styles.container}>

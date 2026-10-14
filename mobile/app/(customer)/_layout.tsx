@@ -5,6 +5,7 @@ import { TabBar } from '../../components/ui';
 export default function CustomerLayout() {
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarShowLabel: false,

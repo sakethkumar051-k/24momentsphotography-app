@@ -1,4 +1,5 @@
 import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
+import { eventStartMillis } from '../../lib/workflow';
 import React from 'react';
 import {
   View,
@@ -72,7 +73,7 @@ export default function AdminHomeScreen() {
     refetch,
     error: bookingsError,
   } = useQuery({
-    queryKey: ['admin-today-bookings'],
+    queryKey: ['admin-today-bookings', start.toMillis()],
     queryFn: async () => {
       try {
         const snap = await getDocs(
@@ -99,7 +100,7 @@ export default function AdminHomeScreen() {
     refetch: refetchEvents,
     error: eventsError,
   } = useQuery({
-    queryKey: ['admin-today-events'],
+    queryKey: ['admin-today-events', start.toMillis()],
     queryFn: async () => {
       try {
         const snap = await getDocs(
@@ -117,7 +118,7 @@ export default function AdminHomeScreen() {
             id: d.id,
             weddingId: data.weddingId || d.ref.parent.parent?.id || '',
           } as WeddingEventDocument;
-        });
+        }).sort((a, b) => eventStartMillis(a.eventDate?.toDate?.(), a.startTime) - eventStartMillis(b.eventDate?.toDate?.(), b.startTime));
       } catch (err) {
         log.warn('admin today events', err);
         throw err;

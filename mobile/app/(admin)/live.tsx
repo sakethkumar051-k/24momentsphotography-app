@@ -1,4 +1,5 @@
 import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
+import { liveAssignments } from '../../lib/workflow';
 import React, { useCallback } from 'react';
 import {
   View,
@@ -46,8 +47,7 @@ const STATUS_COLOR: Record<WorkAssignmentStatus, string> = {
 async function fetchAssignments(): Promise<WorkAssignmentDocument[]> {
   // Ordering in Firestore excludes legacy assignments without a workDate.
   const snap = await getDocs(query(collection(db, 'workAssignments'), where('status', 'in', ACTIVE_STATUSES), limit(200)));
-  return snap.docs.map(d => ({ id: d.id, ...d.data() } as WorkAssignmentDocument))
-    .sort((a, b) => (b.workDate?.toDate?.()?.getTime() ?? 0) - (a.workDate?.toDate?.()?.getTime() ?? 0));
+  return liveAssignments(snap.docs.map(d => ({ id: d.id, ...d.data() } as WorkAssignmentDocument)));
 }
 
 type LiveRow =

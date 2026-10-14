@@ -59,3 +59,4 @@ yarn-error.log*
 
 # Isolated local admin verification builds
 admin/.next-redesign/
+admin/.next-release-check/

@@ -44,7 +44,9 @@ if (!ident) {
   process.exit(1);
 }
 
-const admin = require(resolve(root, 'admin/node_modules/firebase-admin'));
+const { initializeApp, getApps, cert } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID;
 const CLIENT_EMAIL = process.env.FIREBASE_CLIENT_EMAIL;
 const PRIVATE_KEY = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
@@ -54,9 +56,9 @@ if (!PROJECT_ID || !CLIENT_EMAIL || !PRIVATE_KEY) {
   process.exit(1);
 }
 
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.cert({
+if (!getApps().length) {
+  initializeApp({
+    credential: cert({
       projectId: PROJECT_ID,
       clientEmail: CLIENT_EMAIL,
       privateKey: PRIVATE_KEY,
@@ -64,9 +66,9 @@ if (!admin.apps.length) {
   });
 }
 
-const auth = admin.auth();
-const db = admin.firestore();
-const FieldValue = admin.firestore.FieldValue;
+const auth = getAuth();
+const db = getFirestore();
+
 
 const looksLikeEmail = ident.includes('@');
 const user = looksLikeEmail

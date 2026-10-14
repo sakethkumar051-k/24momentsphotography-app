@@ -2,7 +2,12 @@ import { collection, doc, getDocs, query, runTransaction, serverTimestamp, where
 
 export async function checkOutGear(db: Firestore, assetId: string, details: {
   checkedOutByUid: string; checkedOutByName: string; notes: string;
+  parentType: 'booking' | 'weddingEvent'; parentId: string; weddingId?: string;
 }) {
+  if (!details.parentId || !['booking', 'weddingEvent'].includes(details.parentType) || (details.parentType === 'weddingEvent' && !details.weddingId)) throw new Error('Choose a booking or wedding function for this equipment.');
+  const jobRef = details.parentType === 'booking'
+    ? doc(db, 'bookings', details.parentId)
+    : doc(db, 'weddings', details.weddingId!, 'events', details.parentId);
   const assetRef = doc(db, 'gearAssets', assetId);
   const checkoutRef = doc(collection(db, 'gearCheckouts'));
   await runTransaction(db, async tx => {
@@ -10,10 +15,15 @@ export async function checkOutGear(db: Firestore, assetId: string, details: {
     if (!asset.exists()) throw new Error('This equipment is no longer available.');
     const data = asset.data();
     if (data.status && data.status !== 'in_studio') throw new Error('This equipment is already checked out. Refresh to see its current status.');
+    const job = await tx.get(jobRef);
+    if (!job.exists()) throw new Error('This job is no longer available. Choose another job.');
     tx.set(checkoutRef, {
-      ...details, assetId, assetName: data.name, assetKind: data.kind,
-      parentType: 'booking', parentId: details.notes, bookingId: details.notes,
-      weddingId: null, weddingEventId: null, status: 'out',
+      checkedOutByUid: details.checkedOutByUid, checkedOutByName: details.checkedOutByName, notes: details.notes,
+      assetId, assetName: data.name, assetKind: data.kind,
+      parentType: details.parentType, parentId: details.parentId,
+      bookingId: details.parentType === 'booking' ? details.parentId : null,
+      weddingId: details.parentType === 'weddingEvent' ? details.weddingId : null,
+      weddingEventId: details.parentType === 'weddingEvent' ? details.parentId : null, status: 'out',
       checkedOutAt: serverTimestamp(), returnedAt: null, returnedByUid: null,
     });
     tx.update(assetRef, { status: 'checked_out', activeCheckoutId: checkoutRef.id, updatedAt: serverTimestamp() });

@@ -45,6 +45,7 @@ function AdminTabBar(props: any) {
 export default function AdminLayout() {
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarShowLabel: false,

@@ -43,6 +43,7 @@ function PhotographerTabBar(props: any) {
 export default function PhotographerLayout() {
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarShowLabel: false,

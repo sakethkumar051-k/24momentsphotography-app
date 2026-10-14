@@ -7,6 +7,7 @@
 /client-demo
 /product-review
 /design-handoff
+/output
 node_modules
 .expo
 dist

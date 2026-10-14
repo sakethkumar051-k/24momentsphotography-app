@@ -23,7 +23,7 @@ export class FnError extends Error {
  * if neither is valid.
  */
 export async function verifyCaller(): Promise<FnContext | null> {
-  const auth = headers().get('authorization');
+  const auth = (await headers()).get('authorization');
   if (auth?.toLowerCase().startsWith('bearer ')) {
     const idToken = auth.slice(7).trim();
     if (idToken) {
@@ -40,7 +40,7 @@ export async function verifyCaller(): Promise<FnContext | null> {
     }
   }
 
-  const cookie = cookies().get('firebase-token')?.value;
+  const cookie = (await cookies()).get('firebase-token')?.value;
   if (cookie) {
     try {
       const decoded = await adminAuth.verifySessionCookie(cookie, true);

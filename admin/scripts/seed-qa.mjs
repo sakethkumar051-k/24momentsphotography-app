@@ -9,10 +9,12 @@ assertQaSeedTarget(
 );
 
 const require = createRequire(import.meta.url);
-const admin = require('firebase-admin');
-admin.initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID });
-const auth = admin.auth();
-const db = admin.firestore();
+const { initializeApp } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
+initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID });
+const auth = getAuth();
+const db = getFirestore();
 const password = process.env.QA_SAMPLE_PASSWORD || 'Test1234!';
 
 async function ensureAccount(role, index) {
@@ -30,7 +32,7 @@ async function ensureAccount(role, index) {
   await db.collection('users').doc(user.uid).set({
     uid: user.uid, role, name, email, isActive: true,
     phone: `9000${String(index).padStart(6, '0')}`,
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
   }, { merge: true });
   return user.uid;
 }

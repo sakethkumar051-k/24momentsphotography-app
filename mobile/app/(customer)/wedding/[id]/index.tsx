@@ -67,6 +67,7 @@ import type {
 import { ALBUM_STAGE_LABELS } from '../../../../types';
 import { log } from '@/lib/log';
 import { useScreenLayout } from '../../../../lib/layout';
+import { eventStartMillis } from '../../../../lib/workflow';
 
 function openMaps(place: string) {
   if (!place.trim()) return;
@@ -135,13 +136,11 @@ export default function WeddingDetailScreen() {
       return;
     }
     const unsub = onSnapshot(
-      query(
-        collection(db, 'weddings', id, 'events'),
-        orderBy('eventDate', 'asc'),
-      ),
+      collection(db, 'weddings', id, 'events'),
       (snap) => {
         setEvents(
-          snap.docs.map((d) => ({ id: d.id, ...d.data() } as WeddingEventDocument)),
+          snap.docs.map((d) => ({ id: d.id, ...d.data() } as WeddingEventDocument))
+            .sort((a, b) => (eventStartMillis(a.eventDate?.toDate?.(), a.startTime) || Infinity) - (eventStartMillis(b.eventDate?.toDate?.(), b.startTime) || Infinity)),
         );
       },
       (err) => {

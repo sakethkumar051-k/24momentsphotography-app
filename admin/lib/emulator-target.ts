@@ -23,3 +23,10 @@ export function assertQaSeedTarget(
     throw new Error('QA seeding requires the local Firestore emulator on port 8080');
   }
 }
+
+export function assertQaStorageTarget(projectId: string | undefined, storageEndpoint: string | undefined): void {
+  if (!projectId?.startsWith('demo-')) throw new Error('QA storage seeding requires a demo project');
+  if (!storageEndpoint || !/^(127\.0\.0\.1|localhost):9199$/.test(storageEndpoint)) {
+    throw new Error('QA storage seeding requires the local Storage emulator on port 9199');
+  }
+}

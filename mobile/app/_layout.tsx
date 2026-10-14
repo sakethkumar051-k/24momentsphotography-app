@@ -215,7 +215,7 @@ function RootLayoutInner() {
   useEffect(() => {
     if (isExpoGo()) return;
     void import('@react-native-firebase/crashlytics')
-      .then((mod) => mod.default().setCrashlyticsCollectionEnabled(true))
+      .then((mod) => mod.setCrashlyticsCollectionEnabled(mod.getCrashlytics(), true))
       .catch(() => {
         /* native module missing in this binary */
       });
@@ -231,7 +231,7 @@ function RootLayoutInner() {
       try {
         const messaging = await import('@react-native-firebase/messaging');
         if (!active) return;
-        const m = messaging.default();
+        const m = messaging.getMessaging();
         const role = userDoc?.role;
 
         const openFromData = (data: Record<string, string> | undefined) => {
@@ -247,16 +247,16 @@ function RootLayoutInner() {
           }, 350);
         };
 
-        unsubOpened = m.onNotificationOpenedApp((remoteMessage) => {
+        unsubOpened = messaging.onNotificationOpenedApp(m, (remoteMessage) => {
           openFromData(remoteMessage.data as Record<string, string> | undefined);
         });
-        m.getInitialNotification()
+        messaging.getInitialNotification(m)
           .then((remoteMessage) => {
             openFromData(remoteMessage?.data as Record<string, string> | undefined);
           })
           .catch(() => {});
 
-        unsubscribe = m.onMessage(async (remoteMessage) => {
+        unsubscribe = messaging.onMessage(m, async (remoteMessage) => {
           if (!active) return;
           const storageKey = notificationStorageKey(ASYNC_STORAGE_KEYS.notifications, uid);
           const raw = await AsyncStorage.getItem(storageKey);
