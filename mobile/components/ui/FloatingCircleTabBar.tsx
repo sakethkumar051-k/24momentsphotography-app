@@ -79,7 +79,7 @@ function TabItem({
       {!!label && (
         <Text
           style={[styles.tabLabel, compact && styles.tabLabelCompact, isFocused && styles.tabLabelOn]}
-          numberOfLines={1}
+          numberOfLines={2}
           maxFontSizeMultiplier={MAX_FONT_SCALE}
         >
           {label}
@@ -266,6 +266,7 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontFamily: FONTS.bodyMedium,
     fontSize: TYPE.caption,
+    textAlign: 'center',
     color: COLORS.textSecondary,
     letterSpacing: 0.1,
   },

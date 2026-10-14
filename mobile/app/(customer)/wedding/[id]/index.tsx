@@ -351,7 +351,7 @@ function WeddingHero({ wedding }: { wedding: WeddingDocument }) {
       <GlassView variant="accent" borderless style={StyleSheet.absoluteFill} />
       <View style={styles.heroInner}>
         <Text style={styles.heroEyebrow}>THE WEDDING</Text>
-        <Text style={styles.heroCouple} numberOfLines={2}>
+        <Text style={styles.heroCouple}>
           {wedding.brideName}{' '}
           <Text style={{ color: '#F5F2EA' }}>&</Text>{' '}
           {wedding.groomName}
