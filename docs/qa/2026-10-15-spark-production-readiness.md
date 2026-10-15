@@ -18,7 +18,7 @@ Firebase remains on Spark. Authentication and Firestore stay in Firebase; authen
 - Notification tests include transaction rollback, failed pushes, overlapping retry leases and hiding a delivery while its push is in flight. Independent review found no remaining important issues in the final notification changes.
 - Android, iOS and web production JavaScript exports succeeded. All three contain the production API origin and no QA Firebase project or local QA endpoint.
 - PDF rendering inspected for accented Latin and Hindi names. Phone deletion screenshots inspected at 390px width without horizontal overflow.
-- Inspection of the first signed Android bundle found dependency-added audio-library, selected-media and overlay permissions. These are now explicitly blocked; the generated Android manifest contains removal directives. Use the later build with this configuration rather than version 9.
+- Inspection of the first signed Android bundle found dependency-added audio-library, selected-media and overlay permissions. These are now explicitly blocked; the generated Android manifest contains removal directives. Legacy write-storage permission is limited to Android 12L and older (maxSdkVersion 32), matching the installed photo-library permission checks; modern Android receives no legacy storage permission. Use the final replacement build rather than version 9 or the canceled intermediate build.
 - Admin production dependency audit: zero reported vulnerabilities. This does not erase separately recorded mobile/toolchain advisories.
 
 ## Remaining external gates

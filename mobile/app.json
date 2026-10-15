@@ -44,7 +44,6 @@
       ],
       "blockedPermissions": [
         "android.permission.ACCESS_BACKGROUND_LOCATION",
-        "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -88,7 +87,8 @@
       ],
       "expo-font",
       "expo-updates",
-      "expo-web-browser"
+      "expo-web-browser",
+      "./plugins/withLegacyPhotoSavePermission"
     ],
     "runtimeVersion": {
       "policy": "appVersion"
