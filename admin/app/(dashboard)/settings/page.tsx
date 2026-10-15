@@ -7,6 +7,7 @@ import { clientDb } from '@/lib/firebase-client';
 import { callFn } from '@/lib/call-fn';
 import { nameError, phoneError } from '@/lib/validators';
 import AdminTopbar from '@/components/ui/AdminTopbar';
+import NotificationDeliveryStatus from '@/components/NotificationDeliveryStatus';
 import { Panel, PanelHeader } from '@/components/ui/AdminPanel';
 import { Loader2, Check, Phone, MessageCircle, Building2 } from 'lucide-react';
 
@@ -121,6 +122,7 @@ export default function SettingsPage() {
       />
 
       <div className="p-[28px] space-y-[18px] max-w-[900px]">
+        <NotificationDeliveryStatus />
         {error && (
           <div className="panel p-[14px] border-error/30 text-[12.5px] text-error">
             {error}

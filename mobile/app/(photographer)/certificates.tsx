@@ -9,18 +9,17 @@ import {
   Alert,
   RefreshControl,
 } from 'react-native';
-import { ref, listAll, getDownloadURL, getMetadata } from 'firebase/storage';
-import { getStorage } from 'firebase/storage';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
+import { collection, query, where, getDocs } from 'firebase/firestore';
+import { db } from '../../lib/firebase';
+import { shareCertificatePdf } from '../../lib/studio-pdf';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../hooks/useAuth';
 import { COLORS, formatDate } from '../../constants';
 
 interface CertificateItem {
+  id: string;
   name: string;
-  url: string;
   createdAt: Date;
 }
 
@@ -38,41 +37,24 @@ export default function CertificatesScreen() {
     queryKey: ['certificates', userDoc?.uid],
     queryFn: async (): Promise<CertificateItem[]> => {
       if (!userDoc?.uid) return [];
-      const storage = getStorage();
-      const listRef = ref(storage, `photographers/${userDoc.uid}/certificates`);
-      {
-        const result = await listAll(listRef);
-        const items = await Promise.all(
-          result.items.map(async (itemRef) => {
-            const url = await getDownloadURL(itemRef);
-            const metadata = await getMetadata(itemRef);
-            return {
-              name: itemRef.name,
-              url,
-              createdAt: new Date(metadata.timeCreated),
-            };
-          })
-        );
-        return items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-      }
+      const records = await getDocs(query(collection(db, 'certificates'), where('photographerId', '==', userDoc.uid)));
+      return records.docs.map(record => {
+        const certificate = record.data();
+        const type = String(certificate.templateType || 'association');
+        return {
+          id: record.id,
+          name: `Certificate of ${type.charAt(0).toUpperCase()}${type.slice(1)}`,
+          createdAt: certificate.createdAt?.toDate?.() ?? new Date(`${certificate.issuedOn}T12:00:00Z`),
+        };
+      }).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     },
     enabled: !!userDoc?.uid,
   });
 
   const downloadAndShare = useCallback(async (cert: CertificateItem) => {
-    setDownloadingId(cert.name);
+    setDownloadingId(cert.id);
     try {
-      const fileUri = `${FileSystem.cacheDirectory}${cert.name}`;
-      const download = await FileSystem.downloadAsync(cert.url, fileUri);
-
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(download.uri, {
-          mimeType: 'application/pdf',
-          dialogTitle: 'Share Certificate',
-        });
-      } else {
-        Alert.alert('Downloaded', 'Certificate saved to cache.');
-      }
+      await shareCertificatePdf(cert.id);
     } catch {
       Alert.alert('Error', 'Failed to download certificate.');
     } finally {
@@ -130,9 +112,9 @@ export default function CertificatesScreen() {
         <TouchableOpacity
           style={styles.downloadButton}
           onPress={() => downloadAndShare(item)}
-          disabled={downloadingId === item.name}
+          disabled={downloadingId === item.id}
         >
-          {downloadingId === item.name ? (
+          {downloadingId === item.id ? (
             <ActivityIndicator size="small" color={COLORS.gold} />
           ) : (
             <Ionicons name="share-outline" size={22} color={COLORS.gold} />
@@ -152,7 +134,7 @@ export default function CertificatesScreen() {
       </View>
       <FlatList
         data={certificates}
-        keyExtractor={(item) => item.name}
+        keyExtractor={(item) => item.id}
         renderItem={renderItem}
         contentContainerStyle={
           certificates?.length === 0 ? styles.emptyContainer : styles.listContent

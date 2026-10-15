@@ -122,16 +122,24 @@ export default function JobDetailScreen() {
   }, [id]);
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
+      if (!booking || !userDoc || booking.assignedPhotographerId !== userDoc.uid) return;
       const storedLogId = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.activeWorkLogId);
       const storedBookingId = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.activeBookingId);
-      if (storedLogId && storedBookingId === id) {
-        setWorkLogId(storedLogId);
-        startGpsTracking(storedLogId);
+      if (booking.status === 'completed' && storedBookingId === id) {
+        await AsyncStorage.multiRemove([ASYNC_STORAGE_KEYS.activeWorkLogId, ASYNC_STORAGE_KEYS.activeBookingId]);
+        if (!cancelled) { setWorkLogId(null); setShowWorkModal(false); }
+        return;
       }
-    })();
-    return () => stopGpsTracking();
-  }, [id]);
+      if (booking.status !== 'in_progress' || (storedLogId && storedBookingId !== id)) return;
+      const recovered = storedLogId || (await callFn<{ workLogId: string }>('updateBooking', { bookingId: booking.id, updates: { status: 'in_progress' } })).workLogId;
+      if (!recovered || cancelled) return;
+      await AsyncStorage.multiSet([[ASYNC_STORAGE_KEYS.activeWorkLogId, recovered], [ASYNC_STORAGE_KEYS.activeBookingId, booking.id]]);
+      if (!cancelled) { setWorkLogId(recovered); startGpsTracking(recovered); }
+    })().catch(error => { log.warn('Could not restore work session', error); });
+    return () => { cancelled = true; stopGpsTracking(); };
+  }, [id, booking?.status, booking?.assignedPhotographerId, userDoc?.uid]);
 
   const gpsFailuresRef = useRef(0);
   const MAX_GPS_FAILURES = 5;
@@ -185,32 +193,16 @@ export default function JobDetailScreen() {
       // The active-log keys are singletons — starting a second job would
       // overwrite this one's pointer and orphan its work log forever.
       const existingLogId = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.activeWorkLogId);
-      if (existingLogId) {
-        Alert.alert(
-          'Active Job In Progress',
-          'You have another job running. Complete it before starting this one.',
-        );
-        setActionLoading(false);
+      const existingBookingId = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.activeBookingId);
+      if (existingLogId && existingBookingId !== booking.id) {
+        Alert.alert('Active Job In Progress', 'Complete your active job before starting this one.');
         return;
       }
-      const logRef = await addDoc(collection(db, 'workLogs'), {
-        bookingId: booking.id,
-        photographerId: userDoc.uid,
-        hoursWorked: 0,
-        gpsLog: [],
-        notes: '',
-        submittedAt: null,
-      });
-
-      await AsyncStorage.setItem(ASYNC_STORAGE_KEYS.activeWorkLogId, logRef.id);
-      await AsyncStorage.setItem(ASYNC_STORAGE_KEYS.activeBookingId, booking.id);
-      setWorkLogId(logRef.id);
-
-      await updateDoc(doc(db, 'bookings', booking.id), {
-        status: 'in_progress',
-        updatedAt: serverTimestamp(),
-      });
-      startGpsTracking(logRef.id);
+      const result = await callFn<{ workLogId: string }>('updateBooking', { bookingId: booking.id, updates: { status: 'in_progress' } });
+      if (!result.workLogId) throw new Error('No work session returned');
+      await AsyncStorage.multiSet([[ASYNC_STORAGE_KEYS.activeWorkLogId, result.workLogId], [ASYNC_STORAGE_KEYS.activeBookingId, booking.id]]);
+      setWorkLogId(result.workLogId);
+      startGpsTracking(result.workLogId);
     } catch {
       Alert.alert('Error', 'Failed to start the job.');
     } finally {
@@ -237,14 +229,9 @@ export default function JobDetailScreen() {
     setActionLoading(true);
     try {
       stopGpsTracking();
-      await updateDoc(doc(db, 'workLogs', workLogId), {
-        hoursWorked: hours,
-        notes: workNotes.trim(),
-        submittedAt: serverTimestamp(),
-      });
-      await updateDoc(doc(db, 'bookings', booking.id), {
-        status: 'completed',
-        updatedAt: serverTimestamp(),
+      await callFn('updateBooking', {
+        bookingId: booking.id, updates: { status: 'completed' },
+        workLog: { id: workLogId, hoursWorked: hours, notes: workNotes.trim() },
       });
       await AsyncStorage.removeItem(ASYNC_STORAGE_KEYS.activeWorkLogId);
       await AsyncStorage.removeItem(ASYNC_STORAGE_KEYS.activeBookingId);
@@ -253,6 +240,7 @@ export default function JobDetailScreen() {
       setHoursWorked('0.0');
       setWorkNotes('');
     } catch {
+      if (workLogId) startGpsTracking(workLogId);
       Alert.alert('Error', 'Failed to submit work hours.');
     } finally {
       setActionLoading(false);

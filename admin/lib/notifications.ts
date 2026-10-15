@@ -29,6 +29,7 @@ export async function sendPushNotification(
       console.warn(`sendPushNotification: user ${userId} not found`);
       return;
     }
+    if (userDoc.data()?.isActive === false) return;
     const fcmToken = userDoc.data()?.fcmToken as string | null | undefined;
     const payload = stringifyData(data);
 

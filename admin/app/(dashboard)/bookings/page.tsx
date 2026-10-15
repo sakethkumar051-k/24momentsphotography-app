@@ -904,10 +904,7 @@ function BookingDetail({
 
   const updateBooking = useMutation({
     mutationFn: async (data: Record<string, unknown>) => {
-      await updateDoc(doc(clientDb, 'bookings', booking.id), {
-        ...data,
-        updatedAt: serverTimestamp(),
-      });
+      await callFn('updateBooking', { bookingId: booking.id, updates: data });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bookings'] });

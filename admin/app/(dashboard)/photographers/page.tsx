@@ -19,7 +19,6 @@ import {
   Camera,
   Loader2,
 } from 'lucide-react';
-import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 
 type TeamRole =
   | 'team_lead'
@@ -488,105 +487,29 @@ function CertificateModal({
 }) {
   const [loading, setLoading] = useState(false);
   const [certDate, setCertDate] = useState(
-    new Date().toISOString().split('T')[0],
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()),
   );
 
   async function generateCertificate() {
     setLoading(true);
     try {
-      const pdfDoc = await PDFDocument.create();
-      const page = pdfDoc.addPage([842, 595]); // A4 landscape
-      const helveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-      const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
-      const { width, height } = page.getSize();
-
-      const gold = rgb(201 / 255, 168 / 255, 76 / 255);
-      const dark = rgb(26 / 255, 26 / 255, 46 / 255);
-      const white = rgb(1, 1, 1);
-
-      page.drawRectangle({
-        x: 0,
-        y: 0,
-        width,
-        height,
-        color: dark,
+      const issued = await adminSend('/api/fn/generateCertificate', {
+        method: 'POST', json: { photographerId: photographer.uid, issuedOn: certDate },
       });
-
-      page.drawRectangle({
-        x: 30,
-        y: 30,
-        width: width - 60,
-        height: height - 60,
-        borderColor: gold,
-        borderWidth: 2,
-      });
-
-      page.drawText('CERTIFICATE OF ASSOCIATION', {
-        x: width / 2 - 180,
-        y: height - 120,
-        size: 24,
-        font: helveticaBold,
-        color: gold,
-      });
-
-      page.drawText('This certifies that', {
-        x: width / 2 - 60,
-        y: height - 200,
-        size: 14,
-        font: helvetica,
-        color: white,
-      });
-
-      page.drawText(photographer.name, {
-        x: width / 2 - helveticaBold.widthOfTextAtSize(photographer.name, 28) / 2,
-        y: height - 260,
-        size: 28,
-        font: helveticaBold,
-        color: gold,
-      });
-
-      const body =
-        'is a registered photographer with Team 24 Moments Photography Studio.';
-      page.drawText(body, {
-        x: width / 2 - helvetica.widthOfTextAtSize(body, 12) / 2,
-        y: height - 310,
-        size: 12,
-        font: helvetica,
-        color: white,
-      });
-
-      page.drawText(`Date: ${certDate}`, {
-        x: 80,
-        y: 80,
-        size: 11,
-        font: helvetica,
-        color: white,
-      });
-
-      page.drawText('Team 24 Moments', {
-        x: width - 200,
-        y: 80,
-        size: 11,
-        font: helveticaBold,
-        color: gold,
-      });
-
-      const pdfBytes = await pdfDoc.save();
-      const blob = new Blob([pdfBytes.buffer as ArrayBuffer], {
-        type: 'application/pdf',
-      });
-      const url = URL.createObjectURL(blob);
+      const result = await issued.json();
+      if (!issued.ok) throw new Error(result.error || 'Could not issue certificate');
+      const download = await adminGet(result.documentPath);
+      if (!download.ok) throw new Error('Certificate issued. Please try downloading it again.');
+      const url = URL.createObjectURL(await download.blob());
       const a = document.createElement('a');
       a.href = url;
-      a.download = `certificate-${photographer.name
-        .replace(/\s+/g, '-')
-        .toLowerCase()}.pdf`;
+      a.download = `certificate-${result.certificateId}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
       onClose();
     } catch (err) {
       console.error('Certificate generation failed:', err);
-      alert('Failed to generate certificate. Please try again.');
+      alert(err instanceof Error ? err.message : 'Failed to generate certificate. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -616,7 +539,7 @@ function CertificateModal({
           </button>
           <button
             onClick={generateCertificate}
-            disabled={loading}
+            disabled={loading || !certDate}
             className="btn-gold flex-1 flex items-center justify-center gap-2"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}

@@ -9,9 +9,9 @@ import { verifyCaller, type FnContext } from './api-fn';
 export async function authorizeDocumentViewer(): Promise<FnContext | null> {
   const ctx = await verifyCaller();
   if (!ctx) return null;
-  if (ctx.role) return ctx;
   const snap = await adminDb.collection('users').doc(ctx.uid).get();
-  ctx.role = (snap.data()?.role ?? null) as string | null;
+  if (snap.data()?.isActive === false) return null;
+  ctx.role = (snap.exists ? snap.data()?.role : ctx.role) as string | null;
   return ctx;
 }
 

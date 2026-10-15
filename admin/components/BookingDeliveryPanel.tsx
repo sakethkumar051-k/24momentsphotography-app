@@ -14,6 +14,7 @@ import {
 import { clientDb } from '@/lib/firebase-client';
 import { useAdminAuthUid } from '@/hooks/useAdminAuthUid';
 import MediaUploader from '@/components/MediaUploader';
+import { callFn } from '@/lib/call-fn';
 import type { DeliveryDocument } from '@/types';
 import { CheckCircle2, EyeOff, ImagePlus, Loader2, Send } from 'lucide-react';
 
@@ -130,14 +131,7 @@ export default function BookingDeliveryPanel({
 
     setWorking(true);
     try {
-      await updateDoc(doc(clientDb, 'deliveries', delivery.id), {
-        released,
-        releasedAt: released ? serverTimestamp() : null,
-      });
-      await updateDoc(doc(clientDb, 'bookings', bookingId), {
-        deliveryStatus: released ? 'released' : 'uploaded',
-        updatedAt: serverTimestamp(),
-      });
+      await callFn('setDeliveryReleased', { deliveryId: delivery.id, released });
       onToast(
         released ? 'Photos released to the customer' : 'Photos hidden again',
         'success',

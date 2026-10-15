@@ -11,7 +11,7 @@ export function LegalPage({
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-screen relative">
+    <div className="min-h-screen relative overflow-hidden">
       <div
         className="pointer-events-none absolute top-[-180px] left-1/2 -translate-x-1/2 w-[900px] h-[420px] rounded-full blur-[120px] opacity-50"
         style={{ background: 'radial-gradient(closest-side, rgba(201,168,76,0.22), rgba(201,168,76,0))' }}
@@ -33,6 +33,8 @@ export function LegalPage({
           <Link href="/terms" className="text-gold hover:underline">
             Terms
           </Link>
+          {' · '}
+          <Link href="/delete-account" className="text-gold hover:underline">Delete account</Link>
         </p>
       </div>
     </div>

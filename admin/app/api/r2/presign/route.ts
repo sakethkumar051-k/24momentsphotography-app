@@ -75,6 +75,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (!['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET_NAME', 'R2_PUBLIC_URL'].every(key => process.env[key]?.trim())) {
+    return NextResponse.json({ error: 'Media storage setup is incomplete. The studio owner needs to configure media storage before uploading files.' }, { status: 503 });
+  }
+
   try {
     const uploadUrl = await generatePresignedUploadUrl(
       normalized,

@@ -7,6 +7,7 @@ import { reviveTimestamps } from '@/lib/revive-timestamps';
 import { formatDate, formatCurrency, shortId, bookingStatusColor, cn } from '@/lib/utils';
 import AdminTopbar from '@/components/ui/AdminTopbar';
 import LoadError from '@/components/studio/LoadError';
+import AccountDeletionQueue from '@/components/AccountDeletionQueue';
 import {
   Search,
   Users,
@@ -119,6 +120,7 @@ export default function CustomersPage() {
       <div className="flex-1 overflow-auto" style={{ padding: 22 }}>
         <div className="space-y-[14px]">
         {isError && <LoadError subject="customers" retry={() => { void refetch(); }} />}
+        <AccountDeletionQueue />
 
       {/* Search */}
       <div className="relative max-w-md">

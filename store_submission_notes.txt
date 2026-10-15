@@ -36,6 +36,13 @@ purchases or digital content.
 https://admin.team24momentsphotography.in/privacy
 
 Terms of Service: https://admin.team24momentsphotography.in/terms
+Account deletion: https://admin.team24momentsphotography.in/delete-account
+
+Customer Profile opens the authenticated deletion page. It removes sign-in,
+profile contact fields, push token and personal alerts. Historical studio
+booking, payment, conversation and media records remain as disclosed.
+Confirm retention and privacy declarations before submission.
+Support email: pending studio owner input; do not invent a contact inbox.
 
 Use this Privacy Policy URL in App Store Connect and Google Play Console.
 The same link is shown in the app under Profile → Privacy Policy.

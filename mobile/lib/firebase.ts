@@ -1,7 +1,6 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { initializeAuth, getAuth, connectAuthEmulator, type Persistence, type Auth } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
-import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import ReactNativeAsyncStorage from '@react-native-async-storage/async-storage';
 import { emulatorHost } from './emulator-target';
 
@@ -50,11 +49,9 @@ function getOrInitAuth(): Auth {
 
 export const auth = getOrInitAuth();
 export const db = getFirestore(app);
-export const storage = getStorage(app);
 
 const localHost = emulatorHost(firebaseConfig.projectId, process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST);
 if (localHost) {
   connectAuthEmulator(auth, `http://${localHost}:9099`, { disableWarnings: true });
   connectFirestoreEmulator(db, localHost, 8080);
-  connectStorageEmulator(storage, localHost, 9199);
 }

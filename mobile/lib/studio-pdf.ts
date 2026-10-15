@@ -74,6 +74,13 @@ export async function shareReceiptsPdf(
   );
 }
 
+export async function shareCertificatePdf(certificateId: string): Promise<void> {
+  await downloadPdf(
+    `/api/documents/certificates?certificateId=${encodeURIComponent(certificateId)}`,
+    `certificate-${certificateId}.pdf`,
+  );
+}
+
 export async function openStudioPdf(
   kind: 'receipt',
   args: {

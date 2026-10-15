@@ -14,6 +14,7 @@ import {
 import { clientDb } from '@/lib/firebase-client';
 import { useAdminAuthUid } from '@/hooks/useAdminAuthUid';
 import MediaUploader from '@/components/MediaUploader';
+import { callFn } from '@/lib/call-fn';
 import type { DeliveryDocument } from '@/types';
 import {
   ImagePlus,
@@ -70,10 +71,7 @@ export function EventDeliveryPanel({ weddingId, eventId, onToast }: Props) {
     )
       return;
     try {
-      await updateDoc(doc(clientDb, 'deliveries', delivery.id), {
-        released: true,
-        releasedAt: serverTimestamp(),
-      });
+      await callFn('setDeliveryReleased', { deliveryId: delivery.id, released: true });
       onToast('Photos released to customer', 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not release';
@@ -90,10 +88,7 @@ export function EventDeliveryPanel({ weddingId, eventId, onToast }: Props) {
     )
       return;
     try {
-      await updateDoc(doc(clientDb, 'deliveries', delivery.id), {
-        released: false,
-        releasedAt: null,
-      });
+      await callFn('setDeliveryReleased', { deliveryId: delivery.id, released: false });
       onToast('Photos unreleased', 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not unrelease';

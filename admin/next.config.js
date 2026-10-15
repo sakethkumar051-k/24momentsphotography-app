@@ -1,11 +1,15 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  outputFileTracingRoot: __dirname,
   distDir: process.env.NEXT_BUILD_DIR || '.next',
   webpack(config) {
     if (process.env.NEXT_BUILD_DIR) config.cache = false;
     return config;
   },
   serverExternalPackages: ['firebase-admin'],
+  outputFileTracingIncludes: {
+    '/api/documents/certificates': ['./app/fonts/*-certificate.ttf'],
+  },
   images: {
     remotePatterns: [
       {

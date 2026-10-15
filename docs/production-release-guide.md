@@ -38,7 +38,7 @@ For Google organization enrollment, obtain the D-U-N-S number early: Google says
 
 Use the established package/bundle identifier when creating both store records. Changing an identifier after release creates a different app. Keep the existing Android upload key unless a deliberate key-reset process is required.
 
-The current verification record is [the QA report](qa/2026-10-15-release-checks.md). Remaining device checks, dependency findings, privacy/deletion checks and signing setup are release gates.
+The latest Spark verification record is [the production readiness report](qa/2026-10-15-spark-production-readiness.md). Remaining storage setup, real-device checks, store privacy declarations and signing setup are release gates.
 
 ## Android: from account to public release
 
@@ -68,18 +68,18 @@ Current Google Play submissions for ordinary phone apps must target **Android 16
 ## Store content and privacy work to finish
 
 - Confirm the public privacy policy explains collected data, its purposes, retention, deletion, service providers and contact details. Inventory Firebase authentication, push tokens, Crashlytics, customer/crew profiles, messages, delivered media, payment records and crew location against the actual implementation. Do not guess the Data safety or App Privacy answers.
-- Test account deletion end to end. This project has a customer deletion button, but its recent-login failure handling and removal of personal data still need acceptance testing. Apple's requirement is account deletion, not only deactivation. See [Apple account deletion guidance](https://developer.apple.com/support/offering-account-deletion-in-your-app/).
-- Provide a public website path that lets people request account and associated-data deletion without reinstalling the app. A dedicated deletion page has not been verified in this repository. Google requires both the in-app path and the web resource for apps that offer account creation. See [Google account deletion requirements](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en).
+- Customer account deletion now uses recent authentication and durable retryable cleanup, with emulator acceptance coverage. Historical studio records remain; confirm the stated retention policy and store disclosures before submission. Apple's requirement is account deletion, not only deactivation. See [Apple account deletion guidance](https://developer.apple.com/support/offering-account-deletion-in-your-app/).
+- Use `https://admin.team24momentsphotography.in/delete-account` as the public deletion resource. It supports password reset and authenticated customer deletion without reinstalling the app. Google requires both the in-app path and the web resource for apps that offer account creation. See [Google account deletion requirements](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en).
 - Prepare screenshots from the final, tested app at the dimensions each store currently requests. Include customer and crew use where appropriate; avoid emulator debug overlays, temporary QA labels and real customer personal data.
 - Arrange a dedicated, safe review account. Confirm it can reach representative screens on the production backend; the 51 local emulator users are not store review accounts.
 - Provide the final support email, studio contact, launch countries, app descriptions and approved business identity.
 
 ## Engineering commands — after the release gates pass
 
-Run commands from the correct project. The active implementation is currently in this managed worktree:
+Run commands from the mobile project:
 
 ```sh
-cd /Users/sakethkumar/.codex/worktrees/wedding-workflow/24moments-app/mobile
+cd /Users/sakethkumar/24moments-app/mobile
 npx eas-cli login
 npx eas-cli credentials --platform android
 npx eas-cli credentials --platform ios

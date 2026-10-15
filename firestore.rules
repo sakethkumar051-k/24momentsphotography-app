@@ -40,6 +40,10 @@ service cloud.firestore {
       // access, matching the server session and function checks.
       return isSignedIn()
         && (
+          !exists(/databases/$(database)/documents/accountDeletions/$(request.auth.uid))
+          || get(/databases/$(database)/documents/accountDeletions/$(request.auth.uid)).data.status != 'pending'
+        )
+        && (
           !exists(/databases/$(database)/documents/users/$(request.auth.uid))
           || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isActive', true) != false
         );
@@ -51,13 +55,13 @@ service cloud.firestore {
     // admin maintains. Readable by any signed-in user (there is nothing secret
     // here), writable only by admins.
     match /settings/{docId} {
-      allow read: if isSignedIn();
+      allow read: if isActiveUser();
       allow write: if isAdmin();
     }
 
     // ── packages (reusable quotation templates) ────────────────────────────
     match /packages/{packageId} {
-      allow read: if isSignedIn();
+      allow read: if isActiveUser();
       allow write: if isAdmin();
     }
 
@@ -66,7 +70,7 @@ service cloud.firestore {
     // admin notification fan-out are guaranteed. Customers read their own.
     match /changeRequests/{requestId} {
       allow read: if isAdmin();
-      allow read: if isSignedIn() && resource.data.customerId == request.auth.uid;
+      allow read: if isActiveUser() && resource.data.customerId == request.auth.uid;
       allow write: if false;
     }
 
@@ -96,14 +100,14 @@ service cloud.firestore {
 
       // Users can only create their own document as a customer (admins create
       // photographers via the Admin SDK, which bypasses rules).
-      allow create: if isSignedIn()
+      allow create: if isActiveUser()
         && request.auth.uid == userId
         && request.resource.data.role == 'customer'
         && request.resource.data.uid == userId;
 
       // Self-updates: profile + FCM + one-way deactivation. Role, uid, email
       // and other privileged keys cannot be changed from the client.
-      allow update: if isSignedIn() && (
+      allow update: if isActiveUser() && (
         isAdmin()
         || (
           request.auth.uid == userId
@@ -125,12 +129,12 @@ service cloud.firestore {
       // Separate allows so admin collection-lists are not forced to filter
       // by customerId / photographerId (OR + resource.data fails unfiltered queries).
       allow read: if isAdmin();
-      allow read: if isSignedIn() && (
+      allow read: if isActiveUser() && (
         resource.data.customerId == request.auth.uid
         || resource.data.assignedPhotographerId == request.auth.uid
       );
 
-      allow create: if isSignedIn()
+      allow create: if isActiveUser()
         && isCustomer()
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.status == 'pending'
@@ -146,7 +150,7 @@ service cloud.firestore {
           || request.resource.data.advance.status == 'not_requested'
         );
 
-      allow update: if isSignedIn() && (
+      allow update: if isActiveUser() && (
         isAdmin()
         || (
           // Assigned crew may only start/complete the job. Money, quotation,
@@ -160,12 +164,12 @@ service cloud.firestore {
 
       // ── messages (subcollection) ───────────────────────────────────────
       match /messages/{messageId} {
-        allow read: if isSignedIn() && (
+        allow read: if isActiveUser() && (
           isAdmin()
           || get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid
           || get(/databases/$(database)/documents/bookings/$(bookingId)).data.assignedPhotographerId == request.auth.uid
         );
-        allow create: if isSignedIn()
+        allow create: if isActiveUser()
           && request.resource.data.senderId == request.auth.uid
           && (
             isAdmin()
@@ -179,7 +183,7 @@ service cloud.firestore {
     // ── payments ──────────────────────────────────────────────────────────
     match /payments/{paymentId} {
       allow read: if isAdmin();
-      allow read: if isSignedIn()
+      allow read: if isActiveUser()
         && resource.data.customerId == request.auth.uid;
       // Writes happen exclusively from trusted server code (Admin SDK bypasses
       // rules), so no client writes are allowed.
@@ -191,7 +195,7 @@ service cloud.firestore {
     // team-lead logs use the more general `submittedByUid`. Both are allowed
     // and the submitter must be the authed user.
     match /workLogs/{logId} {
-      allow read: if isSignedIn() && (
+      allow read: if isActiveUser() && (
         isAdmin()
         || (
           'photographerId' in resource.data
@@ -202,7 +206,7 @@ service cloud.firestore {
           && resource.data.submittedByUid == request.auth.uid
         )
       );
-      allow create: if isSignedIn()
+      allow create: if isActiveUser()
         && (
           (
             'photographerId' in request.resource.data
@@ -213,7 +217,7 @@ service cloud.firestore {
             && request.resource.data.submittedByUid == request.auth.uid
           )
         );
-      allow update: if isSignedIn()
+      allow update: if isActiveUser()
         && (
           (
             'photographerId' in resource.data
@@ -239,7 +243,7 @@ service cloud.firestore {
     // ── deliveries ────────────────────────────────────────────────────────
     // Customers see released deliveries for their bookings or weddings.
     match /deliveries/{deliveryId} {
-      allow read: if isSignedIn() && (
+      allow read: if isActiveUser() && (
         isAdmin()
         || (
           resource.data.released == true
@@ -297,7 +301,7 @@ service cloud.firestore {
     // Studio equipment inventory. Admin manages; team + admin can read.
     match /gearAssets/{assetId} {
       allow read: if isAdmin();
-      allow read: if isSignedIn() && isTeamMember();
+      allow read: if isActiveUser() && isTeamMember();
       allow write: if isAdmin();
     }
 
@@ -305,7 +309,7 @@ service cloud.firestore {
     // Check-out ledger for gear. Admin writes; team + admin can read.
     match /gearCheckouts/{checkoutId} {
       allow read: if isAdmin();
-      allow read: if isSignedIn() && isTeamMember();
+      allow read: if isActiveUser() && isTeamMember();
       allow write: if isAdmin();
     }
 
@@ -324,12 +328,12 @@ service cloud.firestore {
 
     // ── ratings ───────────────────────────────────────────────────────────
     match /ratings/{ratingId} {
-      allow read: if isSignedIn() && (
+      allow read: if isActiveUser() && (
         isAdmin()
         || resource.data.customerId == request.auth.uid
         || resource.data.photographerId == request.auth.uid
       );
-      allow create: if isSignedIn()
+      allow create: if isActiveUser()
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.stars is number
         && request.resource.data.stars >= 1
@@ -339,13 +343,13 @@ service cloud.firestore {
 
     // ── notifications (server writes only) ────────────────────────────────
     match /notifications/{notifId} {
-      allow read: if isSignedIn() && (
+      allow read: if isActiveUser() && (
         isAdmin()
         || resource.data.userId == request.auth.uid
       );
       // Recipients may mark their own notification read — and nothing else, so
       // the title/body/payload written by the server stay trustworthy.
-      allow update: if isSignedIn()
+      allow update: if isActiveUser()
         && resource.data.userId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['read']);
@@ -356,7 +360,7 @@ service cloud.firestore {
     match /certificates/{certId} {
       allow read: if isAdmin()
         || (
-          isSignedIn()
+          isActiveUser()
           && 'photographerId' in resource.data
           && resource.data.photographerId == request.auth.uid
         );
@@ -366,7 +370,7 @@ service cloud.firestore {
     // ── weddings ──────────────────────────────────────────────────────────
     match /weddings/{weddingId} {
       allow read: if isAdmin();
-      allow read: if isSignedIn() && isActiveUser() && isCustomer()
+      allow read: if isActiveUser() && isCustomer()
         && resource.data.customerId == request.auth.uid;
 
       // Customers create inquiries only — all financial fields start empty.
@@ -382,7 +386,7 @@ service cloud.firestore {
 
       // ── events subcollection ──────────────────────────────────────────
       match /events/{eventId} {
-        allow read: if isSignedIn() && (
+        allow read: if isActiveUser() && (
           isAdmin()
           || (
             isActiveUser()
@@ -458,7 +462,7 @@ service cloud.firestore {
 
         // Crew ↔ studio chat on this event. Writes go through sendStudioMessage.
         match /messages/{msgId} {
-          allow read: if isSignedIn() && (
+          allow read: if isActiveUser() && (
             isAdmin()
             || (
               isActiveUser()
@@ -482,11 +486,11 @@ service cloud.firestore {
 
       // Per-wedding chat (admin <> customer).
       match /messages/{msgId} {
-        allow read: if isSignedIn() && (
+        allow read: if isActiveUser() && (
           isAdmin()
           || get(/databases/$(database)/documents/weddings/$(weddingId)).data.customerId == request.auth.uid
         );
-        allow create: if isSignedIn()
+        allow create: if isActiveUser()
           && request.resource.data.senderId == request.auth.uid
           && (
             isAdmin()
@@ -499,7 +503,7 @@ service cloud.firestore {
     // ── installments (server writes only) ─────────────────────────────────
     match /installments/{installmentId} {
       allow read: if isAdmin();
-      allow read: if isSignedIn()
+      allow read: if isActiveUser()
         && isActiveUser()
         && isCustomer()
         && (
@@ -524,7 +528,7 @@ service cloud.firestore {
       // Separate allows so an admin collection-list is not forced to filter
       // by customerId (OR with resource.data makes unfiltered queries fail).
       allow read: if isAdmin();
-      allow read: if isSignedIn()
+      allow read: if isActiveUser()
         && resource.data.customerId == request.auth.uid;
       allow write: if false;
     }

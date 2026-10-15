@@ -170,6 +170,7 @@ export const STUDIO_FALLBACK = {
 };
 
 export const LEGAL_URLS = {
+  deleteAccount: 'https://admin.team24momentsphotography.in/delete-account',
   privacy: 'https://admin.team24momentsphotography.in/privacy',
   terms: 'https://admin.team24momentsphotography.in/terms',
 };

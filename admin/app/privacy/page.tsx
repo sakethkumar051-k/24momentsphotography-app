@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="11 September 2026">
+    <LegalPage title="Privacy Policy" updated="15 October 2026">
       <p>
         Team 24 Moments Photography (“we”, “the studio”) operates the Team24Moments
         mobile app and the studio admin site at admin.team24momentsphotography.in.
@@ -58,9 +58,13 @@ export default function PrivacyPage() {
 
       <h2 className="font-semibold text-[#F5F2EA] pt-2">Your choices</h2>
       <p>
-        Customers can request account deletion from Profile in the app. That
-        removes the customer account from the app. You can also email the studio
-        using the contact details in the app Help card or on{' '}
+        Customers can delete their sign-in account, profile contact details,
+        device notification token and saved alerts from Profile in the app or
+        on our <a className="text-gold hover:underline" href="/delete-account">account deletion page</a>.
+        Past booking, payment, conversation and delivered-media records remain
+        with the studio for service and accounting records. Questions about
+        these records can be directed to the studio using the contact details
+        in the app Help card or on{' '}
         <a
           className="text-gold hover:underline"
           href="https://www.team24momentsphotography.in"

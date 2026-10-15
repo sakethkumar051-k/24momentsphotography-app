@@ -125,45 +125,8 @@ export default function ProfileScreen() {
   };
 
   const handleDeleteAccount = () => {
-    Alert.alert(
-      'Delete account',
-      'This permanently deactivates your account. Past bookings stay with the studio for their records. You will lose access. This cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete account',
-          style: 'destructive',
-          onPress: async () => {
-            const current = auth.currentUser;
-            if (!current || !userDoc) {
-              Alert.alert('Error', 'You must be signed in.');
-              return;
-            }
-            try {
-              await updateDoc(doc(db, 'users', current.uid), {
-                isActive: false,
-                deletedAt: serverTimestamp(),
-                fcmToken: null,
-              });
-              await current.delete();
-              await AsyncStorage.clear();
-              router.replace('/(auth)/login');
-            } catch (err: any) {
-              if (err?.code === 'auth/requires-recent-login') {
-                Alert.alert(
-                  'Sign in again',
-                  'For security, sign out, sign in, then delete the account.',
-                );
-              } else {
-                Alert.alert(
-                  'Could not delete account',
-                  err?.message ?? 'Please try again or contact the studio.',
-                );
-              }
-            }
-          },
-        },
-      ],
+    Linking.openURL(LEGAL_URLS.deleteAccount).catch(() =>
+      Alert.alert('Could not open account deletion', 'Please try again, or open the studio privacy page in your browser.'),
     );
   };
 
