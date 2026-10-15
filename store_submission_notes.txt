@@ -44,30 +44,29 @@ The same link is shown in the app under Profile → Privacy Policy.
 3. REVIEWER TEST ACCOUNT
 ------------------------
 Email:    reviewer@24moments.app
-Password: Review24m!
+Password: Use the private REVIEWER_PASSWORD set when the production reviewer account is seeded.
 
 This account is a sandbox. There is no Pay button and no checkout. Open
 the portrait session to see the cash amount due at the studio.
 
 Seed / refresh this account in Firestore (from the repo root):
 
-  node --env-file=admin/.env.local admin/scripts/wipe-and-seed.mjs --reviewer
+  REVIEWER_PASSWORD=<private-password> node --env-file=admin/.env.local admin/scripts/wipe-and-seed.mjs --reviewer
 
 Production must also have:
 
   REVIEWER_EMAILS=reviewer@24moments.app          (admin server)
   EXPO_PUBLIC_REVIEWER_EMAILS=reviewer@24moments.app  (mobile build)
 
-The test account is preloaded with:
-  • Studio profile: 24 Moments, Hyderabad
-  • One confirmed portrait photography session with a cash advance due
+After seeding, the test account uses the existing studio profile and has
+one confirmed portrait photography session with a cash advance due.
 
 
 4. STEP-BY-STEP FOR THE APP STORE / PLAY REVIEWER
 -------------------------------------------------
 1. Open Team24Moments and sign in with:
      reviewer@24moments.app
-     Review24m!
+     The private password configured for the reviewer account.
 
 2. You land on Home. The next-step card shows the cash amount due.
 

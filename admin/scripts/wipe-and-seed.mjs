@@ -15,7 +15,7 @@
  * Sample logins (password for all demo users: Test1234!):
  *   lead1@demo.24m / photo1@demo.24m / editor1@demo.24m / customer1@demo.24m
  *
- * App Store / Play reviewer (password: Review24m!):
+ * App Store / Play reviewer (set REVIEWER_PASSWORD for production):
  *   reviewer@24moments.app
  *
  * Standalone reviewer refresh (no wipe):
@@ -26,6 +26,7 @@ import { readFileSync, existsSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { assertQaSeedTarget, assertQaStorageTarget } from '../lib/emulator-target.ts';
+import { readReviewerStudio, reviewerPassword } from '../lib/reviewer-studio.mjs';
 
 const require = createRequire(import.meta.url);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -1017,14 +1018,13 @@ async function seed() {
   console.log('Sample password for all demo users: Test1234!');
   console.log('Crew: lead1@demo.24m, photo1@demo.24m, editor1@demo.24m, …');
   console.log('Customers: customer1@demo.24m … customer12@demo.24m');
-  console.log('Reviewer: reviewer@24moments.app / Review24m!');
+  console.log('Reviewer: reviewer@24moments.app');
   await seedInvoices();
   await seedCrewInbox();
   await seedReviewer();
 }
 
 const REVIEWER_EMAIL = 'reviewer@24moments.app';
-const REVIEWER_PASSWORD = 'Review24m!';
 
 async function deleteQuery(snap) {
   const batch = db.batch();
@@ -1034,31 +1034,15 @@ async function deleteQuery(snap) {
 
 /**
  * Dedicated App Store / Play sandbox: a customer with a photography
- * session that has a cash advance due, and a studio profile already in
- * settings/studio.
+ * session that has a cash advance due. Preserve the studio profile.
  */
 async function seedReviewer() {
   console.log('\n=== APP STORE REVIEWER SANDBOX ===');
-  await db.collection('settings').doc('studio').set(
-    {
-      name: '24 Moments',
-      phone: '+91 98765 43210',
-      whatsapp: '+91 98765 43210',
-      hours: 'Every day, 9 AM to 8 PM',
-      addressLine:
-        'Plot 12, Banjara Hills Road No. 12, Hyderabad, Telangana 500034',
-      gstin: '36AABCT1234A1Z5',
-      state: 'Telangana',
-      stateCode: '36',
-      defaultAdvancePct: 30,
-      invoicePrefix: 'TM',
-      updatedAt: FieldValue.serverTimestamp(),
-    },
-    { merge: true },
-  );
+  const password = reviewerPassword(PROJECT_ID, process.env.REVIEWER_PASSWORD);
+  const studioRaw = await readReviewerStudio(db.collection('settings').doc('studio'));
   const reviewer = await ensureUser({
     email: REVIEWER_EMAIL,
-    password: REVIEWER_PASSWORD,
+    password,
     name: 'App Store Reviewer',
     phone: '9999990001',
     role: 'customer',
@@ -1077,8 +1061,6 @@ async function seedReviewer() {
   await deleteQuery(oldPay);
   await deleteQuery(oldNotif);
 
-  const studioSnap = await db.collection('settings').doc('studio').get();
-  const studioRaw = studioSnap.data() ?? {};
   const studio = {
     legalName: String(studioRaw.name || '24 Moments'),
     address:
@@ -1154,7 +1136,7 @@ async function seedReviewer() {
   });
 
   console.log(
-    `  ✓ ${REVIEWER_EMAIL} / ${REVIEWER_PASSWORD}  booking=${bookingRef.id}  cash advance due`,
+    `  ✓ ${REVIEWER_EMAIL}  booking=${bookingRef.id}  cash advance due`,
   );
 }
 
