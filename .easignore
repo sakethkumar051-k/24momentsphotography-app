@@ -46,3 +46,5 @@ yarn-error.log*
 # Disposable QA data and local verification artifacts
 /output/
 /docs/
+/tmp/
+/hyderabad-photography-prospects.md

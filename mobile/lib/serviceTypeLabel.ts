@@ -1,4 +1,7 @@
 const labels: Record<string, string> = {
+  birthday_pre_shoot: 'Birthday pre-shoot',
+  birthday_shoot: 'Birthday shoot',
+  cradle_shoot: 'Cradle shoot',
   wedding: 'Wedding Photography',
   portrait: 'Portrait Session',
   event: 'Event Coverage',

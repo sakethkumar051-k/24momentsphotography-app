@@ -26,6 +26,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { db } from '../../lib/firebase';
+import { callFn } from '../../lib/callFn';
 import { useAuth } from '../../hooks/useAuth';
 import {
   ScreenHeader,
@@ -85,12 +86,8 @@ export default function AdminStorageScreen() {
   } = useQuery({
     queryKey: ['admin-storage-disks'],
     queryFn: async () => {
-      const snap = await getDocs(
-        collection(db, 'storageRecords'),
-      );
-      return snap.docs.map(
-        (d) => ({ id: d.id, ...d.data() } as StorageRecordDocument),
-      );
+      const data = await callFn<{ records: StorageRecordDocument[] }>('getStorageRecords', {});
+      return data.records;
     },
   });
 

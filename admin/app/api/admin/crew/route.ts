@@ -1,41 +1,50 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { FieldValue } from 'firebase-admin/firestore';
 import { verifyAdmin } from '@/lib/auth';
 import { adminDb } from '@/lib/firebase-admin';
-import { loadCrew, setCrewActive } from '@/lib/admin-list-data';
+import { loadCrew } from '@/lib/admin-list-data';
+import { isSameRequestOrigin } from '@/lib/request-origin';
 
 export const dynamic = 'force-dynamic';
+const role = z.enum(['team_lead', 'photographer', 'videographer', 'editor']);
+const schema = z.object({
+  uid: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+  name: z.string().trim().min(2).max(150).optional(),
+  phone: z.union([z.literal(''), z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/)]).optional(),
+  role: role.optional(),
+  capabilities: z.array(role).max(4).optional(),
+  isActive: z.boolean().optional(),
+}).strict().refine(x => Object.keys(x).length > 1, 'Choose a change to save');
 
 export async function GET() {
-  const admin = await verifyAdmin();
-  if (!admin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-  const members = await loadCrew();
-  return NextResponse.json({ members });
+  if (!await verifyAdmin()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  return NextResponse.json({ members: await loadCrew() });
 }
 
-export async function PATCH(request: Request) {
+/** Archive keeps assignment, salary and payment references attached to the same uid. */
+export async function PATCH(request: NextRequest) {
   const admin = await verifyAdmin();
-  if (!admin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!isSameRequestOrigin(request)) return NextResponse.json({ error: 'Cross-origin request rejected' }, { status: 403 });
+  const parsed = schema.safeParse(await request.json().catch(() => ({})));
+  if (!parsed.success) return NextResponse.json({ error: 'Invalid crew details', issues: parsed.error.issues }, { status: 400 });
+  const { uid, ...changes } = parsed.data;
+  try {
+    await adminDb.runTransaction(async tx => {
+      const ref = adminDb.collection('users').doc(uid);
+      const snap = await tx.get(ref);
+      const prior = snap.data();
+      if (!snap.exists || !role.safeParse(prior?.role).success) throw new Error('Crew member not found');
+      const capabilities = new Set<string>((changes.capabilities ?? prior?.capabilities ?? []).filter((r: string) => role.safeParse(r).success));
+      // Promotion preserves shooting/editing eligibility without granting admin access.
+      if (changes.role === 'team_lead' && prior?.role !== 'team_lead') capabilities.add(prior!.role);
+      tx.update(ref, { ...changes, capabilities: Array.from(capabilities), updatedAt: FieldValue.serverTimestamp(), updatedBy: admin.uid });
+    });
+    return NextResponse.json({ success: true });
+  } catch (e) {
+    if (e instanceof Error && e.message === 'Crew member not found') return NextResponse.json({ error: e.message }, { status: 404 });
+    console.error('crew update failed', e);
+    return NextResponse.json({ error: 'Could not update crew member. Try again.' }, { status: 500 });
   }
-  const body = (await request.json().catch(() => ({}))) as {
-    uid?: string;
-    isActive?: boolean;
-  };
-  if (!body.uid || typeof body.isActive !== 'boolean') {
-    return NextResponse.json({ error: 'uid and isActive are required' }, { status: 400 });
-  }
-  const user = await adminDb.collection('users').doc(body.uid).get();
-  const role = user.data()?.role;
-  if (
-    !user.exists ||
-    !['team_lead', 'photographer', 'videographer', 'editor'].includes(
-      String(role),
-    )
-  ) {
-    return NextResponse.json({ error: 'Crew member not found' }, { status: 404 });
-  }
-  await setCrewActive(body.uid, body.isActive);
-  return NextResponse.json({ success: true });
 }

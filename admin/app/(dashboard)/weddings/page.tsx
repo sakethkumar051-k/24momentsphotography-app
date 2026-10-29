@@ -1,4 +1,7 @@
 'use client';
+import ShootRequirements from '@/components/ShootRequirements';
+import QuotePreview from '@/components/QuotePreview';
+import { EVENT_LABELS as CATALOGUE_EVENTS, requirementsSummary, type ServiceRequirements, type CoverageSide } from '@/lib/shoot-catalogue';
 
 import './wedding-events.css';
 
@@ -62,11 +65,11 @@ import { cn, shortId, formatDate, formatDateTime } from '@/lib/utils';
 import AdminTopbar from '@/components/ui/AdminTopbar';
 
 const WEDDING_STATUS_LABELS: Record<WeddingStatus, string> = {
-  inquiry: 'Inquiry',
+  inquiry: 'Lead / enquiry',
   quotation_sent: 'Quotation Sent',
   quotation_accepted: 'Quote Accepted',
   advance_pending: 'Advance Pending',
-  active: 'Active',
+  active: 'Confirmed / active',
   completed: 'Completed',
   delivered: 'Delivered',
   cancelled: 'Cancelled',
@@ -120,17 +123,7 @@ function weddingAvatarGradient(seed: string): string {
   return `linear-gradient(135deg, ${a}, ${b})`;
 }
 
-const EVENT_LABELS: Record<string, string> = {
-  engagement: 'Engagement',
-  pre_wedding_shoot: 'Pre-Wedding Shoot',
-  haldi: 'Haldi',
-  mehendi: 'Mehendi',
-  sangeet: 'Sangeet',
-  wedding: 'Wedding',
-  reception: 'Reception',
-  post_wedding_shoot: 'Post-Wedding Shoot',
-  other: 'Other',
-};
+const EVENT_LABELS: Record<string,string> = CATALOGUE_EVENTS;
 
 function formatRupees(paise: number | null | undefined): string {
   if (paise == null) return '—';
@@ -187,7 +180,9 @@ export default function WeddingsAdminPage() {
   const filtered = useMemo(() => {
     if (!weddings) return [];
     return weddings.filter((w) => {
-      if (statusFilter && w.status !== statusFilter) return false;
+      if (statusFilter === 'leads' && !['inquiry','quotation_sent','quotation_accepted','advance_pending'].includes(w.status)) return false;
+      if (statusFilter === 'confirmed' && !['active','completed','delivered'].includes(w.status)) return false;
+      if (statusFilter && !['leads','confirmed'].includes(statusFilter) && w.status !== statusFilter) return false;
       if (searchQ) {
         const q = searchQ.toLowerCase();
         return (
@@ -213,6 +208,8 @@ export default function WeddingsAdminPage() {
   });
   const filterOptions: { value: string; label: string }[] = [
     { value: '', label: `All · ${weddings?.length ?? 0}` },
+    { value: 'leads', label: 'Leads / enquiries' },
+    { value: 'confirmed', label: 'Confirmed bookings' },
     ...Object.entries(WEDDING_STATUS_LABELS).map(([value, label]) => ({
       value,
       label: statusCounts[value] ? `${label} · ${statusCounts[value]}` : label,
@@ -852,7 +849,7 @@ function WeddingDetail({
       ) : (
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {tab === 'overview' && (
-            <OverviewTab wedding={live} onToast={onToast} />
+            <><QuotePreview quotation={live.quotation}/><a className="text-sm text-gold underline" href={`/operations?parentType=wedding&parentId=${encodeURIComponent(live.id)}`}>Wedding costs, payments and profit</a><OverviewTab wedding={live} onToast={onToast} /></>
           )}
           {tab === 'events' && (
             <EventsTab weddingId={live.id} onToast={onToast} />
@@ -940,6 +937,8 @@ function OverviewTab({
   wedding: WeddingDocument;
   onToast: (m: string, t: 'success' | 'error') => void;
 }) {
+  const functions = useWeddingEvents(wedding.id);
+  const requestedFunctions = functions.data?.length ? functions.data : wedding.requestedEvents ?? [];
   const date = wedding.weddingDate?.toDate?.();
   const created = wedding.createdAt?.toDate?.();
   const updated = wedding.updatedAt?.toDate?.();
@@ -967,6 +966,9 @@ function OverviewTab({
     >
       {/* LEFT COLUMN — main work surface */}
       <div className="space-y-[14px]">
+        <WPanel title="Requested coverage">
+          {functions.isError ? <p className="text-sm text-amber-200">Could not load function requirements. <button onClick={() => functions.refetch()} className="underline">Retry</button></p> : functions.isLoading ? <p className="text-sm text-gray-400">Loading function requirements…</p> : requestedFunctions.length ? requestedFunctions.map((event, index) => <div key={index} className="py-2 text-sm"><p>{event.customLabel || EVENT_LABELS[event.eventType] || event.eventType}</p><p className="text-gray-400">{requirementsSummary(event.serviceRequirements)}{event.coverageSide ? ` · ${event.coverageSide} side` : ''}</p></div>) : <p className="text-sm text-gray-400">Add functions to record requested services.</p>}
+        </WPanel>
         {/* Wedding summary card */}
         <WPanel
           title="Wedding summary"
@@ -1533,7 +1535,7 @@ function EventDetail({
           </span>
           <span className="wedding-event-name">
             <span className="wedding-event-sequence">FUNCTION {String(sequence).padStart(2, '0')}</span>
-            <strong>{title}</strong>
+            <strong>{title}</strong><span className="wedding-event-meta">{requirementsSummary(event.serviceRequirements)}{event.coverageSide ? ` · ${event.coverageSide} side` : ''}</span>
             <span className="wedding-event-meta">
               {date ? formatDate(date) : 'Date to be set'} · {timeLabel}
             </span>
@@ -1630,17 +1632,7 @@ function EventDetail({
 
 // ── Event Editor Modal ─────────────────────────────────────
 
-const EVENT_TYPE_OPTIONS: { value: string; label: string }[] = [
-  { value: 'engagement', label: 'Engagement' },
-  { value: 'pre_wedding_shoot', label: 'Pre-Wedding Shoot' },
-  { value: 'haldi', label: 'Haldi' },
-  { value: 'mehendi', label: 'Mehendi' },
-  { value: 'sangeet', label: 'Sangeet' },
-  { value: 'wedding', label: 'Wedding' },
-  { value: 'reception', label: 'Reception' },
-  { value: 'post_wedding_shoot', label: 'Post-Wedding Shoot' },
-  { value: 'other', label: 'Other' },
-];
+const EVENT_TYPE_OPTIONS = Object.entries(CATALOGUE_EVENTS).map(([value,label])=>({value,label}));
 
 function dateInputValue(d: Date | null): string {
   if (!d) return '';
@@ -1666,6 +1658,8 @@ function EventEditorModal({
   const isEdit = event !== null;
   const [eventId] = useState(() => event?.id ?? crypto.randomUUID());
   const initialDate = event?.eventDate?.toDate?.() ?? null;
+  const [serviceRequirements,setServiceRequirements] = useState<ServiceRequirements>(event?.serviceRequirements ?? {});
+  const [coverageSide,setCoverageSide] = useState<CoverageSide | undefined>(event?.coverageSide ?? undefined);
   const [eventType, setEventType] = useState<string>(
     event?.eventType ?? 'engagement',
   );
@@ -1693,7 +1687,7 @@ function EventEditorModal({
     try {
       const response = await fetch('/api/admin/wedding-events', {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ weddingId, eventId, create: !isEdit, eventType, customLabel, date: dateStr, startTime, endTime, location, notes }),
+        body: JSON.stringify({ weddingId, eventId, create: !isEdit, eventType, customLabel, serviceRequirements, coverageSide: coverageSide ?? null, date: dateStr, startTime, endTime, location, notes }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not save the function.');
@@ -1754,6 +1748,7 @@ function EventEditorModal({
             </div>
           </div>
 
+          <ShootRequirements type={eventType} value={serviceRequirements} onChange={setServiceRequirements} side={coverageSide} onSideChange={setCoverageSide}/>
           {eventType === 'other' && (
             <div>
               <label htmlFor="function-label" className="text-[11px] text-gray-500 uppercase tracking-wider mb-1 block">Custom label</label>
@@ -1849,6 +1844,7 @@ function QuotationTab({
   const [events, setEvents] = useState<WeddingEventDocument[]>([]);
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState(wedding.quotation.notes ?? '');
+  const [travelRupees,setTravelRupees] = useState(() => String((wedding.quotation.lineItems?.find(item=>item.label==='Travel')?.amount ?? 0)/100));
   const [sending, setSending] = useState(false);
 
   const eventQuery = useWeddingEvents(wedding.id);
@@ -1867,10 +1863,11 @@ function QuotationTab({
       const val = parseFloat(prices[e.id] ?? '0');
       if (isNaN(val) || val < 0) return acc;
       return acc + Math.round(val * 100);
-    }, 0);
-  }, [events, prices]);
+    }, Math.round((Number(travelRupees)||0)*100));
+  }, [events, prices, travelRupees]);
 
   async function handleSend() {
+    if (!Number.isFinite(Number(travelRupees)) || Number(travelRupees)<0) {onToast('Enter a valid travel charge.','error');return;}
     if (totalPaise <= 0) {
       onToast('Set a price for at least one event', 'error');
       return;
@@ -1880,6 +1877,7 @@ function QuotationTab({
       await callFn('sendQuotation', {
         weddingId: wedding.id,
         totalAmount: totalPaise,
+        travelAmount: Math.round(Number(travelRupees)*100),
         notes,
         eventPrices: events.map((e) => ({
           eventId: e.id,
@@ -1897,6 +1895,7 @@ function QuotationTab({
 
   const quote = wedding.quotation;
   const status = (quote.status ?? 'draft').toLowerCase();
+  if (status === 'accepted') return <div className="space-y-4"><QuotePreview quotation={quote}/><WeddingDiscountPanel wedding={wedding} onToast={onToast}/></div>;
   const statusTone =
     status === 'accepted'
       ? { bg: 'rgba(62,157,124,0.12)', fg: '#65B998' }
@@ -2020,6 +2019,9 @@ function QuotationTab({
           )}
         </WPanel>
 
+        <WPanel title="Client travel charge" sub="Added once to this quotation; record studio travel costs separately in Operations.">
+          <label htmlFor="wedding-travel" className="text-sm text-gray-300">Travel (₹)</label><input id="wedding-travel" type="number" min="0" step="0.01" value={travelRupees} onChange={event=>setTravelRupees(event.target.value)} className="input-base mt-2"/>
+        </WPanel>
         <WPanel title="Notes to customer" sub="Shown alongside the quotation">
           <textarea
             value={notes}
@@ -2938,6 +2940,7 @@ interface TeamMember {
   name: string;
   phone: string;
   role: string;
+  capabilities?: string[];
   isActive?: boolean;
 }
 
@@ -2986,13 +2989,13 @@ function TeamAssignModal({
     },
   });
   const activeCrew = (crewQuery.data ?? []).filter((member) => member.isActive !== false);
-  const teamLeads = activeCrew.filter((member) => member.role === 'team_lead');
+  const teamLeads = activeCrew.filter((member) => (member.role === 'team_lead' || member.capabilities?.includes('team_lead')));
   const photographers = includePreviouslyAssigned(
-    activeCrew.filter((member) => member.role === 'photographer'),
+    activeCrew.filter((member) => (member.role === 'photographer' || member.capabilities?.includes('photographer'))),
     current.photographerIds ?? [], current.photographerNames ?? [], 'photographer',
   );
   const videographers = includePreviouslyAssigned(
-    activeCrew.filter((member) => member.role === 'videographer'),
+    activeCrew.filter((member) => (member.role === 'videographer' || member.capabilities?.includes('videographer'))),
     current.videographerIds ?? [], current.videographerNames ?? [], 'videographer',
   );
   const [leadId, setLeadId] = useState<string>(current.teamLeadId ?? '');

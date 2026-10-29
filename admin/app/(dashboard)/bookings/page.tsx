@@ -1,5 +1,9 @@
 'use client';
 
+import QuotePreview from '@/components/QuotePreview';
+import { StorageRecordPanel } from '@/components/StorageRecordPanel';
+import ShootRequirements from '@/components/ShootRequirements';
+import { SHOOT_LABELS, requirementsSummary, type ServiceRequirements, type CoverageSide } from '@/lib/shoot-catalogue';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
@@ -94,6 +98,9 @@ interface BookingRow {
   customerPhone: string;
   serviceType: ServiceType;
   cameraCount?: number;
+  customLabel?: string | null;
+  serviceRequirements?: ServiceRequirements;
+  coverageSide?: CoverageSide;
   eventDate: { toDate: () => Date };
   eventLocation: string;
   specialRequests: string;
@@ -161,17 +168,6 @@ interface Message {
   senderName: string;
   text: string;
   sentAt: { toDate: () => Date };
-}
-
-interface StorageRecord {
-  id: string;
-  bookingId: string;
-  bookingRef: string;
-  diskName: string;
-  driveNumber: string;
-  physicalLocation: string;
-  folderPath: string;
-  notes: string;
 }
 
 interface WorkLog {
@@ -302,11 +298,12 @@ function usePhotographers() {
           email: string;
           phone: string;
           role: string;
+          capabilities?: string[];
           isActive: boolean;
         }>;
       };
       return (json.members ?? [])
-        .filter((m) => m.role === 'photographer' && m.isActive !== false)
+        .filter((m) => (m.role === 'photographer' || m.capabilities?.includes('photographer')) && m.isActive !== false)
         .map((m) => ({
           uid: m.uid,
           name: m.name,
@@ -321,7 +318,7 @@ function usePhotographers() {
 // ─── Status & Payment Options ───────────────────────────────
 const STATUS_OPTIONS: { label: string; value: string }[] = [
   { label: 'All Statuses', value: '' },
-  { label: 'New Requests', value: 'pending' },
+  { label: 'Leads / enquiries', value: 'pending' },
   { label: 'Confirmed', value: 'confirmed' },
   { label: 'In Progress', value: 'in_progress' },
   { label: 'Completed', value: 'completed' },
@@ -337,6 +334,7 @@ const PAYMENT_OPTIONS: { label: string; value: string }[] = [
 ];
 
 const SERVICE_LABELS: Record<string, string> = {
+  ...SHOOT_LABELS,
   wedding: 'Wedding',
   portrait: 'Portrait',
   event: 'Event',
@@ -857,35 +855,8 @@ function BookingDetail({
   );
   const [showReassign, setShowReassign] = useState(false);
 
-  // Storage record state
-  const [storageRecord, setStorageRecord] = useState<StorageRecord | null>(null);
-  const [showStorageForm, setShowStorageForm] = useState(false);
-  const [storageForm, setStorageForm] = useState({
-    bookingRef: '',
-    diskName: '',
-    driveNumber: '',
-    physicalLocation: '',
-    folderPath: '',
-    notes: '',
-  });
-
   // Work log state
   const [workLog, setWorkLog] = useState<WorkLog | null>(null);
-
-  // Fetch storage record
-  useEffect(() => {
-    getDocs(
-      query(
-        collection(clientDb, 'storageRecords'),
-        where('bookingId', '==', booking.id),
-      ),
-    ).then((snap) => {
-      if (!snap.empty) {
-        const d = snap.docs[0];
-        setStorageRecord({ id: d.id, ...d.data() } as StorageRecord);
-      }
-    });
-  }, [booking.id]);
 
   // Fetch work log
   useEffect(() => {
@@ -989,40 +960,6 @@ function BookingDetail({
   const cashOutstanding =
     liveBooking.paymentStatus !== 'paid' ||
     liveBooking.advance?.status !== 'paid';
-
-  const handleSaveStorageRecord = useCallback(async () => {
-    if (!adminUid) {
-      onToast('Not signed in', 'error');
-      return;
-    }
-    try {
-      await addDoc(collection(clientDb, 'storageRecords'), {
-        bookingId: booking.id,
-        parentType: 'booking',
-        parentId: booking.id,
-        weddingId: null,
-        weddingEventId: null,
-        ...storageForm,
-        createdByAdminId: adminUid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      onToast('Storage record saved', 'success');
-      setShowStorageForm(false);
-      const snap = await getDocs(
-        query(
-          collection(clientDb, 'storageRecords'),
-          where('bookingId', '==', booking.id),
-        ),
-      );
-      if (!snap.empty) {
-        const d = snap.docs[0];
-        setStorageRecord({ id: d.id, ...d.data() } as StorageRecord);
-      }
-    } catch {
-      onToast('Failed to save storage record', 'error');
-    }
-  }, [booking.id, storageForm, onToast, adminUid]);
 
   // Compute hero KPIs
   const eventDate = liveBooking.eventDate?.toDate?.() ?? null;
@@ -1254,6 +1191,7 @@ function BookingDetail({
                 />
               )}
 
+              {activeTab === 'overview' && <><QuotePreview quotation={liveBooking.quotation}/><Section title="Requested coverage"><BookingRequirementsEditor key={liveBooking.id} booking={liveBooking} onSave={async updates=>{await updateBooking.mutateAsync(updates);setLiveBooking(current=>({...current,...updates}));onToast('Requested coverage saved','success');}}/><a className="text-sm text-gold underline" href={`/operations?parentType=booking&parentId=${encodeURIComponent(liveBooking.id)}`}>Shoot costs, payments and profit</a></Section></>}
               {/* ── OVERVIEW: Live event hero card ── */}
               {activeTab === 'overview' && (
                 <OverviewLiveCard booking={liveBooking} />
@@ -1560,82 +1498,10 @@ function BookingDetail({
               </Section>
               )}
 
-              {/* ── DELIVERABLES: Storage Record ── */}
               {activeTab === 'deliverables' && (
-              <Section title="Storage Record" icon={<HardDrive className="w-3.5 h-3.5" />}>
-                {storageRecord ? (
-                  <div className="space-y-2 text-sm">
-                    <InfoRow label="Disk" value={storageRecord.diskName} />
-                    <InfoRow label="Drive #" value={storageRecord.driveNumber} />
-                    <InfoRow label="Location" value={storageRecord.physicalLocation} />
-                    <InfoRow label="Path" value={<span className="font-mono text-xs">{storageRecord.folderPath}</span>} />
-                    {storageRecord.notes && (
-                      <InfoRow label="Notes" value={storageRecord.notes} />
-                    )}
-                  </div>
-                ) : showStorageForm ? (
-                  <div className="space-y-3">
-                    <input
-                      placeholder="Booking Reference"
-                      value={storageForm.bookingRef}
-                      onChange={(e) => setStorageForm((s) => ({ ...s, bookingRef: e.target.value }))}
-                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
-                    />
-                    <input
-                      placeholder="Disk Name"
-                      value={storageForm.diskName}
-                      onChange={(e) => setStorageForm((s) => ({ ...s, diskName: e.target.value }))}
-                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
-                    />
-                    <input
-                      placeholder="Drive Number"
-                      value={storageForm.driveNumber}
-                      onChange={(e) => setStorageForm((s) => ({ ...s, driveNumber: e.target.value }))}
-                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
-                    />
-                    <input
-                      placeholder="Physical Location"
-                      value={storageForm.physicalLocation}
-                      onChange={(e) => setStorageForm((s) => ({ ...s, physicalLocation: e.target.value }))}
-                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
-                    />
-                    <input
-                      placeholder="Folder Path"
-                      value={storageForm.folderPath}
-                      onChange={(e) => setStorageForm((s) => ({ ...s, folderPath: e.target.value }))}
-                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
-                    />
-                    <textarea
-                      placeholder="Notes"
-                      value={storageForm.notes}
-                      onChange={(e) => setStorageForm((s) => ({ ...s, notes: e.target.value }))}
-                      className="w-full bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50 min-h-[60px]"
-                    />
-                    <div className="flex gap-2">
-                      <button
-                        onClick={handleSaveStorageRecord}
-                        className="btn-gold py-2 px-4 text-sm flex-1"
-                      >
-                        Save Record
-                      </button>
-                      <button
-                        onClick={() => setShowStorageForm(false)}
-                        className="btn-ghost py-2 px-4 text-sm"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => setShowStorageForm(true)}
-                    className="btn-outline py-2 px-4 text-sm flex items-center gap-2"
-                  >
-                    <HardDrive className="w-4 h-4" />
-                    Add Storage Record
-                  </button>
-                )}
-              </Section>
+                <Section title="Disks & folders" icon={<HardDrive className="w-3.5 h-3.5" />}>
+                  <StorageRecordPanel target={{ kind: 'booking', bookingId: liveBooking.id }} onToast={onToast} />
+                </Section>
               )}
 
               {/* ── CREW: Work Log ── */}
@@ -3459,7 +3325,7 @@ function QuotationSection({
                   className="flex items-center gap-2"
                 >
                   <input
-                    placeholder="Description (e.g. Coverage, Album)"
+                    placeholder="Description (e.g. Coverage, Album, Travel)"
                     value={l.label}
                     onChange={(e) => updateLine(idx, { label: e.target.value })}
                     className="flex-1 bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 text-sm text-[#F5F2EA] placeholder:text-gray-500 outline-none focus:border-gold/50"
@@ -3493,7 +3359,7 @@ function QuotationSection({
             >
               <Plus className="w-3.5 h-3.5" />
               Add line item
-            </button>
+            </button><button type="button" onClick={()=>setLines(current=>[...current,{label:'Travel',rupees:''}])} className="text-xs text-gold underline">Add client travel charge</button><p className="text-xs text-gray-500">Travel charges belong in the client quotation. Record studio travel costs separately in Operations.</p>
 
             <textarea
               placeholder="Notes for the customer (optional)"
@@ -4143,4 +4009,20 @@ function ChatSection({
       </form>
     </div>
   );
+}
+
+function BookingRequirementsEditor({booking,onSave}: {booking:BookingRow;onSave:(updates:{serviceRequirements:ServiceRequirements;customLabel:string|null})=>Promise<void>}) {
+  const [editing,setEditing]=useState(false);
+  const [requirements,setRequirements]=useState<ServiceRequirements>(booking.serviceRequirements ?? {});
+  const [name,setName]=useState(booking.customLabel ?? '');
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  if (!editing) return <><p className="text-sm text-gray-300">{booking.customLabel || SERVICE_LABELS[booking.serviceType]}</p><p className="text-sm text-gray-400">{requirementsSummary(booking.serviceRequirements)}</p><button type="button" className="text-sm text-gold underline" onClick={()=>{setRequirements(booking.serviceRequirements??{});setName(booking.customLabel??'');setError('');setEditing(true);}}>Edit requested services</button></>;
+  async function save() {
+    if(busy)return;
+    if(booking.serviceType==='other'&&!name.trim()){setError('Name the special event.');return;}
+    setBusy(true);setError('');
+    try{await onSave({serviceRequirements:requirements,customLabel:name.trim()||null});setEditing(false);}catch(err){setError(err instanceof Error?err.message:'Could not save requested services.');}finally{setBusy(false);}
+  }
+  return <div className="space-y-3">{booking.serviceType==='other'&&<input aria-label="Special event name" className="input-base" value={name} maxLength={120} onChange={event=>setName(event.target.value)}/>}<ShootRequirements type={booking.serviceType} value={requirements} onChange={setRequirements}/>{error&&<p role="alert" className="text-sm text-red-300">{error}</p>}<div className="flex gap-3"><button type="button" disabled={busy} onClick={save} className="btn-gold">{busy?'Saving…':'Save requests'}</button><button type="button" disabled={busy} onClick={()=>setEditing(false)} className="btn-ghost">Cancel</button></div></div>;
 }

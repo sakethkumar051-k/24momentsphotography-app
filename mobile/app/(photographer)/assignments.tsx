@@ -474,18 +474,9 @@ function DiskInfo({ parentId }: { parentId: string }) {
     let cancelled = false;
     (async () => {
       try {
-        const snap = await getDocs(
-          query(
-            collection(db, 'storageRecords'),
-            where('parentId', '==', parentId),
-          ),
-        );
+        const data = await callFn<{ records: StorageRecordDocument[] }>('getStorageRecords', { parentId });
         if (cancelled) return;
-        setRecords(
-          snap.docs.map(
-            (d) => ({ id: d.id, ...d.data() } as StorageRecordDocument),
-          ),
-        );
+        setRecords(data.records);
       } catch {
         // Permission errors here are normal until rules + records propagate;
         // fall through to "no disks".

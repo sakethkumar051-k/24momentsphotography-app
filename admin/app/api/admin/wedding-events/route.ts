@@ -8,8 +8,10 @@ import { isSameRequestOrigin } from '@/lib/request-origin';
 const Id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const Schema = z.object({
   weddingId: Id, eventId: Id, create: z.boolean().default(false),
-  eventType: z.enum(['engagement', 'pre_wedding_shoot', 'haldi', 'mehendi', 'sangeet', 'wedding', 'reception', 'post_wedding_shoot', 'other']),
-  customLabel: z.string().trim().max(120).default(''),
+  eventType: z.enum(['engagement', 'pre_wedding_shoot', 'haldi', 'mehendi', 'sangeet', 'wedding', 'reception', 'post_wedding_shoot', 'bachelor_party', 'bride_to_be', 'groom_to_be', 'formalities', 'pre_reception', 'vratham', 'other']),
+  serviceRequirements: z.object({photography: z.number().int().min(0).max(99).optional(),videography: z.number().int().min(0).max(99).optional(),cinematic: z.number().int().min(0).max(99).optional(),candid: z.number().int().min(0).max(99).optional(),drone: z.number().int().min(0).max(99).optional(),led: z.number().int().min(0).max(99).optional(),live: z.number().int().min(0).max(99).optional(),album: z.number().int().min(0).max(99).optional()}).strict().optional(),
+  coverageSide: z.enum(['bride','groom','both']).nullable().optional(),
+  customLabel: z.string().trim().max(120).optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
     const date = new Date(value + 'T12:00:00+05:30');
     return !Number.isNaN(date.getTime()) && date.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === value;
@@ -17,7 +19,9 @@ const Schema = z.object({
   startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   location: z.string().trim().min(1).max(600), notes: z.string().trim().max(4000).default(''),
-}).strict();
+}).strict().superRefine((value, ctx) => {
+  if (value.create && value.eventType === 'other' && !value.customLabel) ctx.addIssue({ code: 'custom', path: ['customLabel'], message: 'Name the special event.' });
+});
 
 export async function GET(request: NextRequest) {
   if (!await verifyAdmin()) return NextResponse.json({ error: 'Please sign in as a studio admin.' }, { status: 401 });
@@ -45,7 +49,10 @@ export async function POST(request: NextRequest) {
       if (!existing.exists && !input.create) return 404;
       const details = parent.data()!;
       const payload = {
-        eventType: input.eventType, customLabel: input.customLabel || null,
+        ...(input.serviceRequirements !== undefined ? {serviceRequirements: input.serviceRequirements} : {}),
+        ...(input.coverageSide !== undefined ? {coverageSide: input.coverageSide} : {}),
+        eventType: input.eventType,
+        ...(input.customLabel !== undefined ? { customLabel: input.customLabel || null } : {}),
         eventDate: Timestamp.fromDate(new Date(input.date + 'T12:00:00+05:30')),
         startTime: input.startTime, endTime: input.endTime, location: input.location, notes: input.notes,
         brideName: details.brideName ?? null, groomName: details.groomName ?? null,

@@ -24,7 +24,7 @@ async function getNames(
   const profiles = new Map(snaps.map((snap) => [snap.id, snap.data()]));
   for (const member of crew) {
     const profile = profiles.get(member.uid);
-    if (!profile || profile.role !== member.role || profile.isActive === false) {
+    if (!profile || (profile.role !== member.role && !(Array.isArray(profile.capabilities) && profile.capabilities.includes(member.role))) || profile.isActive === false) {
       throw new FnError('A crew member is unavailable for this role. Refresh the team and choose another person.', 409);
     }
   }

@@ -18,9 +18,9 @@ export default function HistoryScreen() {
   const insets = useSafeAreaInsets();
   const layout = useScreenLayout();
   const { data: jobs = [], isLoading, isError, refetch, isRefetching } = useQuery<HistoryItem[]>({
-    queryKey: ['crew-history', userDoc?.uid, userDoc?.role],
+    queryKey: ['crew-history', userDoc?.uid, userDoc?.role, userDoc?.capabilities?.join(',')],
     enabled: !!userDoc?.uid,
-    queryFn: () => fetchCrewHistory(userDoc!.uid, userDoc!.role),
+    queryFn: () => fetchCrewHistory(userDoc!.uid, userDoc!.role, userDoc!.capabilities),
   });
   useFocusEffect(useCallback(() => { if (userDoc?.uid) void refetch(); }, [userDoc?.uid, refetch]));
   return (

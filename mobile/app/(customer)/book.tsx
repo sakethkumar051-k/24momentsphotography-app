@@ -1,3 +1,6 @@
+import ShootRequirements from '../../components/ui/ShootRequirements';
+import HelpCard from '../../components/ui/HelpCard';
+import { SHOOT_LABELS, validateRequirements, type ServiceRequirements } from '../../lib/shoot-catalogue';
 import React, { useState } from 'react';
 import {
   View,
@@ -30,9 +33,7 @@ import { COLORS, FONTS, SERVICE_TYPE_LABELS } from '../../constants';
 import type { ServiceType } from '../../types';
 import { log } from '@/lib/log';
 
-const SERVICES: ServiceType[] = [
-  'wedding', 'portrait', 'event', 'corporate', 'maternity', 'newborn', 'other'
-];
+const SERVICES = Object.keys(SHOOT_LABELS) as ServiceType[];
 
 interface AnimatedGlassCardProps {
   delay: number;
@@ -59,6 +60,8 @@ export default function BookScreen() {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
 
+  const [serviceRequirements,setServiceRequirements] = useState<ServiceRequirements>({});
+  const [customLabel,setCustomLabel] = useState('');
   // Booking Data
   const [serviceType, setServiceType] = useState<ServiceType | null>(null);
   const [eventDate, setEventDate] = useState<Date | null>(null);
@@ -78,6 +81,8 @@ export default function BookScreen() {
     setEventTime(null);
     setLocation('');
     setNotes('');
+    setServiceRequirements({});
+    setCustomLabel('');
     setCameraCount(1);
     setDatePickerVisible(false);
     setTimePickerVisible(false);
@@ -136,6 +141,7 @@ export default function BookScreen() {
       return;
     }
 
+    if(serviceType === 'other' && !customLabel.trim()) { Alert.alert('Event name needed','Name your special event before submitting.'); return; }
     setLoading(true);
     try {
       const bookingData = {
@@ -144,6 +150,8 @@ export default function BookScreen() {
         customerPhone: userDoc.phone,
         serviceType,
         cameraCount,
+        serviceRequirements: validateRequirements(serviceRequirements),
+        customLabel: customLabel.trim() || null,
         eventDate: Timestamp.fromDate(dateCombined),
         eventLocation: location,
         eventLocationCoords: null,
@@ -579,7 +587,7 @@ export default function BookScreen() {
             {step === 1 && renderStep1()}
             {step === 2 && renderStep2()}
             {step === 3 && renderStep3()}
-            {step === 4 && renderStep4()}
+            {step === 4 && <>{serviceType === 'other' && <TextInput accessibilityLabel="Other event name" placeholder="Name your special event" placeholderTextColor={COLORS.textSecondary} value={customLabel} onChangeText={setCustomLabel} maxLength={120} style={{color:COLORS.textPrimary,padding:16}}/>}<ShootRequirements type={serviceType ?? 'other'} value={serviceRequirements} onChange={setServiceRequirements}/><HelpCard context="Help me prepare a quotation for my shoot"/>{renderStep4()}</>}
             {step === 5 && renderReview()}
             
           </ScrollView>

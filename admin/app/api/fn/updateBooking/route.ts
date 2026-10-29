@@ -8,6 +8,9 @@ const Schema = z.object({
   bookingId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
   workLog: z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/), hoursWorked: z.number().min(0.5).max(24), notes: z.string().trim().max(2000).default('') }).optional(),
   updates: z.object({
+    serviceRequirements: z.object({photography:z.number().int().min(0).max(99).optional(),videography:z.number().int().min(0).max(99).optional(),cinematic:z.number().int().min(0).max(99).optional(),candid:z.number().int().min(0).max(99).optional(),drone:z.number().int().min(0).max(99).optional(),led:z.number().int().min(0).max(99).optional(),live:z.number().int().min(0).max(99).optional(),album:z.number().int().min(0).max(99).optional()}).strict().optional(),
+    customLabel: z.string().trim().max(120).nullable().optional(),
+    coverageSide: z.enum(['bride','groom','both']).nullable().optional(),
     status: z.enum(['pending', 'confirmed', 'in_progress', 'completed', 'delivered', 'declined', 'cancelled']).optional(),
     price: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
     assignedPhotographerId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).nullable().optional(),
@@ -39,7 +42,7 @@ export const POST = defineFn(async (ctx, input) => {
     if (input.updates.assignedPhotographerId !== undefined) {
       if (input.updates.assignedPhotographerId) {
         const member = await tx.get(adminDb.collection('users').doc(input.updates.assignedPhotographerId));
-        if (!member.exists || member.data()?.role !== 'photographer' || member.data()?.isActive === false) {
+        if (!member.exists || (member.data()?.role !== 'photographer' && !member.data()?.capabilities?.includes('photographer')) || member.data()?.isActive === false) {
           throw new FnError('Choose an active photographer', 400);
         }
         change.assignedPhotographerName = member.data()?.name || 'Photographer';

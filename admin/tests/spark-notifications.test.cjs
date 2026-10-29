@@ -165,3 +165,13 @@ test('hiding a delivery preserves cancellation when an earlier push finishes', a
   assert.equal(notice.pushStatus, 'cancelled');
   assert.equal(state.records.get('deliveries/photos').released, false);
 });
+test('admin can revise requested services without changing accepted quotation; crew cannot edit requirements', async () => {
+  const seed = { 'users/customer': {role:'customer', isActive:true}, 'bookings/job': {customerId:'customer',status:'confirmed',assignedPhotographerId:'crew',quotation:{status:'accepted',totalAmount:5000},serviceRequirements:{photography:1}} };
+  const h = handler('updateBooking', seed);
+  const updates = {serviceRequirements:{photography:3,cinematic:1},customLabel:'Family ceremony'};
+  await h.POST({uid:'owner',role:'admin'},{bookingId:'job',updates});
+  assert.deepEqual(h.records.get('bookings/job').serviceRequirements,updates.serviceRequirements);
+  assert.equal(h.records.get('bookings/job').quotation.totalAmount,5000);
+  await assert.rejects(h.POST({uid:'crew',role:'photographer'},{bookingId:'job',updates}));
+  await assert.rejects(async()=>h.POST({uid:'owner',role:'admin'},{bookingId:'job',updates:{serviceRequirements:{drone:100}}}));
+});

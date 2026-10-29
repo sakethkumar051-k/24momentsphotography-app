@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import StudioUpiDetails from '../../../../components/StudioUpiDetails';
 import {
   View,
   Text,
@@ -39,6 +40,7 @@ import LifecycleIndicator from '../../../../components/LifecycleIndicator';
 import FeedbackForm from '../../../../components/FeedbackForm';
 import ChangeRequestCard from '../../../../components/ChangeRequestCard';
 import { bookingNextStep } from '../../../../lib/nextStep';
+import { requirementsSummary } from '../../../../lib/shoot-catalogue';
 import { serviceTypeLabel } from '../../../../lib/serviceTypeLabel';
 import {
   COLORS,
@@ -411,8 +413,9 @@ export default function BookingDetailsScreen() {
           <View style={styles.detailRow}>
             <Ionicons name="camera" size={16} color={COLORS.accent} />
             <Text style={styles.detailTitle}>Service</Text>
-            <Text style={styles.detailValue}>{serviceTypeLabel(booking.serviceType)}</Text>
+            <Text style={styles.detailValue}>{booking.customLabel || serviceTypeLabel(booking.serviceType)}</Text>
           </View>
+          <Text style={styles.quotationNotes}>{requirementsSummary(booking.serviceRequirements)}{booking.coverageSide ? ` · ${booking.coverageSide} side` : ''}</Text>
           {booking.cameraCount ? (
             <View style={styles.detailRow}>
               <Ionicons name="videocam" size={16} color={COLORS.accent} />
@@ -626,7 +629,7 @@ export default function BookingDetailsScreen() {
         </Card>
 
         <HelpCard
-          context={`my ${serviceTypeLabel(booking.serviceType)} booking #${booking.id.substring(0, 8).toUpperCase()}`}
+          context={`quotation help for my ${serviceTypeLabel(booking.serviceType)} booking #${booking.id.substring(0, 8).toUpperCase()}`}
           style={styles.helpBlock}
         />
 
@@ -767,6 +770,7 @@ function QuotationBreakdown({ booking }: { booking: BookingDocument }) {
   return (
     <Card style={styles.sectionCard}>
       <Text style={styles.sectionLabel}>QUOTATION</Text>
+      <Text style={styles.quotationNotes}>Version {quotation.version ?? 0} · {status}</Text>
 
       {(quotation.lineItems ?? []).map((li, i) => (
         <View key={i} style={styles.lineItemRow}>
@@ -855,6 +859,7 @@ function PaymentsSummary({
   return (
     <Card style={styles.sectionCard}>
       <Text style={styles.sectionLabel}>PAYMENTS</Text>
+      <StudioUpiDetails />
       {fullyPaid && (
         <Text style={styles.paymentSuccessText}>✓ Paid in full — cash received at the studio</Text>
       )}

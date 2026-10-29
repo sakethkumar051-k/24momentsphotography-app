@@ -84,3 +84,20 @@ test('function deletion requires an admin, same origin, and valid IDs', async ()
   assert.equal((await h.route.DELETE(request)).status, 200);
   assert.equal(h.records.size, 1);
 });
+test('quantities and both-side coverage survive create/read/edit; old clients preserve them', async () => {
+ const h=setup(); const details={...payload,eventType:'formalities',serviceRequirements:{photography:2,cinematic:1},coverageSide:'both'};
+ assert.equal((await h.route.POST(h.request(details))).status,200);
+ assert.deepEqual((await h.route.GET(h.request())).data.events[0].serviceRequirements,details.serviceRequirements);
+ await h.route.POST(h.request({...payload,create:false}));
+ assert.equal(h.records.get('weddings/w1/events/function1').coverageSide,'both');
+ assert.deepEqual(h.records.get('weddings/w1/events/function1').serviceRequirements,details.serviceRequirements);
+});
+test('invalid quantities and side never write',async()=>{const h=setup(); for(const patch of [{serviceRequirements:{photography:-1}},{serviceRequirements:{drone:1.5}},{serviceRequirements:{album:100}},{serviceRequirements:{fake:1}},{coverageSide:'all'}]) assert.equal((await h.route.POST(h.request({...payload,...patch}))).status,400);assert.equal(h.records.size,1);});
+
+test('new Other functions need a name and older edits preserve saved custom labels', async () => {
+ const h=setup();
+ assert.equal((await h.route.POST(h.request({...payload,eventType:'other'}))).status,400);
+ assert.equal((await h.route.POST(h.request({...payload,eventType:'other',customLabel:'Special ceremony'}))).status,200);
+ await h.route.POST(h.request({...payload,eventType:'other',create:false}));
+ assert.equal(h.records.get('weddings/w1/events/function1').customLabel,'Special ceremony');
+});

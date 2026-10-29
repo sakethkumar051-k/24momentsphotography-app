@@ -24,6 +24,9 @@ const SERVICE_TYPES_LIST: ServiceType[] = [
   'maternity',
   'newborn',
   'other',
+  'birthday_pre_shoot',
+  'birthday_shoot',
+  'cradle_shoot',
 ];
 
 function asServiceType(raw: string | undefined): ServiceType {
@@ -163,7 +166,7 @@ export default function BookingConfirmedScreen() {
             </View>
 
             <View style={styles.infoPill}>
-              <Text style={styles.infoPillText}>Usually confirmed within 2 hours</Text>
+              <Text style={styles.infoPillText}>Enquiry submitted · awaiting studio confirmation</Text>
             </View>
           </StaggerFadeIn>
 

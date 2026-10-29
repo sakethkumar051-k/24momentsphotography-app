@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 
 import { useAuth } from '../../hooks/useAuth';
+import { useStudioContact } from '../../hooks/useStudioContact';
 import {
   useCustomerSummary,
   type BookingSummary,
@@ -39,6 +40,9 @@ const SERVICE_TYPES: ServiceType[] = [
   'wedding',
   'portrait',
   'event',
+  'birthday_pre_shoot',
+  'birthday_shoot',
+  'cradle_shoot',
   'maternity',
   'newborn',
   'corporate',
@@ -49,6 +53,9 @@ const SERVICE_PRICE: Record<ServiceType, string> = {
   wedding: 'We will send a price',
   portrait: 'We will send a price',
   event: 'We will send a price',
+  birthday_pre_shoot: 'We will send a price',
+  birthday_shoot: 'We will send a price',
+  cradle_shoot: 'We will send a price',
   corporate: 'We will send a price',
   maternity: 'We will send a price',
   newborn: 'We will send a price',
@@ -59,6 +66,9 @@ const SERVICE_ICON: Record<ServiceType, keyof typeof Ionicons.glyphMap> = {
   wedding: 'heart',
   portrait: 'person',
   event: 'sparkles',
+  birthday_pre_shoot: 'camera',
+  birthday_shoot: 'gift',
+  cradle_shoot: 'happy',
   corporate: 'briefcase',
   maternity: 'flower',
   newborn: 'happy',
@@ -97,7 +107,8 @@ export default function CustomerHomeScreen() {
   const insets = useSafeAreaInsets();
   const layout = useScreenLayout();
   const { userDoc } = useAuth();
-  const { data, isLoading, refetch } = useCustomerSummary();
+  const studio = useStudioContact();
+  const { data, isLoading, isError, refetch } = useCustomerSummary();
 
   const [refreshing, setRefreshing] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
@@ -165,7 +176,33 @@ export default function CustomerHomeScreen() {
           </View>
         </View>
 
-        {isLoading ? (
+        {!!studio.aboutText && <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
+          <Text style={styles.blockLabel}>BEHIND THE CAMERA</Text>
+          <View style={styles.actionCard}>
+            <Text style={styles.actionTitle}>{studio.ownerName || studio.name}</Text>
+            <Text style={styles.actionBody}>{studio.aboutText}</Text>
+          </View>
+        </View>}
+
+        <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
+          <Text style={styles.blockLabel}>Shortcuts</Text>
+          <View style={styles.grid}>
+            {([
+              ['New enquiry', 'add-circle-outline', '/(customer)/book'],
+              ['My shoots', 'camera-outline', '/(customer)/bookings'],
+              ['My weddings', 'heart-outline', '/(customer)/weddings'],
+            ] as const).map(([label, icon, path]) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={() => router.push(path)} style={({ pressed }) => [styles.serviceCard, pressed && styles.pressed]}>
+              <Ionicons name={icon} size={22} color={COLORS.accent} />
+              <Text style={styles.serviceLabel}>{label}</Text>
+            </Pressable>)}
+          </View>
+          <HelpCard compact context="creating a quotation for a shoot" style={{ marginTop: 12 }} />
+        </View>
+
+        {isError ? <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
+          <Text style={styles.actionBody}>We couldn’t load your bookings. Your saved enquiries and photos are still available.</Text>
+          <GoldButton title="Try again" onPress={() => { void refetch(); }} style={{ marginTop: 14 }} />
+        </View> : isLoading ? (
           <View style={styles.loadingBlock}>
             <LoadingSkeleton width="100%" height={22} borderRadius={8} />
             <View style={{ height: 14 }} />

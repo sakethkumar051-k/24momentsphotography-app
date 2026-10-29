@@ -13,12 +13,17 @@ const inputSchema = z.object({
   videographerIds: z.array(z.string().min(1)).max(10).default([]),
 });
 
-async function getNames(uids: string[]): Promise<Record<string, string>> {
-  if (uids.length === 0) return {};
-  const uniq = Array.from(new Set(uids));
+async function getNames(crew: {uid: string; role: string}[]): Promise<Record<string, string>> {
+  if (crew.length === 0) return {};
+  const uniq = Array.from(new Set(crew.map(member => member.uid)));
   const snaps = await Promise.all(
     uniq.map((uid) => db.collection('users').doc(uid).get()),
   );
+  const profiles = new Map(snaps.map(snap => [snap.id, snap.data()]));
+  for (const member of crew) {
+    const profile = profiles.get(member.uid);
+    if (!profile || profile.isActive === false || (profile.role !== member.role && !(Array.isArray(profile.capabilities) && profile.capabilities.includes(member.role)))) throw new HttpsError('failed-precondition', 'A crew member is unavailable for this role.');
+  }
   const map: Record<string, string> = {};
   snaps.forEach((s) => {
     const data = s.data();
@@ -68,7 +73,11 @@ export const assignTeam = onCall(
       ...input.photographerIds,
       ...input.videographerIds,
     ];
-    const names = await getNames(allUids);
+    const names = await getNames([
+      ...(input.teamLeadId ? [{uid: input.teamLeadId, role: 'team_lead'}] : []),
+      ...input.photographerIds.map(uid => ({uid, role: 'photographer'})),
+      ...input.videographerIds.map(uid => ({uid, role: 'videographer'})),
+    ]);
 
     const sideKey: 'brideSide' | 'groomSide' =
       input.side === 'bride' ? 'brideSide' : 'groomSide';

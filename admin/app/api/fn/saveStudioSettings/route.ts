@@ -17,6 +17,13 @@ const Schema = z.object({
   phone: optionalMobile,
   whatsapp: optionalMobile,
   hours: z.string().trim().max(120),
+  ownerName: z.string().trim().max(100).optional(),
+  aboutText: z.string().trim().max(1200).optional(),
+  // Optional for older clients; an explicit blank removes the displayed ID.
+  upiId: z.string().trim().max(120).refine(
+    value => !value || /^[a-zA-Z0-9._-]+@[a-zA-Z0-9]+$/.test(value),
+    { message: 'Enter a UPI ID such as studio@bank, without a payment link' },
+  ).optional(),
   addressLine: z.string().trim().max(200).optional().default(''),
   gstin: z
     .string()

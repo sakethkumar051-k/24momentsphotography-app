@@ -1,3 +1,4 @@
+import type { ServiceRequirements, CoverageSide } from '../lib/shoot-catalogue';
 import { Timestamp } from 'firebase/firestore';
 
 export type UserRole =
@@ -154,6 +155,9 @@ export interface DiskDeliveryLifecycle {
 }
 
 export type ServiceType =
+  | 'birthday_pre_shoot'
+  | 'birthday_shoot'
+  | 'cradle_shoot'
   | 'wedding'
   | 'portrait'
   | 'event'
@@ -170,6 +174,8 @@ export interface UserDocument {
   phone: string;
   fcmToken: string | null;
   isActive: boolean;
+  /** Assignment skills supplement the primary access role. */
+  capabilities?: Array<'photographer' | 'videographer' | 'editor' | 'team_lead'>;
   profilePhotoUrl: string | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
@@ -207,6 +213,9 @@ export interface BookingDocument {
   customerName: string;
   customerPhone: string;
   serviceType: ServiceType;
+  customLabel?: string | null;
+  serviceRequirements?: ServiceRequirements;
+  coverageSide?: CoverageSide;
   cameraCount: number; // 1–10
   eventDate: Timestamp;
   eventLocation: string;
@@ -407,6 +416,13 @@ export const NotificationType = {
 // ─── Weddings ────────────────────────────────────────────────
 
 export type WeddingEventType =
+  | 'pre_wedding_shoot'
+  | 'bachelor_party'
+  | 'bride_to_be'
+  | 'groom_to_be'
+  | 'formalities'
+  | 'pre_reception'
+  | 'vratham'
   | 'engagement'
   | 'haldi'
   | 'mehendi'
@@ -446,6 +462,7 @@ export type WeddingStatus =
 export type WeddingSide = 'bride' | 'groom';
 
 export interface WeddingQuotation {
+  lineItems?: Array<{ label: string; amount: number }>;
   status: QuotationStatus;
   totalAmount: number | null;
   notes: string;
@@ -502,6 +519,8 @@ export interface WeddingDocument {
   /** Function names the couple asked for — readable before cash unlocks crew. */
   requestedEvents?: {
     eventType: WeddingEventType;
+  serviceRequirements?: ServiceRequirements;
+  coverageSide?: CoverageSide;
     customLabel?: string | null;
     eventDate: Timestamp | null;
     location: string;
@@ -523,6 +542,8 @@ export interface WeddingEventDocument {
   id: string;
   weddingId: string;
   eventType: WeddingEventType;
+  serviceRequirements?: ServiceRequirements;
+  coverageSide?: CoverageSide;
   customLabel: string | null;
 
   eventDate: Timestamp;
@@ -583,6 +604,7 @@ export interface InstallmentDocument {
 }
 
 export const WEDDING_EVENT_LABELS: Record<WeddingEventType, string> = {
+  pre_wedding_shoot: 'Pre-wedding', bachelor_party: 'Bachelor party', bride_to_be: 'Bride-to-be', groom_to_be: 'Groom-to-be', formalities: 'Formalities', pre_reception: 'Pre-reception', vratham: 'Vratham',
   engagement: 'Engagement',
   haldi: 'Haldi',
   mehendi: 'Mehendi',

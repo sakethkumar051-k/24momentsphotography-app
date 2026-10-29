@@ -41,6 +41,9 @@ import { useScreenLayout } from '../../lib/layout';
 import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
 
 const SERVICE_ICON: Record<ServiceType, keyof typeof Ionicons.glyphMap> = {
+  birthday_pre_shoot: 'gift-outline',
+  birthday_shoot: 'balloon-outline',
+  cradle_shoot: 'happy-outline',
   wedding: 'heart',
   portrait: 'camera-outline',
   event: 'sparkles-outline',
@@ -124,7 +127,7 @@ export default function CustomerBookingsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all');
+  const [filter, setFilter] = useState<'all' | 'leads' | 'active' | 'completed'>('all');
 
   const fetchBookings = useCallback(async () => {
     if (!user) return;
@@ -161,14 +164,9 @@ export default function CustomerBookingsScreen() {
 
   const filtered = useMemo(() => {
     if (filter === 'all') return bookings;
+    if (filter === 'leads') return bookings.filter(b => b.status === 'pending');
     if (filter === 'active') {
-      return bookings.filter(
-        (b) =>
-          b.status !== 'completed' &&
-          b.status !== 'delivered' &&
-          // Declined requests are closed, not active.
-          b.status !== 'declined',
-      );
+      return bookings.filter(b => b.status === 'confirmed' || b.status === 'in_progress');
     }
     return bookings.filter(
       (b) => b.status === 'completed' || b.status === 'delivered',
@@ -221,7 +219,7 @@ export default function CustomerBookingsScreen() {
         {/* Filter tabs */}
         {bookings.length > 0 && (
           <View style={styles.filterRow}>
-            {(['all', 'active', 'completed'] as const).map((f) => (
+            {(['all', 'leads', 'active', 'completed'] as const).map((f) => (
               <TouchableOpacity
                 key={f}
                 onPress={() => setFilter(f)}
@@ -239,8 +237,10 @@ export default function CustomerBookingsScreen() {
                 >
                   {f === 'all'
                     ? 'All'
+                    : f === 'leads'
+                    ? 'Enquiries'
                     : f === 'active'
-                    ? 'Active'
+                    ? 'Confirmed'
                     : 'Completed'}
                 </Text>
               </TouchableOpacity>
@@ -259,7 +259,7 @@ export default function CustomerBookingsScreen() {
         ) : filtered.length === 0 ? (
           <View style={styles.filterEmpty}>
             <Text style={styles.filterEmptyText}>
-              No {filter === 'active' ? 'active' : 'completed'} bookings.
+              No {filter === 'leads' ? 'enquiries' : filter === 'active' ? 'confirmed bookings' : 'completed bookings'}.
             </Text>
           </View>
         ) : (
@@ -447,6 +447,7 @@ const styles = StyleSheet.create({
 
   filterRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     paddingHorizontal: 22,
     paddingBottom: 14,
     gap: 8,

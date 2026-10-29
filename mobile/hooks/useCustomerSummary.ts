@@ -145,9 +145,16 @@ export function useCustomerSummary() {
         (d) => ({ id: d.id, ...d.data() }) as BookingDocument,
       );
 
-      const weddings: WeddingSummary[] = await Promise.all(
+      // Start both groups together: booking payment summaries do not depend on
+      // the wedding installment/event requests completing first.
+      const weddingsPromise: Promise<WeddingSummary[]> = Promise.all(
         weddingDocs.map(async (wedding) => {
-          const installments = await fetchInstallments('weddingId', wedding.id);
+          const [installments, counts] = await Promise.all([
+            fetchInstallments('weddingId', wedding.id),
+            wedding.advance?.status === 'paid'
+              ? fetchEventCounts(wedding.id).catch(() => null)
+              : Promise.resolve(null),
+          ]);
           const money = progressOf(
             wedding.quotation?.totalAmount,
             wedding.advance?.status === 'paid'
@@ -155,18 +162,8 @@ export function useCustomerSummary() {
               : 0,
             installments,
           );
-          let eventsTotal: number | null = null;
-          let eventsDone: number | null = null;
-          if (wedding.advance?.status === 'paid') {
-            try {
-              const counts = await fetchEventCounts(wedding.id);
-              eventsTotal = counts.total;
-              eventsDone = counts.done;
-            } catch {
-              // Events stay locked by rules until the advance settles; a denial
-              // here just means we show the money summary without event counts.
-            }
-          }
+          const eventsTotal = counts?.total ?? null;
+          const eventsDone = counts?.done ?? null;
           return {
             wedding,
             money,
@@ -177,7 +174,7 @@ export function useCustomerSummary() {
         }),
       );
 
-      const bookings: BookingSummary[] = await Promise.all(
+      const bookingsPromise: Promise<BookingSummary[]> = Promise.all(
         bookingDocs.map(async (booking) => {
           const installments = await fetchInstallments('bookingId', booking.id);
           const money = progressOf(
@@ -198,6 +195,8 @@ export function useCustomerSummary() {
           };
         }),
       );
+
+      const [weddings, bookings] = await Promise.all([weddingsPromise, bookingsPromise]);
 
       const activeWedding =
         weddings.find((w) => !WEDDING_CLOSED.has(w.wedding.status)) ?? null;

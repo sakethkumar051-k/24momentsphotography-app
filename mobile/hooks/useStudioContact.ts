@@ -9,6 +9,8 @@ export interface StudioContact {
   phone: string;
   whatsapp: string;
   hours: string;
+  ownerName?: string;
+  aboutText?: string;
 }
 
 /**
@@ -29,6 +31,8 @@ export function useStudioContact(): StudioContact {
           phone: raw.phone || STUDIO_FALLBACK.phone,
           whatsapp: raw.whatsapp || raw.phone || STUDIO_FALLBACK.whatsapp,
           hours: raw.hours || STUDIO_FALLBACK.hours,
+          ownerName: typeof raw.ownerName === 'string' ? raw.ownerName.trim() : '',
+          aboutText: typeof raw.aboutText === 'string' ? raw.aboutText.trim() : '',
         };
       } catch {
         return { ...STUDIO_FALLBACK };

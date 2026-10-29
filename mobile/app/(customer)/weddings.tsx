@@ -53,8 +53,10 @@ export default function WeddingsScreen() {
   }, [refetch]);
 
   const weddings = data?.weddings ?? [];
-  const active = weddings.filter((w) => !isPast(w.wedding));
-  const past = weddings.filter((w) => isPast(w.wedding));
+  const active = weddings.filter((w) => !isPast(w.wedding) && w.wedding.status !== 'cancelled');
+  const enquiries = active.filter(w => ['inquiry','quotation_sent','quotation_accepted','advance_pending'].includes(w.wedding.status));
+  const confirmed = active.filter(w => w.wedding.status === 'active');
+  const past = weddings.filter((w) => isPast(w.wedding) || w.wedding.status === 'cancelled');
   const loadError = isError
     ? 'Could not load your weddings. Pull down to try again.'
     : null;
@@ -110,15 +112,7 @@ export default function WeddingsScreen() {
           />
         ) : (
           <View style={[styles.cardsBlock, { gap: 12 }]}>
-            {active.map((w) => (
-              <WeddingCard
-                key={w.wedding.id}
-                summary={w}
-                onPress={() =>
-                  router.push(`/(customer)/wedding/${w.wedding.id}` as never)
-                }
-              />
-            ))}
+            {[{label:'Enquiries · awaiting confirmation',items:enquiries},{label:'Confirmed bookings',items:confirmed}].filter(group=>group.items.length>0).map(group=><View key={group.label} style={{gap:12}}><Text style={styles.sectionEyebrow}>{group.label}</Text>{group.items.map(w=><WeddingCard key={w.wedding.id} summary={w} onPress={()=>router.push(`/(customer)/wedding/${w.wedding.id}` as never)}/>)}</View>)}
           </View>
         )}
 

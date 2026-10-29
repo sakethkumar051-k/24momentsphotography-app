@@ -1,4 +1,6 @@
+import { requirementsSummary } from '../../../../lib/shoot-catalogue';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
+import StudioUpiDetails from '../../../../components/StudioUpiDetails';
 import {
   View,
   Text,
@@ -196,13 +198,13 @@ export default function WeddingDetailScreen() {
   async function acceptQuotation() {
     setAcceptingQuote(true);
     try {
-      await callFn('acceptQuotation', { weddingId: id });
+      await callFn('acceptQuotation', { weddingId: id, expectedVersion: wedding!.quotation.version ?? 0 });
       Alert.alert('Accepted', 'We\'ll send advance details next.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not accept';
       Alert.alert(
-        'Could not reach the studio',
-        `${msg}\n\nCheck your internet and try again.`,
+        'Could not accept quotation',
+        msg,
       );
     } finally {
       setAcceptingQuote(false);
@@ -249,6 +251,7 @@ export default function WeddingDetailScreen() {
           />
         }
       >
+        <WeddingQuotePreview wedding={wedding} />
         {!unlocked && (
           <>
             <WeddingHero wedding={wedding} />
@@ -284,7 +287,7 @@ export default function WeddingDetailScreen() {
               }
             />
             <HelpCard
-              context={`the wedding of ${wedding.brideName} and ${wedding.groomName}`}
+              context={`quotation help for the wedding of ${wedding.brideName} and ${wedding.groomName}`}
               style={styles.helpBlock}
             />
           </>
@@ -517,34 +520,22 @@ function LockedView({
           name: e.customLabel || WEDDING_EVENT_FULL_LABELS[e.eventType],
           date: e.eventDate?.toDate?.() ?? null,
           location: e.location,
+          serviceRequirements: e.serviceRequirements,
+          coverageSide: e.coverageSide,
         }))
       : (wedding.requestedEvents ?? []).map((e, i) => ({
           key: `${e.eventType}-${i}`,
           name: e.customLabel || WEDDING_EVENT_FULL_LABELS[e.eventType],
           date: e.eventDate?.toDate?.() ?? null,
           location: e.location,
+          serviceRequirements: e.serviceRequirements,
+          coverageSide: e.coverageSide,
         }));
   return (
     <>
       {/* Quotation card */}
       {wedding.status === 'quotation_sent' && (
         <View style={styles.card}>
-          <Text style={styles.sectionLabel}>YOUR QUOTATION</Text>
-          <Text style={styles.quoteTotal}>
-            {formatPrice(wedding.quotation.totalAmount)}
-          </Text>
-          <Text style={styles.quoteVersion}>
-            Version {wedding.quotation.version}
-            {wedding.quotation.sentAt?.toDate &&
-              ` • sent ${formatDate(wedding.quotation.sentAt.toDate())}`}
-          </Text>
-          {wedding.quotation.notes ? (
-            <View style={styles.quoteNotes}>
-              <Text style={styles.quoteNotesText}>
-                {wedding.quotation.notes}
-              </Text>
-            </View>
-          ) : null}
           <GoldButton
             title="Accept Quotation"
             onPress={onAcceptQuote}
@@ -569,6 +560,7 @@ function LockedView({
           <Text style={styles.quoteVersion}>
             Bring this amount in cash to the studio to confirm your dates.
           </Text>
+          <StudioUpiDetails />
         </View>
       )}
 
@@ -585,7 +577,7 @@ function LockedView({
               <Text style={styles.previewEventMeta}>
                 {ev.date ? formatDate(ev.date) : 'Date to be confirmed'}
                 {ev.location ? ` · ${ev.location}` : ''}
-              </Text>
+              </Text><Text style={styles.previewEventMeta}>{requirementsSummary(ev.serviceRequirements)}{ev.coverageSide ? ` · ${ev.coverageSide} side` : ''}</Text>
             </View>
           ))
         )}
@@ -952,6 +944,7 @@ function UnlockedView({
       {tab === 'pay' && (
         <View style={styles.card}>
           <Text style={styles.sectionLabel}>PAYMENTS</Text>
+          <StudioUpiDetails />
           <View style={styles.payRow}>
             <Text style={styles.payRowLabel}>Total package</Text>
             <Text style={styles.payRowValue}>{formatPrice(total)}</Text>
@@ -1088,6 +1081,7 @@ function EventCard({
             color={COLORS.textSecondary}
           />
         </View>
+        <Text style={styles.eventMeta}>{requirementsSummary(event.serviceRequirements)}{event.coverageSide ? ` · ${event.coverageSide} side` : ''}</Text>
         <View style={styles.eventStatusRow}>
           <Text style={styles.eventStatusPill}>
             {WEDDING_EVENT_STATUS_LABELS[event.status]}
@@ -1937,3 +1931,16 @@ const styles = StyleSheet.create({
   },
   modalActions: { flexDirection: 'row' },
 });
+
+function WeddingQuotePreview({ wedding }: { wedding: WeddingDocument }) {
+  const quote = wedding.quotation;
+  if (!quote || quote.totalAmount == null || quote.status === 'draft') return null;
+  return <View style={styles.card}>
+    <Text style={styles.sectionLabel}>YOUR QUOTATION</Text>
+    <Text style={styles.quoteVersion}>Version {quote.version ?? 0} · {quote.status}</Text>
+    {(quote.lineItems ?? []).map((item, index) => <View key={index} style={styles.previewEvent}><Text style={styles.previewEventName}>{item.label}</Text><Text style={styles.previewEventMeta}>{formatPrice(item.amount)}</Text></View>)}
+    <Text style={styles.quoteTotal}>{formatPrice(quote.totalAmount)}</Text>
+    {!!quote.notes && <Text style={styles.quoteNotesText}>{quote.notes}</Text>}
+    <HelpCard context={`quotation help for the wedding of ${wedding.brideName} and ${wedding.groomName}`} />
+  </View>;
+}

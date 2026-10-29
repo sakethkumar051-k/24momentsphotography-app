@@ -18,6 +18,10 @@ const jetbrainsMono = localFont({ src: './fonts/jetbrains-mono.woff2', variable:
 export const metadata: Metadata = {
   title: 'Team 24 Moments — Admin',
   description: 'Photography studio administration panel',
+  icons: {
+    icon: [{ url: '/brand-logo.png', type: 'image/png' }],
+    apple: [{ url: '/brand-logo.png', type: 'image/png' }],
+  },
 };
 
 export default function RootLayout({

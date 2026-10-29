@@ -49,6 +49,84 @@ service cloud.firestore {
         );
     }
 
+    function validQuantity(value) {
+      return value is int && value >= 0 && value <= 99;
+    }
+    function validShootDetails(data) {
+      let quantities = data.get('serviceRequirements', {});
+      let side = data.get('coverageSide', null);
+      let label = data.get('customLabel', null);
+      return quantities is map
+        && quantities.keys().hasOnly(['photography', 'videography', 'cinematic', 'candid', 'drone', 'led', 'live', 'album'])
+        && validQuantity(quantities.get('photography', 0))
+        && validQuantity(quantities.get('videography', 0))
+        && validQuantity(quantities.get('cinematic', 0))
+        && validQuantity(quantities.get('candid', 0))
+        && validQuantity(quantities.get('drone', 0))
+        && validQuantity(quantities.get('led', 0))
+        && validQuantity(quantities.get('live', 0))
+        && validQuantity(quantities.get('album', 0))
+        && (side == null || side in ['bride', 'groom', 'both'])
+        && (label == null || (label is string && label.size() <= 120));
+    }
+
+    // Compatibility for installed clients predating submitWeddingInquiry.
+    // Only their old shape is accepted; service quantities use the server API.
+    function legacyEventType(type) {
+      return type in ['engagement', 'haldi', 'mehendi', 'sangeet', 'wedding', 'reception', 'post_wedding_shoot', 'other'];
+    }
+    function legacyRequestedAt(events, i) {
+      return events.size() <= i || (
+        events[i] is map
+        && events[i].keys().hasOnly(['eventType', 'customLabel', 'eventDate', 'location'])
+        && events[i].customLabel == null
+        && events[i].eventType is string
+        && events[i].location is string
+      );
+    }
+    function legacyInquiry(data) {
+      let events = data.requestedEvents;
+      let quote = data.quotation;
+      let advance = data.advance;
+      return data.keys().hasOnly(['customerId', 'customerName', 'customerPhone', 'brideName', 'groomName', 'brideSideContact', 'groomSideContact', 'weddingDate', 'primaryLocation', 'status', 'quotation', 'advance', 'totalInstallments', 'paidInstallmentsCount', 'deliverables', 'notes', 'requestedEvents', 'createdAt', 'updatedAt'])
+        && data.customerId == request.auth.uid && data.status == 'inquiry'
+        && data.weddingDate is timestamp && data.primaryLocation is string && data.primaryLocation.size() <= 500
+        && data.customerName is string && data.customerName.size() <= 150
+        && data.customerPhone is string && data.customerPhone.size() <= 24
+        && data.brideName is string && data.brideName.size() <= 120
+        && data.groomName is string && data.groomName.size() <= 120
+        && data.totalInstallments == 0 && data.paidInstallmentsCount == 0
+        && quote == { 'status': 'draft', 'totalAmount': null, 'notes': '', 'createdAt': null, 'sentAt': null, 'acceptedAt': null, 'version': 0 }
+        && advance == { 'status': 'not_requested', 'amount': null, 'paidAmount': null, 'razorpayOrderId': null, 'razorpayPaymentId': null, 'requestedAt': null, 'paidAt': null }
+        && events is list && events.size() > 0 && events.size() <= 8
+        && legacyRequestedAt(events, 0) && legacyRequestedAt(events, 1)
+        && legacyRequestedAt(events, 2) && legacyRequestedAt(events, 3)
+        && legacyRequestedAt(events, 4) && legacyRequestedAt(events, 5)
+        && legacyRequestedAt(events, 6) && legacyRequestedAt(events, 7);
+    }
+    function emptyLegacyTeam(team) {
+      return team.keys().hasOnly(['teamLeadId', 'teamLeadName', 'photographerIds', 'photographerNames', 'videographerIds', 'videographerNames'])
+        && team.teamLeadId == null && team.teamLeadName == null
+        && team.photographerIds == [] && team.photographerNames == []
+        && team.videographerIds == [] && team.videographerNames == [];
+    }
+    function legacyInitialEvent(data, weddingId) {
+      let parent = getAfter(/databases/$(database)/documents/weddings/$(weddingId)).data;
+      return parent.customerId == request.auth.uid && parent.status == 'inquiry'
+        && data.keys().hasOnly(['weddingId', 'eventType', 'customLabel', 'eventDate', 'startTime', 'endTime', 'location', 'locationCoords', 'status', 'brideName', 'groomName', 'customerName', 'customerPhone', 'brideSide', 'groomSide', 'quotedPrice', 'photosDelivered', 'videosDelivered', 'notes', 'createdAt', 'updatedAt'])
+        && data.weddingId == weddingId && legacyEventType(data.eventType)
+        && data.customLabel == null && data.eventDate is timestamp
+        && data.status == 'scheduled' && data.quotedPrice == null
+        && data.photosDelivered == false && data.videosDelivered == false
+        && data.location is string && data.location.size() <= 500 && data.locationCoords == null
+        && data.startTime is string && data.startTime.size() <= 5
+        && data.endTime is string && data.endTime.size() <= 5
+        && emptyLegacyTeam(data.brideSide) && emptyLegacyTeam(data.groomSide)
+        && data.customerName == parent.customerName && data.customerPhone == parent.customerPhone
+        && data.brideName == parent.brideName && data.groomName == parent.groomName
+        && data.notes == '';
+    }
+
     // ── settings ───────────────────────────────────────────────────────────
     // Studio-wide configuration the apps read: the support phone number shown
     // on every "call us" affordance, and the reusable quotation packages the
@@ -137,6 +215,7 @@ service cloud.firestore {
       allow create: if isActiveUser()
         && isCustomer()
         && request.resource.data.customerId == request.auth.uid
+        && validShootDetails(request.resource.data)
         && request.resource.data.status == 'pending'
         && request.resource.data.paymentStatus == 'unpaid'
         && request.resource.data.assignedPhotographerId == null
@@ -294,7 +373,8 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow read: if isActiveUser() && isTeamMember()
         && (isBookingCrew() || isEventCrew());
-      allow write: if isAdmin();
+      // Capacity and duplicate-folder checks run transactionally on the server.
+      allow write: if false;
     }
 
     // ── gearAssets ────────────────────────────────────────────────────────
@@ -373,13 +453,12 @@ service cloud.firestore {
       allow read: if isActiveUser() && isCustomer()
         && resource.data.customerId == request.auth.uid;
 
-      // Customers create inquiries only — all financial fields start empty.
-      allow create: if isActiveUser()
-        && isCustomer()
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.status == 'inquiry'
-        && request.resource.data.advance.status == 'not_requested'
-        && request.resource.data.quotation.status == 'draft';
+      // New enquiries use the server; the bounded legacy path preserves
+      // currently installed clients without allowing financial state changes.
+      allow create: if isActiveUser() && (
+        effectiveRole() == 'admin'
+        || (effectiveRole() == 'customer' && legacyInquiry(request.resource.data))
+      );
 
       allow update: if isAdmin();
       allow delete: if false;
@@ -410,16 +489,10 @@ service cloud.firestore {
           )
         );
 
-        // Customers may create initial event docs when creating a wedding.
-        // Use `getAfter` so this works inside the same batch as the parent
-        // wedding doc create — otherwise `get` sees pre-batch state where the
-        // wedding doesn't exist yet and the rule errors out.
-        allow create: if isAdmin()
-          || (
-            isActiveUser()
-            && isCustomer()
-            && getAfter(/databases/$(database)/documents/weddings/$(weddingId)).data.customerId == request.auth.uid
-          );
+        allow create: if isActiveUser() && (
+          effectiveRole() == 'admin'
+          || (effectiveRole() == 'customer' && legacyInitialEvent(request.resource.data, weddingId))
+        );
 
         // Team members can bump status (start/complete) and advance the
         // tracking lifecycles on their own events — nothing else. Schedule,
@@ -449,6 +522,8 @@ service cloud.firestore {
             && request.resource.data.brideSide == resource.data.brideSide
             && request.resource.data.groomSide == resource.data.groomSide
             && request.resource.data.quotedPrice == resource.data.quotedPrice
+            && request.resource.data.get('serviceRequirements', {}) == resource.data.get('serviceRequirements', {})
+            && request.resource.data.get('coverageSide', null) == resource.data.get('coverageSide', null)
             // Denormalized customer identity is admin-owned; crew writes must
             // not rename or re-number the client on an event.
             && ((!('brideName' in request.resource.data) && !('brideName' in resource.data)) || request.resource.data.brideName == resource.data.brideName)

@@ -45,6 +45,7 @@ interface Result {
 }
 
 const NAV_ITEMS: Result[] = [
+  { id: 'nav-operations', kind: 'nav', label: 'Costs, salary & attendance', sub: 'Freelancers, travel, leave and project profit', href: '/operations', icon: BarChart3 },
   {
     id: 'nav-dashboard',
     kind: 'nav',

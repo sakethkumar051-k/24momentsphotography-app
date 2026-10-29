@@ -103,6 +103,7 @@ export async function loadCrew() {
     email: row.email ?? '',
     phone: row.phone ?? '',
     role: row.role,
+    capabilities: Array.isArray(row.capabilities) ? row.capabilities.filter((r: unknown) => typeof r === 'string' && (CREW_ROLES as readonly string[]).includes(r)) : [],
     isActive: row.isActive !== false,
     createdAt: row.createdAt ?? null,
     bookingCount: counts.get(row.id) ?? 0,

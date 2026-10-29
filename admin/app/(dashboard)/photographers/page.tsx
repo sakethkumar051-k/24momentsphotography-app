@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminGet, adminSend } from '@/lib/admin-fetch';
 import { cn } from '@/lib/utils';
@@ -47,6 +47,7 @@ interface PhotographerRow {
   email: string;
   phone: string;
   role: TeamRole;
+  capabilities?: TeamRole[];
   isActive: boolean;
   createdAt: unknown;
   bookingCount?: number;
@@ -76,6 +77,7 @@ export default function PhotographersPage() {
   const queryClient = useQueryClient();
   const [showAddModal, setShowAddModal] = useState<null | TeamRole>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [editMember, setEditMember] = useState<PhotographerRow | null>(null);
   const [certModal, setCertModal] = useState<PhotographerRow | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<TeamRole | ''>('');
@@ -104,23 +106,11 @@ export default function PhotographersPage() {
   });
 
   function handleToggleActive(p: PhotographerRow) {
-    const verb = p.isActive ? 'deactivate' : 'activate';
-    if (
-      !window.confirm(
-        `Are you sure you want to ${verb} ${p.name}?${
-          p.isActive
-            ? '\n\nThey will be unable to sign in to the mobile app until reactivated.'
-            : ''
-        }`,
-      )
-    ) {
-      return;
-    }
     toggleActive.mutate({ uid: p.uid, isActive: p.isActive });
   }
 
   const filtered = photographers?.filter((p) => {
-    if (roleFilter && p.role !== roleFilter) return false;
+    if (roleFilter && p.role !== roleFilter && !p.capabilities?.includes(roleFilter)) return false;
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -182,7 +172,7 @@ export default function PhotographersPage() {
         {ROLE_OPTIONS.map((opt) => {
           const active = roleFilter === opt.value;
           const count = photographers?.filter(
-            (p) => !opt.value || p.role === opt.value,
+            (p) => !opt.value || p.role === opt.value || p.capabilities?.includes(opt.value),
           ).length;
           return (
             <button
@@ -241,6 +231,8 @@ export default function PhotographersPage() {
 
       <div className="flex-1 overflow-auto" style={{ padding: 22 }}>
 
+      {toggleActive.isError && <p role="alert" className="mb-4 text-red-300">{toggleActive.error.message}</p>}
+      <p className="mb-4 text-xs text-gray-400">Archive removes access and future assignment eligibility while retaining job and payment history. Restore reactivates the same member.</p>
       {isError && <LoadError subject="team members" retry={() => { void refetch(); }} />}
       {/* Table */}
       <div className="glass-card overflow-hidden">
@@ -284,6 +276,7 @@ export default function PhotographersPage() {
                         <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] bg-gold/10 text-gold border border-gold/20">
                           {ROLE_LABELS[p.role] ?? p.role}
                         </span>
+                        <p className="mt-1 text-xs text-gray-400">{p.capabilities?.filter(r => r !== p.role).map(r => ROLE_LABELS[r]).join(' · ')}</p>
                       </td>
                       <td data-label="Contact" className="px-5 py-4">
                         <div className="flex flex-col gap-0.5">
@@ -299,7 +292,7 @@ export default function PhotographersPage() {
                       </td>
                       <td data-label="Bookings" className="px-5 py-4">
                         <span className="text-[#F5F2EA] font-semibold">
-                          {p.role === 'photographer' ? (p.bookingCount ?? 0) : '—'}
+                          {(p.role === 'photographer' || p.capabilities?.includes('photographer')) ? (p.bookingCount ?? 0) : '—'}
                         </span>
                       </td>
                       <td data-label="Status" className="px-5 py-4">
@@ -311,17 +304,18 @@ export default function PhotographersPage() {
                               : 'bg-red-500/20 text-red-400',
                           )}
                         >
-                          {p.isActive ? 'Active' : 'Inactive'}
+                          {p.isActive ? 'Active' : 'Archived'}
                         </span>
                       </td>
                       <td data-label="Actions" className="px-5 py-4">
-                        <div className="flex items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
+                          <button onClick={() => setEditMember(p)} className="p-2 rounded-lg text-gold hover:bg-white/10" aria-label={`Edit ${p.name}`}>Edit</button>
                           <button
                             onClick={() => handleToggleActive(p)}
                             disabled={toggleActive.isPending}
                             className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA] transition-colors disabled:opacity-50"
-                            aria-label={`${p.isActive ? 'Deactivate' : 'Activate'} ${p.name}`}
-                            title={p.isActive ? 'Deactivate' : 'Activate'}
+                            aria-label={`${p.isActive ? 'Archive' : 'Restore'} ${p.name}`}
+                            title={p.isActive ? 'Archive' : 'Restore'}
                           >
                             {p.isActive ? (
                               <ToggleRight className="w-5 h-5 text-emerald-400" />
@@ -329,7 +323,7 @@ export default function PhotographersPage() {
                               <ToggleLeft className="w-5 h-5" />
                             )}
                           </button>
-                          {p.role === 'photographer' && (
+                          {(p.role === 'photographer' || p.capabilities?.includes('photographer')) && (
                             <button
                               onClick={() => setCertModal(p)}
                               className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-gold transition-colors"
@@ -349,6 +343,7 @@ export default function PhotographersPage() {
       </div>
       </div>
 
+      {editMember && <EditTeamMemberModal member={editMember} onClose={() => setEditMember(null)} />}
       {/* Add Team Member Modal */}
       {showAddModal && (
         <AddTeamMemberModal
@@ -366,6 +361,34 @@ export default function PhotographersPage() {
       )}
     </div>
   );
+}
+
+function EditTeamMemberModal({member,onClose}:{member:PhotographerRow;onClose:()=>void}) {
+  const qc=useQueryClient();
+  const [name,setName]=useState(member.name);
+  const [phone,setPhone]=useState(member.phone);
+  const [role,setRole]=useState(member.role);
+  const [capabilities,setCapabilities]=useState<TeamRole[]>(member.capabilities ?? []);
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  async function save(e:React.FormEvent) {
+    e.preventDefault();setBusy(true);setError('');
+    try {
+      const response=await adminSend('/api/admin/crew',{method:'PATCH',json:{uid:member.uid,name,phone,role,capabilities}});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not update member');
+      await Promise.all([qc.invalidateQueries({queryKey:['team-members']}),qc.invalidateQueries({queryKey:['studio-operations']})]);onClose();
+    } catch(e) {setError(e instanceof Error?e.message:'Could not update member');} finally {setBusy(false);}
+  }
+  return <Modal title="Edit team member" onClose={()=>{if(!busy)onClose();}}><form onSubmit={save} className="space-y-4">
+    {error&&<p role="alert" className="text-red-300">{error}</p>}
+    <label className="block text-sm text-gray-400">Name<input required minLength={2} maxLength={150} className="input-base mt-1" value={name} onChange={e=>setName(e.target.value)}/></label>
+    <label className="block text-sm text-gray-400">Phone<input type="tel" maxLength={20} className="input-base mt-1" value={phone} onChange={e=>setPhone(e.target.value)}/></label>
+    <p className="text-sm text-gray-400 break-all">Sign-in email: {member.email}</p>
+    <label className="block text-sm text-gray-400">Primary role<select className="input-base mt-1" value={role} onChange={e=>setRole(e.target.value as TeamRole)}>{Object.entries(ROLE_LABELS).map(([r,label])=><option key={r} value={r}>{label}</option>)}</select></label>
+    <fieldset className="space-y-2"><legend className="mb-2 text-sm text-gray-400">Additional assignment capabilities</legend>{(Object.keys(ROLE_LABELS) as TeamRole[]).map(r=><label key={r} className="flex gap-2 text-sm"><input type="checkbox" checked={capabilities.includes(r)} onChange={e=>setCapabilities(current=>e.target.checked?[...current,r]:current.filter(x=>x!==r))}/>{ROLE_LABELS[r]}</label>)}</fieldset>
+    {role==='team_lead'&&member.role!=='team_lead'&&<p className="text-xs text-gray-400">Promotion also retains the member’s current {ROLE_LABELS[member.role].toLowerCase()} capability.</p>}
+    <div className="flex gap-3"><button type="button" className="btn-ghost flex-1" disabled={busy} onClick={onClose}>Cancel</button><button className="btn-gold flex-1" disabled={busy}>{busy?'Saving…':'Save changes'}</button></div>
+  </form></Modal>;
 }
 
 // ─── Add Team Member Modal ─────────────────────────────────
@@ -562,6 +585,24 @@ function Modal({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  const panel=useRef<HTMLDivElement>(null);
+  const close=useRef(onClose);close.current=onClose;
+  const titleId=useId();
+  useEffect(()=>{
+    const previous=document.activeElement as HTMLElement|null;
+    panel.current?.querySelector<HTMLElement>('input, select, button')?.focus();
+    const keyboard=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'){event.preventDefault();close.current();}
+      if(event.key!=='Tab')return;
+      const targets=Array.from(panel.current?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href]')??[]);
+      if(!targets.length)return;
+      const first=targets[0],last=targets[targets.length-1];
+      if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+      else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+    };
+    document.addEventListener('keydown',keyboard);
+    return ()=>{document.removeEventListener('keydown',keyboard);previous?.focus();};
+  },[]);
   return (
     <>
       <div
@@ -569,9 +610,9 @@ function Modal({
         onClick={onClose}
       />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="glass-card w-full max-w-md p-6 animate-slide-in-up bg-navy-light/95 backdrop-blur-xl">
+        <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} className="glass-card w-full max-w-md max-h-[90dvh] overflow-y-auto p-6 animate-slide-in-up bg-navy-light/95 backdrop-blur-xl">
           <div className="flex items-center justify-between mb-6">
-            <h3 className="text-lg font-semibold text-[#F5F2EA]">{title}</h3>
+            <h3 id={titleId} className="text-lg font-semibold text-[#F5F2EA]">{title}</h3>
             <button
               onClick={onClose}
               className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA] transition-colors"

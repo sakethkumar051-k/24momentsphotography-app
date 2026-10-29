@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { doc, getDoc } from 'firebase/firestore';
 import { clientDb } from '@/lib/firebase-client';
@@ -16,6 +16,9 @@ interface StudioSettings {
   phone: string;
   whatsapp: string;
   hours: string;
+  upiId: string;
+  ownerName: string;
+  aboutText: string;
   addressLine: string;
   gstin: string;
   state: string;
@@ -29,6 +32,9 @@ const DEFAULTS: StudioSettings = {
   phone: '',
   whatsapp: '',
   hours: 'Every day, 9 AM to 8 PM',
+  upiId: '',
+  ownerName: '',
+  aboutText: '',
   addressLine: '',
   gstin: '',
   state: 'Telangana',
@@ -81,6 +87,9 @@ export default function SettingsPage() {
         phone: form.phone,
         whatsapp: form.whatsapp,
         hours: form.hours,
+        upiId: form.upiId,
+        ownerName: form.ownerName,
+        aboutText: form.aboutText,
         addressLine: form.addressLine,
         gstin: form.gstin,
         state: form.state,
@@ -161,6 +170,34 @@ export default function SettingsPage() {
         </Panel>
 
         <Panel>
+          <PanelHeader title="About you" sub="Introduce yourself near the top of the customer home page and your studio dashboard." />
+          <div className="p-[18px] space-y-4">
+            <Field label="Your name" value={form.ownerName} onChange={value => set('ownerName', value)} placeholder="Name of the studio owner" />
+            <div>
+              <label htmlFor="studio-about" className="eyebrow block mb-2">Your introduction</label>
+              <textarea id="studio-about" className="input-field w-full min-h-32" maxLength={1200} value={form.aboutText} onChange={event => set('aboutText', event.target.value)} placeholder="Tell clients about yourself, your approach and the moments you love photographing." />
+              <p className="text-xs text-[#8A8A95] mt-2">{form.aboutText.length}/1200 characters. Leave blank to hide the introduction.</p>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel>
+          <PanelHeader
+            title="Studio UPI ID"
+            sub="Displayed as text in customer payment details."
+          />
+          <div className="p-[18px]">
+            <Field
+              label="UPI ID (optional)"
+              value={form.upiId}
+              onChange={(value) => set('upiId', value)}
+              placeholder="studio@bank"
+              hint="Enter your studio’s UPI ID, not a link. Leave blank to hide it. Payment status changes only after the studio confirms receipt."
+            />
+          </div>
+        </Panel>
+
+        <Panel>
           <PanelHeader
             title="Studio identity"
             sub="Used on receipts and customer-facing messages"
@@ -231,13 +268,15 @@ function Field({
   hint?: string;
   icon?: React.ReactNode;
 }) {
+  const id = useId();
   return (
     <div>
-      <label className="eyebrow flex items-center gap-[6px] mb-[6px]">
+      <label htmlFor={id} className="eyebrow flex items-center gap-[6px] mb-[6px]">
         {icon}
         {label}
       </label>
       <input
+        id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}

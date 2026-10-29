@@ -50,3 +50,10 @@ test('new wedding defaults preserve the inquiry workflow', () => {
   assert.equal(job.advance.status, 'not_requested');
   assert.equal(job.paidInstallmentsCount, 0);
 });
+test('new shoot types persist quantities without prices',()=>{for(const serviceType of ['birthday_pre_shoot','birthday_shoot','cradle_shoot']) {const p=newJobSchema.safeParse({...valid,serviceType,serviceRequirements:{photography:2}});assert.equal(p.success,true);assert.deepEqual(jobDefaults(p.data).serviceRequirements,{photography:2});assert.equal(jobDefaults(p.data).price,null);}});
+
+test('new Other shoots require a meaningful custom name', () => {
+  assert.equal(newJobSchema.safeParse({...valid, serviceType:'other'}).success, false);
+  const parsed = newJobSchema.parse({...valid, serviceType:'other', customLabel:'  Housewarming  '});
+  assert.equal(jobDefaults(parsed).customLabel, 'Housewarming');
+});

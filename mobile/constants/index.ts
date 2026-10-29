@@ -199,6 +199,7 @@ export const SERVICE_LABELS: Record<string, string> = {
 // ─────────────────────────────────────────────────────────────
 
 export const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
+ birthday_pre_shoot: 'Birthday pre-shoot', birthday_shoot: 'Birthday shoot', cradle_shoot: 'Cradle shoot',
   wedding: 'Wedding Photography',
   portrait: 'Portrait Session',
   event: 'Event Coverage',
@@ -209,6 +210,7 @@ export const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
 };
 
 export const SERVICE_TYPE_DESCRIPTIONS: Record<ServiceType, string> = {
+ birthday_pre_shoot: 'Birthday pre-shoot', birthday_shoot: 'Birthday shoot', cradle_shoot: 'Cradle shoot',
   wedding: 'Capture every magical moment of your special day with cinematic elegance.',
   portrait: 'Professional portrait sessions that reveal your authentic self.',
   event: 'Complete coverage for birthdays, parties, and celebrations.',
@@ -328,6 +330,7 @@ export const GPS_INTERVAL_MS = 60000;
 import type { WeddingEventType, WeddingEventStatus, WeddingStatus } from '../types';
 
 export const WEDDING_EVENT_FULL_LABELS: Record<WeddingEventType, string> = {
+pre_wedding_shoot: 'Pre-wedding',bachelor_party: 'Bachelor party',bride_to_be: 'Bride-to-be',groom_to_be: 'Groom-to-be',formalities: 'Formalities',pre_reception: 'Pre-reception',vratham: 'Vratham',
   engagement: 'Engagement',
   haldi: 'Haldi',
   mehendi: 'Mehendi',
@@ -339,6 +342,7 @@ export const WEDDING_EVENT_FULL_LABELS: Record<WeddingEventType, string> = {
 };
 
 export const WEDDING_EVENT_ICONS: Record<WeddingEventType, string> = {
+pre_wedding_shoot: 'camera-outline',bachelor_party: 'camera-outline',bride_to_be: 'camera-outline',groom_to_be: 'camera-outline',formalities: 'camera-outline',pre_reception: 'camera-outline',vratham: 'camera-outline',
   engagement: 'diamond-outline',
   haldi: 'flower-outline',
   mehendi: 'color-palette-outline',

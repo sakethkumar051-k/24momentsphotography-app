@@ -9,6 +9,7 @@ const GLYPHS: Record<
   ServiceType,
   React.ComponentProps<typeof Ionicons>['name']
 > = {
+  birthday_pre_shoot: 'gift', birthday_shoot: 'gift', cradle_shoot: 'gift',
   wedding: 'heart',
   portrait: 'camera',
   event: 'sparkles',

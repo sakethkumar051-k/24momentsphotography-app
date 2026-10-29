@@ -38,6 +38,8 @@ import {
 import { log } from '@/lib/log';
 import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
 import { fetchAssignedEvents, type AssignedEvent } from '../../lib/crew-events';
+import { crewWorkCapabilities } from '../../lib/crew-capabilities';
+import CrewAttendance from '../../components/CrewAttendance';
 import { crewEventList, eventStartMillis } from '../../lib/workflow';
 
 const EDIT_QUEUE_STATUSES: WorkAssignmentStatus[] = [
@@ -149,7 +151,8 @@ function ActiveJobTimer({ startTime }: { startTime: Date }) {
 export default function PhotographerJobsScreen() {
   const { userDoc } = useAuth();
   const router = useRouter();
-  const isEditor = userDoc?.role === 'editor';
+  const { edits: canEdit, shoots: canShoot } = crewWorkCapabilities(userDoc?.role, userDoc?.capabilities);
+  const editorOnly = canEdit && !canShoot;
 
   const {
     data: editQueue,
@@ -160,7 +163,7 @@ export default function PhotographerJobsScreen() {
   } = useQuery({
     queryKey: ['editor-edit-queue', userDoc?.uid],
     queryFn: () => fetchEditorQueue(userDoc!.uid),
-    enabled: !!userDoc?.uid && isEditor,
+    enabled: !!userDoc?.uid && canEdit,
   });
 
   const {
@@ -190,28 +193,28 @@ export default function PhotographerJobsScreen() {
       });
       return docs;
     },
-    enabled: !!userDoc?.uid && !isEditor,
+    enabled: !!userDoc?.uid && canShoot,
   });
 
   const { data: weddingEvents, isLoading: weddingLoading, isError: weddingError, refetch: refetchWedding } = useQuery({
     queryKey: ['assigned-wedding-events', userDoc?.uid],
     queryFn: () => fetchAssignedEvents(userDoc!.uid),
-    enabled: !!userDoc?.uid && !isEditor,
+    enabled: !!userDoc?.uid && canShoot,
   });
 
   const upcomingWeddingEvents = crewEventList(weddingEvents ?? [], 'active');
 
   useFocusEffect(useCallback(() => {
     if (!userDoc?.uid) return;
-    if (isEditor) void refetchEdit();
-    else { void refetch(); void refetchWedding(); }
-  }, [userDoc?.uid, isEditor, refetchEdit, refetch, refetchWedding]));
+    if (canEdit) void refetchEdit();
+    if (canShoot) { void refetch(); void refetchWedding(); }
+  }, [userDoc?.uid, canEdit, canShoot, refetchEdit, refetch, refetchWedding]));
 
   const activeJob = bookings?.find(b => b.status === 'in_progress');
 
   const pulseScale = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    if (isEditor) return;
+    if (!canShoot) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseScale, {
@@ -228,15 +231,15 @@ export default function PhotographerJobsScreen() {
     );
     loop.start();
     return () => loop.stop();
-  }, [pulseScale, isEditor]);
+  }, [pulseScale, canShoot]);
 
   const todayStr = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
-  if (isEditor) {
-    if (editError) return <SafeAreaView style={styles.container}><View style={styles.header}><Text style={styles.headerTitle}>Edit queue</Text></View><View style={styles.card}><Text style={styles.cardTitle}>Could not load your edits</Text><Text style={styles.detailText}>Check your connection and try again.</Text><OutlineButton title="Try again" onPress={() => void refetchEdit()} /></View></SafeAreaView>;
+  if (editorOnly) {
+    if (editError) return <SafeAreaView style={styles.container}><CrewAttendance /><View style={styles.header}><Text style={styles.headerTitle}>Edit queue</Text></View><View style={styles.card}><Text style={styles.cardTitle}>Could not load your edits</Text><Text style={styles.detailText}>Check your connection and try again.</Text><OutlineButton title="Try again" onPress={() => void refetchEdit()} /></View></SafeAreaView>;
     if (editLoading) {
       return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView style={styles.container}><CrewAttendance />
           <View style={styles.header}>
             <Text style={styles.headerTitle}>Edit queue</Text>
             <Text style={styles.headerSubtitle}>Today is {todayStr}</Text>
@@ -256,7 +259,7 @@ export default function PhotographerJobsScreen() {
     const recentDone = editQueue?.recentDone ?? [];
 
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container}><CrewAttendance />
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Edit queue</Text>
           <Text style={styles.headerSubtitle}>Today is {todayStr}</Text>
@@ -369,7 +372,7 @@ export default function PhotographerJobsScreen() {
 
   if (isLoading || weddingLoading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container}><CrewAttendance />
         <View style={styles.header}>
           <Text style={styles.headerTitle}>My Jobs</Text>
           <Text style={styles.headerSubtitle}>Today is {todayStr}</Text>
@@ -602,7 +605,7 @@ export default function PhotographerJobsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container}><CrewAttendance />
       <View style={styles.header}>
         <Text style={styles.headerTitle}>My Jobs</Text>
         <Text style={styles.headerSubtitle}>Today is {todayStr}</Text>
@@ -617,6 +620,21 @@ export default function PhotographerJobsScreen() {
         ListHeaderComponent={
           <View>
             {renderActiveBanner()}
+            {canEdit && <View style={{ marginBottom: 20 }}>
+              <Text style={styles.sectionLabel}>EDIT QUEUE</Text>
+              {editLoading ? <LoadingSkeleton width="100%" height={80} borderRadius={16} /> : editError ? <View style={styles.card}>
+                <Text style={styles.cardTitle}>Could not load your edits</Text>
+                <OutlineButton title="Retry edit queue" onPress={() => void refetchEdit()} />
+              </View> : <>
+                {(editQueue?.active ?? []).map(item => <TouchableOpacity key={`edit-${item.id}`} style={styles.card} activeOpacity={0.85} onPress={() => router.push('/(photographer)/assignments')} accessibilityRole="button" accessibilityLabel={`Open edit assignment ${item.title}`}>
+                  <View style={styles.cardHeader}><Text style={[styles.cardTitle, { flex: 1 }]} numberOfLines={2}>{item.title}</Text><Text style={{ color: EDIT_STATUS_COLOR[item.status], fontSize: 12 }}>{EDIT_STATUS_LABEL[item.status]}</Text></View>
+                  {!!item.parentLabel && <Text style={styles.editParent}>{item.parentLabel}</Text>}
+                  <Text style={styles.detailText}>{item.workDate?.toDate?.() ? formatDate(item.workDate.toDate()) : 'No date set'}</Text>
+                </TouchableOpacity>)}
+                {!editQueue?.active.length && <Text style={styles.detailText}>Your edit queue is clear.</Text>}
+                {!!editQueue?.recentDone.length && <TouchableOpacity onPress={() => router.push('/(photographer)/assignments?view=completed')} style={{ paddingVertical: 12 }} accessibilityRole="button"><Text style={styles.bannerLinkText}>Completed edits ({editQueue.recentDone.length}) →</Text></TouchableOpacity>}
+              </>}
+            </View>}
             {(bookingsError || weddingError) && <View style={styles.card}><Text style={styles.cardTitle}>Could not load all jobs</Text><Text style={styles.detailText}>Check your connection and try again.</Text><OutlineButton title="Try again" onPress={() => { void refetch(); void refetchWedding(); }} /></View>}
             {upcomingWeddingEvents.length > 0 && (
               <View style={{ marginBottom: 4 }}>
@@ -654,10 +672,11 @@ export default function PhotographerJobsScreen() {
         }
         refreshControl={
           <RefreshControl
-            refreshing={isRefetching}
+            refreshing={isRefetching || (canEdit && editRefetching)}
             onRefresh={() => {
               refetch();
               refetchWedding();
+              if (canEdit) void refetchEdit();
             }}
             tintColor={COLORS.accent}
           />

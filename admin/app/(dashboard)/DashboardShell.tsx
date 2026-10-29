@@ -19,6 +19,7 @@ const groups = [
   { label: 'YOUR STUDIO', items: [
     { href: '/customers', label: 'Customers', icon: Users },
     { href: '/photographers', label: 'Team members', icon: Camera },
+    { href: '/operations', label: 'Costs, pay & attendance', icon: BarChart3 },
     { href: '/storage', label: 'Files & equipment', icon: HardDrive },
     { href: '/reports', label: 'Money & reports', icon: BarChart3 },
     { href: '/settings', label: 'Studio settings', icon: Settings },

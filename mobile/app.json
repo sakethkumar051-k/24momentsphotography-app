@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "scheme": "team24moments",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/brand-logo.png",
     "userInterfaceStyle": "dark",
     "splash": {
       "image": "./assets/brand-logo.png",
@@ -30,8 +30,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#1A1A2E"
+        "foregroundImage": "./assets/brand-logo.png",
+        "backgroundColor": "#0A0A0F"
       },
       "package": "com.team24moments.app",
       "googleServicesFile": "./google-services.json",

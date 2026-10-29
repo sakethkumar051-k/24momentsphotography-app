@@ -91,3 +91,12 @@ test('clearing one side keeps team status when the other side still has crew', a
   assert.equal((await h.post({ ...assignment, teamLeadId: null, photographerIds: [] })).status, 200);
   assert.equal(h.event().status, 'team_assigned');
 });
+
+test('a promoted lead retains photographer capability while inactive people remain unavailable', async () => {
+  const h = setup();
+  h.records.get('users/lead').capabilities = ['photographer'];
+  assert.equal((await h.post({ ...assignment, photographerIds: ['lead'] })).status, 200);
+  assert.deepEqual(h.event().brideSide.photographerNames, ['Active Lead']);
+  h.records.get('users/lead').isActive = false;
+  assert.equal((await h.post({ ...assignment, teamLeadId: null, photographerIds: ['lead'] })).status, 409);
+});

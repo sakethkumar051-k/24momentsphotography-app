@@ -1,3 +1,6 @@
+import ShootRequirements from '../../components/ui/ShootRequirements';
+import HelpCard from '../../components/ui/HelpCard';
+import { EVENT_LABELS, requirementsSummary, validateRequirements, type ServiceRequirements, type CoverageSide } from '../../lib/shoot-catalogue';
 import React, { useState } from 'react';
 import {
   View,
@@ -15,11 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  addDoc,
   collection,
-  serverTimestamp,
-  Timestamp,
-  writeBatch,
   doc as fsDoc,
 } from 'firebase/firestore';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -50,6 +49,9 @@ import {
 type Step = 1 | 2 | 3;
 
 interface EventDraft {
+  serviceRequirements: ServiceRequirements;
+  coverageSide?: CoverageSide;
+  customLabel: string;
   enabled: boolean;
   date: Date | null;
   startTime: string;
@@ -57,18 +59,10 @@ interface EventDraft {
   location: string;
 }
 
-const EVENT_ORDER: WeddingEventType[] = [
-  'engagement',
-  'haldi',
-  'mehendi',
-  'sangeet',
-  'wedding',
-  'reception',
-  'post_wedding_shoot',
-];
+const EVENT_ORDER = Object.keys(EVENT_LABELS) as WeddingEventType[];
 
 function emptyDraft(): EventDraft {
-  return { enabled: false, date: null, startTime: '', endTime: '', location: '' };
+  return { serviceRequirements: {}, customLabel: '', enabled: false, date: null, startTime: '', endTime: '', location: '' };
 }
 
 export default function WeddingInquiryScreen() {
@@ -77,6 +71,8 @@ export default function WeddingInquiryScreen() {
 
   const [step, setStep] = useState<Step>(1);
   const [submitting, setSubmitting] = useState(false);
+  // Reuse the same identifier after a timeout so retry cannot create another inquiry.
+  const [requestId] = useState(() => fsDoc(collection(db, 'weddings')).id);
 
   // Step 1
   const [brideName, setBrideName] = useState('');
@@ -126,6 +122,7 @@ export default function WeddingInquiryScreen() {
     enabledEvents.every(
       (k) =>
         events[k].date !== null &&
+        (k !== 'other' || events[k].customLabel.trim().length > 0) &&
         isValidOptionalTimeRange(events[k].startTime, events[k].endTime),
     );
 
@@ -212,7 +209,7 @@ export default function WeddingInquiryScreen() {
   }
 
   async function handleSubmit() {
-    if (!user?.uid || !userDoc) return;
+    if (submitting || !user?.uid || !userDoc) return;
     if (!weddingDate) return;
     const pErr = phoneError(userDoc.phone || '');
     if (pErr) {
@@ -224,115 +221,35 @@ export default function WeddingInquiryScreen() {
     }
     setSubmitting(true);
     try {
-      const weddingRef = fsDoc(collection(db, 'weddings'));
-      const batch = writeBatch(db);
-
-      batch.set(weddingRef, {
-        customerId: user.uid,
-        customerName: userDoc.name,
-        customerPhone: userDoc.phone,
+      const { weddingId } = await callFn<{ weddingId: string }>('submitWeddingInquiry', {
+        requestId,
         brideName: brideName.trim(),
         groomName: groomName.trim(),
-        brideSideContact: brideSideContact.trim()
-          ? normalizeIndianMobile(brideSideContact)
-          : null,
-        groomSideContact: groomSideContact.trim()
-          ? normalizeIndianMobile(groomSideContact)
-          : null,
-        weddingDate: Timestamp.fromDate(weddingDate),
+        brideSideContact: brideSideContact.trim() ? normalizeIndianMobile(brideSideContact) : null,
+        groomSideContact: groomSideContact.trim() ? normalizeIndianMobile(groomSideContact) : null,
+        weddingDateMillis: weddingDate.getTime(),
         primaryLocation: primaryLocation.trim(),
-        status: 'inquiry',
-        quotation: {
-          status: 'draft',
-          totalAmount: null,
-          notes: '',
-          createdAt: null,
-          sentAt: null,
-          acceptedAt: null,
-          version: 0,
-        },
-        advance: {
-          status: 'not_requested',
-          amount: null,
-          paidAmount: null,
-          razorpayOrderId: null,
-          razorpayPaymentId: null,
-          requestedAt: null,
-          paidAt: null,
-        },
-        totalInstallments: 0,
-        paidInstallmentsCount: 0,
-        deliverables: {
-          cameras: 0,
-          ...deliverables,
-        },
+        deliverables: { cameras: 0, ...deliverables },
         notes: '',
-        requestedEvents: enabledEvents.map((key) => ({
+        events: enabledEvents.map(key => ({
           eventType: key,
-          customLabel: null,
-          eventDate: events[key].date
-            ? Timestamp.fromDate(events[key].date as Date)
-            : null,
+          customLabel: events[key].customLabel.trim() || null,
+          serviceRequirements: validateRequirements(events[key].serviceRequirements),
+          ...(events[key].coverageSide ? { coverageSide: events[key].coverageSide } : {}),
+          eventDateMillis: events[key].date!.getTime(),
+          startTime: events[key].startTime,
+          endTime: events[key].endTime,
           location: events[key].location.trim() || primaryLocation.trim(),
         })),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
-
-      for (const key of enabledEvents) {
-        const e = events[key];
-        if (!e.date) continue;
-        const eventRef = fsDoc(collection(weddingRef, 'events'));
-        batch.set(eventRef, {
-          weddingId: weddingRef.id,
-          eventType: key,
-          customLabel: null,
-          eventDate: Timestamp.fromDate(e.date),
-          startTime: e.startTime,
-          endTime: e.endTime,
-          location: e.location.trim() || primaryLocation.trim(),
-          locationCoords: null,
-          status: 'scheduled',
-          // Denormalized so rostered crew (who cannot read the wedding doc)
-          // can see the couple and contact the customer.
-          brideName: brideName.trim(),
-          groomName: groomName.trim(),
-          customerName: userDoc.name,
-          customerPhone: userDoc.phone,
-          brideSide: {
-            teamLeadId: null,
-            teamLeadName: null,
-            photographerIds: [],
-            photographerNames: [],
-            videographerIds: [],
-            videographerNames: [],
-          },
-          groomSide: {
-            teamLeadId: null,
-            teamLeadName: null,
-            photographerIds: [],
-            photographerNames: [],
-            videographerIds: [],
-            videographerNames: [],
-          },
-          quotedPrice: null,
-          photosDelivered: false,
-          videosDelivered: false,
-          notes: '',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      await batch.commit();
       try {
-        await callFn('notifyWeddingInquiry', { weddingId: weddingRef.id });
+        await callFn('notifyWeddingInquiry', { weddingId });
       } catch {
         /* inquiry is saved; studio ping is best-effort */
       }
       router.replace({
         pathname: '/(customer)/wedding-submitted',
-        params: { weddingId: weddingRef.id },
+        params: { weddingId },
       });
     } catch (err) {
       const e = err as { code?: string; message?: string };
@@ -700,6 +617,8 @@ function Step2({
 
             {checked && expandedEvent === key && (
               <View style={styles.eventInner}>
+                {key === 'other' && <TextInput accessibilityLabel="Other event name" placeholder="Name your special event" placeholderTextColor={COLORS.textTertiary} value={draft.customLabel} maxLength={120} onChangeText={v=>updateEvent(key,'customLabel',v)} style={styles.input}/>}
+                <ShootRequirements type={key} value={draft.serviceRequirements} onChange={v=>updateEvent(key,'serviceRequirements',v)} side={draft.coverageSide} onSideChange={v=>updateEvent(key,'coverageSide',v)}/>
                 <Text style={styles.fieldLabelSmall}>Date</Text>
                 <TouchableOpacity
                   onPress={() => openEventDate(key)}
@@ -755,6 +674,7 @@ function Step2({
         );
       })}
 
+      <HelpCard context="Help me choose services and prepare my wedding quotation"/>
       <SectionLabel text="DELIVERABLES" />
       {(
         [
@@ -860,7 +780,7 @@ function Step3({
               color={COLORS.accent}
             />
             <Text style={styles.reviewEventName}>
-              {WEDDING_EVENT_FULL_LABELS[k]}
+              {events[k].customLabel || WEDDING_EVENT_FULL_LABELS[k]}{'\n'}<Text style={styles.reviewSub}>{requirementsSummary(events[k].serviceRequirements)}{events[k].coverageSide ? ` · ${events[k].coverageSide} side` : ''}</Text>
             </Text>
             <Text style={styles.reviewEventDate}>
               {events[k].date ? formatDate(events[k].date!) : '—'}

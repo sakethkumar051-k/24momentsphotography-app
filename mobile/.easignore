@@ -8,6 +8,9 @@
 /product-review
 /design-handoff
 /output
+/tmp
+/docs
+/hyderabad-photography-prospects.md
 node_modules
 .expo
 dist
