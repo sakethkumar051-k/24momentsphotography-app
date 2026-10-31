@@ -3004,16 +3004,16 @@
     },
     {
       "file": "mobile/app/(auth)/login.tsx",
-      "line": 203,
+      "line": 212,
       "element": "TouchableOpacity",
       "trigger": "onPress",
-      "label": "",
+      "label": "{showPassword ? 'Hide password' : 'Show password'}",
       "handler": "{() => setShowPassword((p) => !p)}",
       "evidence": "source inventory; execution coverage is recorded separately in the audit report"
     },
     {
       "file": "mobile/app/(auth)/login.tsx",
-      "line": 219,
+      "line": 228,
       "element": "TouchableOpacity",
       "trigger": "onPress",
       "label": "\"Send password reset email\"",
@@ -3022,7 +3022,7 @@
     },
     {
       "file": "mobile/app/(auth)/login.tsx",
-      "line": 245,
+      "line": 254,
       "element": "GoldButton",
       "trigger": "onPress",
       "label": "\"Enter the studio\"",
@@ -3031,25 +3031,25 @@
     },
     {
       "file": "mobile/app/(auth)/login.tsx",
-      "line": 269,
+      "line": 280,
       "element": "TouchableOpacity",
       "trigger": "onPress",
-      "label": "",
+      "label": "\"Create account\"",
       "handler": "{() => router.push('/(auth)/register')}",
       "evidence": "source inventory; execution coverage is recorded separately in the audit report"
     },
     {
       "file": "mobile/app/(auth)/register.tsx",
-      "line": 264,
+      "line": 269,
       "element": "TouchableOpacity",
       "trigger": "onPress",
-      "label": "",
+      "label": "{`${opts.showState ? 'Hide' : 'Show'} ${label.toLowerCase()}`}",
       "handler": "{opts.toggleShow}",
       "evidence": "source inventory; execution coverage is recorded separately in the audit report"
     },
     {
       "file": "mobile/app/(auth)/register.tsx",
-      "line": 403,
+      "line": 408,
       "element": "GoldButton",
       "trigger": "onPress",
       "label": "\"Join the studio\"",
@@ -3058,10 +3058,10 @@
     },
     {
       "file": "mobile/app/(auth)/register.tsx",
-      "line": 429,
+      "line": 436,
       "element": "TouchableOpacity",
       "trigger": "onPress",
-      "label": "",
+      "label": "\"Sign in\"",
       "handler": "{() => router.back()}",
       "evidence": "source inventory; execution coverage is recorded separately in the audit report"
     },
