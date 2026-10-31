@@ -187,7 +187,8 @@ const formatRupees = (paise: number) =>
   new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(paise / 100);
 
 // ─── Visual helpers (design-aligned tones, avatars) ──────────
@@ -2855,6 +2856,7 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
 function PaymentsSummaryRow({ booking }: { booking: BookingRow }) {
   const { data: installments = [], isLoading, isError, refetch } = useBookingInstallments(booking.id);
   const total = contractTotalPaise(booking);
+  const hasQuote = total > 0 || ['sent', 'accepted', 'rejected', 'revised'].includes(booking.quotation?.status ?? 'draft');
   const received = booking.paymentStatus === 'paid' ? total : computeReceived({
     advance: booking.advance,
     installments,
@@ -2864,14 +2866,17 @@ function PaymentsSummaryRow({ booking }: { booking: BookingRow }) {
   const daysToEvent = eventDate
     ? Math.ceil((eventDate.getTime() - Date.now()) / 86400000)
     : null;
-  const dueLabel =
-    outstanding === 0
-      ? 'All paid'
-      : daysToEvent != null && daysToEvent < 0
-        ? `Overdue · ${Math.abs(daysToEvent)} days`
-        : daysToEvent != null
-          ? `Due in ${daysToEvent} days`
-          : 'Due TBD';
+  const dueLabel = !hasQuote
+    ? 'Quote pending'
+    : total === 0
+      ? 'No payment due'
+      : outstanding === 0
+        ? 'All paid'
+        : daysToEvent != null && daysToEvent < 0
+          ? `Overdue · ${Math.abs(daysToEvent)} days`
+          : daysToEvent != null
+            ? `Due in ${daysToEvent} days`
+            : 'Due TBD';
   if (isError) return <LoadError subject="payment totals" retry={() => { void refetch(); }} />;
   if (isLoading) return <p role="status" className="text-sm text-gray-400">Loading payment totals…</p>;
   return (
@@ -2902,7 +2907,7 @@ function PaymentsSummaryRow({ booking }: { booking: BookingRow }) {
             className="font-display font-semibold tracking-[-0.5px] tabular-nums"
             style={{ fontSize: 30, marginTop: 8, color: '#F5F2EA' }}
           >
-            {total ? formatRupees(total) : 'No quote'}
+            {hasQuote ? formatRupees(total) : 'No quote'}
           </div>
         </div>
         <div>
@@ -2935,7 +2940,7 @@ function PaymentsSummaryRow({ booking }: { booking: BookingRow }) {
             className="font-display font-semibold tracking-[-0.5px] tabular-nums"
             style={{ fontSize: 30, marginTop: 8, color: '#C9A84C' }}
           >
-            {formatRupees(outstanding)}
+            {hasQuote ? formatRupees(outstanding) : '—'}
           </div>
           <div className="text-[11px] mt-[4px]" style={{ color: '#C9A84C' }}>
             {dueLabel}

@@ -57,7 +57,7 @@ interface DashEvent {
 }
 
 
-const money = (value: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value / 100);
+const money = (value: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value / 100);
 export default function DashboardPage() {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin-dashboard-snapshot', 'v3'],
