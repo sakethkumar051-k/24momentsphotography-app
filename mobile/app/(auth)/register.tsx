@@ -243,6 +243,8 @@ export default function RegisterScreen() {
             <Text style={styles.phonePrefixText}>{opts.prefix}</Text>
           )}
           <TextInput
+            accessibilityLabel={label}
+            autoComplete={fieldKey === 'name' ? 'name' : fieldKey === 'email' ? 'email' : fieldKey === 'phone' ? 'tel' : 'new-password'}
             ref={opts.ref}
             style={[styles.input, { flex: 1 }]}
             placeholder={opts.placeholder}
@@ -261,6 +263,9 @@ export default function RegisterScreen() {
           />
           {opts.showToggle && (
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={`${opts.showState ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
+              disabled={loading}
               onPress={opts.toggleShow}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               style={styles.eyeButton}
@@ -315,7 +320,7 @@ export default function RegisterScreen() {
           <Text style={styles.kicker}>THE STUDIO</Text>
           <Text style={styles.welcomeText}>Join the studio</Text>
           <Text style={styles.subtitleText}>
-            Create an account to book sessions and follow cash payments.
+              Create an account to book sessions and follow your studio updates.
           </Text>
 
           {/* Full Name */}
@@ -426,6 +431,8 @@ export default function RegisterScreen() {
           {/* Login link */}
           <TouchableOpacity
             style={styles.loginRow}
+            accessibilityRole="link"
+            accessibilityLabel="Sign in"
             onPress={() => router.back()}
             disabled={loading}
           >

@@ -155,6 +155,9 @@ export default function LoginScreen() {
                       color={emailFocused ? COLORS.accent : COLORS.textTertiary}
                     />
                     <TextInput
+                      accessibilityLabel="Email"
+                      autoComplete="email"
+                      textContentType="username"
                       style={styles.input}
                       placeholder="you@example.com"
                       placeholderTextColor={COLORS.textTertiary}
@@ -186,6 +189,9 @@ export default function LoginScreen() {
                       color={passwordFocused ? COLORS.accent : COLORS.textTertiary}
                     />
                     <TextInput
+                      accessibilityLabel="Password"
+                      autoComplete="current-password"
+                      textContentType="password"
                       ref={passwordRef}
                       style={[styles.input, { flex: 1 }]}
                       placeholder="Enter your password"
@@ -200,6 +206,9 @@ export default function LoginScreen() {
                       onSubmitEditing={handleSignIn}
                     />
                     <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                      disabled={loading}
                       onPress={() => setShowPassword((p) => !p)}
                       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                       style={styles.eyeButton}
@@ -266,6 +275,8 @@ export default function LoginScreen() {
 
                 <TouchableOpacity
                   style={styles.registerRow}
+                  accessibilityRole="link"
+                  accessibilityLabel="Create account"
                   onPress={() => router.push('/(auth)/register')}
                   disabled={loading}
                 >
