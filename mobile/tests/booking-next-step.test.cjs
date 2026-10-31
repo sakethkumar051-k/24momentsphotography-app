@@ -29,3 +29,24 @@ test('sent quotation and cancelled booking keep their existing next actions', ()
   assert.equal(mod.exports.bookingNextStep({...booking,quotation:{status:'sent'}}, options).key, 'quote_sent');
   assert.equal(mod.exports.bookingNextStep({...booking,status:'cancelled',advance:{status:'requested'}}, options).action, null);
 });
+test('accepted zero-value quote unlocks progress and ignores stale payment reminders', () => {
+  const free = {...booking,quotation:{status:'accepted',totalAmount:0},advance:{status:'requested',amount:150008}};
+  const step = mod.exports.bookingNextStep(free, {...options,installments:[{status:'requested',amount:10000}]});
+  assert.equal(step.key,'studio_working');
+  assert.equal(step.action,null);
+  assert.equal(mod.exports.bookingDashboardUnlocked(free),true);
+});
+test('dashboard access follows paid status and accepted zero quotes without treating missing prices as free', () => {
+  assert.equal(typeof mod.exports.bookingDashboardUnlocked,'function');
+  assert.equal(mod.exports.bookingDashboardUnlocked({...booking,paymentStatus:'paid'}),true);
+  assert.equal(mod.exports.bookingDashboardUnlocked(booking),false);
+  assert.equal(mod.exports.bookingDashboardUnlocked({...booking,quotation:{status:'accepted'}}),false);
+  assert.equal(mod.exports.bookingDashboardUnlocked({...booking,quotation:{status:'sent',totalAmount:0}}),false);
+});
+test('free accepted booking payment summary does not claim cash received or request an advance', () => {
+  const { screenHarness } = require('./screen-harness.cjs');
+  const h=screenHarness('../app/(customer)/booking/[id]/index.tsx',{'../../../../lib/nextStep':mod.exports},['PaymentsSummary']);
+  h.render({booking:{...booking,quotation:{status:'accepted',totalAmount:0},advance:{status:'requested',amount:150008}},installments:[]},'PaymentsSummary');
+  assert.match(h.text(),/No payment due/);
+  assert.doesNotMatch(h.text(),/due now|cash received/i);
+});

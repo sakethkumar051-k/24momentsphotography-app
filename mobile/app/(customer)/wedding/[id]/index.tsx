@@ -67,7 +67,7 @@ import type {
 import { ALBUM_STAGE_LABELS } from '../../../../types';
 import { log } from '@/lib/log';
 import { useScreenLayout } from '../../../../lib/layout';
-import { eventStartMillis } from '../../../../lib/workflow';
+import { calendarDaysUntil, eventStartMillis } from '../../../../lib/workflow';
 
 function openMaps(place: string) {
   if (!place.trim()) return;
@@ -339,9 +339,7 @@ export default function WeddingDetailScreen() {
 
 function WeddingHero({ wedding }: { wedding: WeddingDocument }) {
   const date = wedding.weddingDate?.toDate?.() ?? null;
-  const days = date
-    ? Math.round((date.getTime() - Date.now()) / 86400000)
-    : null;
+  const days = calendarDaysUntil(date);
   return (
     <View style={styles.hero}>
       <LinearGradient

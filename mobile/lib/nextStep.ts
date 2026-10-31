@@ -79,6 +79,16 @@ function firstRequestedInstallment(
   return installments.find((i) => i.status === 'requested');
 }
 
+/** Only an explicitly accepted zero-total quote is free; missing prices are unknown. */
+export function bookingHasNoCharge(booking: BookingDocument): boolean {
+  return booking.quotation?.status === 'accepted' && booking.quotation.totalAmount === 0;
+}
+
+export function bookingDashboardUnlocked(booking: BookingDocument): boolean {
+  return !booking.quotation || booking.advance?.status === 'paid' ||
+    booking.paymentStatus === 'paid' || bookingHasNoCharge(booking);
+}
+
 /**
  * Single source of truth for "the one thing the customer should do next"
  * on a booking. Pure — no Firestore, no React.
@@ -114,7 +124,8 @@ export function bookingNextStep(
   const usesV2 = !!quotation;
   const qStatus = quotation?.status;
   const advanceStatus: AdvanceStatus = booking.advance?.status ?? 'not_requested';
-  const unlocked = !usesV2 || advanceStatus === 'paid' || booking.paymentStatus === 'paid';
+  const paymentCleared = booking.paymentStatus === 'paid' || bookingHasNoCharge(booking);
+  const unlocked = bookingDashboardUnlocked(booking);
 
   // ── V2 flow: quotation → advance → lifecycle ─────────────────
   if (usesV2 && !unlocked && qStatus !== 'accepted') {
@@ -171,7 +182,7 @@ export function bookingNextStep(
     };
   }
 
-  if (booking.paymentStatus === 'paid') {
+  if (paymentCleared) {
     // Fall through to lifecycle — cash has been recorded at the studio.
   } else if (!usesV2) {
     // ── Legacy flow (no quotation): direct balance payment ───────
@@ -192,7 +203,7 @@ export function bookingNextStep(
 
   // ── Unlocked lifecycle ───────────────────────────────────────
   const pendingInst =
-    booking.paymentStatus === 'paid'
+    paymentCleared
       ? undefined
       : firstRequestedInstallment(opts.installments ?? []);
   if (pendingInst) {

@@ -40,7 +40,7 @@ import CrewContactReveal from '../../../../components/CrewContactReveal';
 import LifecycleIndicator from '../../../../components/LifecycleIndicator';
 import FeedbackForm from '../../../../components/FeedbackForm';
 import ChangeRequestCard from '../../../../components/ChangeRequestCard';
-import { bookingNextStep } from '../../../../lib/nextStep';
+import { bookingDashboardUnlocked, bookingHasNoCharge, bookingNextStep } from '../../../../lib/nextStep';
 import { requirementsSummary } from '../../../../lib/shoot-catalogue';
 import { serviceTypeLabel } from '../../../../lib/serviceTypeLabel';
 import {
@@ -282,7 +282,7 @@ export default function BookingDetailsScreen() {
   const quotationStatus = quotation?.status;
   const advanceStatus = advance?.status ?? 'not_requested';
   const usesV2Flow = !!quotation;
-  const dashboardUnlocked = !usesV2Flow || advanceStatus === 'paid';
+  const dashboardUnlocked = bookingDashboardUnlocked(booking);
 
   const nextStep = bookingNextStep(booking, {
     installments,
@@ -840,6 +840,7 @@ function PaymentsSummary({
 }) {
   const usesV2 = !!booking.quotation;
   const fullyPaid = booking.paymentStatus === 'paid';
+  const noCharge = bookingHasNoCharge(booking);
   const total = booking.quotation?.totalAmount ?? booking.price ?? null;
   const advance = booking.advance;
   const advancePaid = (usesV2 && advance?.status === 'paid') || fullyPaid;
@@ -863,9 +864,11 @@ function PaymentsSummary({
     <Card style={styles.sectionCard}>
       <Text style={styles.sectionLabel}>PAYMENTS</Text>
       <StudioUpiDetails />
-      {fullyPaid && (
+      {noCharge ? (
+        <Text style={styles.paymentSuccessText}>No payment due</Text>
+      ) : fullyPaid ? (
         <Text style={styles.paymentSuccessText}>✓ Paid in full — cash received at the studio</Text>
-      )}
+      ) : null}
 
       {total != null && (
         <>
@@ -890,7 +893,7 @@ function PaymentsSummary({
         </>
       )}
 
-      {!advancePaid && usesV2 && advance && (
+      {!noCharge && !advancePaid && usesV2 && advance && (
         <View style={styles.payStatusRow}>
           <Text style={styles.payStatusTitle}>
             Advance{advance.percentage != null ? ` (${advance.percentage}%)` : ''}
@@ -931,7 +934,7 @@ function PaymentsSummary({
         </>
       )}
 
-      {installments.length > 0 && (
+      {!noCharge && installments.length > 0 && (
         <View style={{ marginTop: 6 }}>
           {installments.map((inst) => (
             <View key={inst.id} style={styles.installmentRow}>
