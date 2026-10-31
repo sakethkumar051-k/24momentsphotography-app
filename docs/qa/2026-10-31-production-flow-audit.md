@@ -8,10 +8,12 @@ The generated `2026-10-31-flow-inventory.json` inventories 127 TSX source files,
 
 | Verification | Evidence and scope |
 |---|---|
-| Integrated preflight | All three TypeScript projects pass; 254 admin and 57 mobile tests pass; source audit passes. Emulator-only cases also run separately below. |
+| Integrated preflight | All three TypeScript projects pass; 255 admin and 58 mobile tests pass; source audit passes. Emulator-only cases also run separately below. |
 | Real Firestore emulator | Seven permission/concurrency integration tests pass, no skips. Unique demo projects; no live studio records modified. |
 | Web layout/navigation | Eleven main pages plus eleven booking/wedding tab states at 320, 390 and 1440 pixels: 66 checks. This verifies actual navigation and bounds, not every mutation. |
 | Web form actions | Nine groups: equipment creation/checkout, crew editing, exact-paise freelancer cost, leave decision, settings validation/plain UPI, two CSV downloads and calendar navigation. Eight API writes intercepted; failed saves retain the appropriate draft and retry identity. |
+| Full API + browser lifecycle | Real Auth/Firestore emulators and Next API: certificate issue/download/ownership denial, assignment, work start/retry/complete, release/retry without duplicate alerts, then phone-page account deletion and stale-token denial all pass. |
+| Additional client workflows | Shoot quantities at 320/390/768/1440, failed-save retry identity, disk/folder add/edit/search/archive/register/retry and booking storage linkage pass using intercepted writes. |
 | Keyboard/recovery | Customer dialog, navigation, command search, phone notification bounds; listener failures, retry actions, modal focus and Escape coverage. |
 | Card-level bounds | Booking/wedding money at 320/390/768/1440; delivery stat and production rows at those widths. Also checks the booking headline includes paid installments. |
 | Mobile actions | Real screen functions executed with deterministic native/network boundaries: signup profile race, account cache isolation, logout persistence, quotation version, gallery authorization, work sessions, chat drafts, notifications, media sharing/saving errors and listener recovery. These are not physical-device runs. |
@@ -37,6 +39,7 @@ All browser mutation tests target localhost and intercept API writes. Direct Fir
 | Small cards clipped amounts and compressed production columns. | Adaptive money/stat cards and labeled mobile production rows; tests inspect text inside cards. |
 | Several controls silently failed or showed false empty states. | Inline errors, retries, busy guards, explicit labels, dialog focus management and accurate action feedback. |
 | Deletion left associated personal data and could lose cloud-cleanup work. | Associated data removed/anonymized, durable media cleanup retries, legacy deletion upgrades and explicit retained-record criteria. |
+| Public deletion could accept an SSR checkbox click before its handlers attached; local iOS Firebase file targeted an old bundle. | Form waits for hydration; canonical registered Firebase config matches EAS; config rejects mismatched bundle IDs before building. |
 | Store icon/permissions/runtime and privacy copy did not match actual behavior. | Opaque branded 1024px icon, reduced permissions, fingerprint OTA compatibility, visible legal links and accurate plain-UPI/provider/deletion disclosures. |
 
 The upload-dismiss regression was demonstrated failing before the guard and passing after it. Clipped currency and the inconsistent 20%/50% payment headline were similarly reproduced before their fixes. Other subsystem regressions are documented in their committed tests.

@@ -44,6 +44,13 @@ module.exports = ({ config = appJson.expo } = {}) => {
     expo.ios?.googleServicesFile,
     './GoogleService-Info.plist',
   );
+  if (iosGoogleServices && fs.existsSync(iosGoogleServices)) {
+    const plist = fs.readFileSync(iosGoogleServices, 'utf8');
+    const bundleId = plist.match(/<key>BUNDLE_ID<\/key>\s*<string>([^<]+)<\/string>/)?.[1];
+    if (!bundleId || bundleId !== expo.ios?.bundleIdentifier) {
+      throw new Error('Firebase iOS configuration must match the app bundle identifier. Fetch the registered GoogleService-Info.plist before building.');
+    }
+  }
   return {
       ...expo,
       runtimeVersion: expo.runtimeVersion || { policy: 'fingerprint' },

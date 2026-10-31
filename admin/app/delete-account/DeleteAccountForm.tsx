@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getApps, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, initializeAuth, inMemoryPersistence, getAuth, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'firebase/auth';
 import { clientAuth } from '@/lib/firebase-client';
@@ -18,6 +18,8 @@ function accountAuth() {
 }
 
 export default function DeleteAccountForm() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => { setReady(true); }, []);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmed, setConfirmed] = useState(false);
@@ -28,7 +30,7 @@ export default function DeleteAccountForm() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!confirmed || busy) return;
+    if (!ready || !confirmed || busy) return;
     setBusy(true); setMessage('');
     try {
       const auth = accountAuth();
@@ -67,10 +69,10 @@ export default function DeleteAccountForm() {
   return <form onSubmit={submit} className="space-y-5 rounded-xl border border-white/15 bg-white/5 p-6">
     <h2 className="text-xl font-semibold">Confirm account deletion</h2>
     {message && <p role="status" className="rounded-lg border border-gold/30 p-3 text-sm">{message}</p>}
-    <div><label htmlFor="deletion-email" className="block text-sm">Account email</label><input id="deletion-email" className="input-base mt-1 w-full" type="email" autoComplete="username" value={email} onChange={event => { setEmail(event.target.value); setRetryToken(null); }} required disabled={busy} /></div>
-    {!retryToken && <div><label htmlFor="deletion-password" className="block text-sm">Password</label><input id="deletion-password" className="input-base mt-1 w-full" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required disabled={busy} /></div>}
-    <label className="flex items-start gap-3 text-sm"><input className="mt-2" type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={busy} required /><span>I understand that my sign-in and profile will be permanently deleted and I will lose app access.</span></label>
-    <button className="btn-primary w-full" type="submit" disabled={busy || !confirmed}>{busy ? 'Deleting account…' : retryToken ? 'Retry deletion' : 'Permanently delete my account'}</button>
-    <button className="text-sm text-gold underline" type="button" disabled={busy} onClick={() => { void resetPassword(); }}>Reset password</button>
+    <div><label htmlFor="deletion-email" className="block text-sm">Account email</label><input id="deletion-email" className="input-base mt-1 w-full" type="email" autoComplete="username" value={email} onChange={event => { setEmail(event.target.value); setRetryToken(null); }} required disabled={busy || !ready} /></div>
+    {!retryToken && <div><label htmlFor="deletion-password" className="block text-sm">Password</label><input id="deletion-password" className="input-base mt-1 w-full" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required disabled={busy || !ready} /></div>}
+    <label className="flex items-start gap-3 text-sm"><input className="mt-2" type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={busy || !ready} required /><span>I understand that my sign-in and profile will be permanently deleted and I will lose app access.</span></label>
+    <button className="btn-primary w-full" type="submit" disabled={busy || !ready || !confirmed}>{busy ? 'Deleting account…' : retryToken ? 'Retry deletion' : 'Permanently delete my account'}</button>
+    <button className="text-sm text-gold underline" type="button" disabled={busy || !ready} onClick={() => { void resetPassword(); }}>Reset password</button>
   </form>;
 }
