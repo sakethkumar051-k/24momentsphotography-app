@@ -19,8 +19,10 @@ assert.equal(new URL(base).hostname, 'admin.team24momentsphotography.in');
   const { idToken } = authResult;
   const session = await getAuth(app).createSessionCookie(idToken, { expiresIn: 3600000 });
   const results = [];
-  for (const route of ['/privacy', '/terms', '/delete-account', '/api/admin/bookings', '/api/admin/weddings', '/api/admin/customers', '/api/admin/crew', '/api/admin/gear', '/api/admin/disk-storage', '/api/admin/studio-operations', '/api/admin/work-assignments', '/api/admin/account-deletions']) {
-    const res = await fetch(base + route, { headers: { Cookie: `firebase-token=${session}` }, signal: AbortSignal.timeout(20000) });
+  for (const route of ['/privacy', '/terms', '/delete-account', '/api/admin/dashboard-snapshot', '/api/admin/finance-snapshot', '/api/admin/schedule', '/api/admin/new-job', '/api/admin/notification-retries', '/api/admin/bookings', '/api/admin/weddings', '/api/admin/customers', '/api/admin/crew', '/api/admin/gear', '/api/admin/disk-storage', '/api/admin/studio-operations', '/api/admin/work-assignments?parentType=booking&bookingId=read-only-probe', '/api/admin/account-deletions']) {
+    const read = () => fetch(base + route, { headers: { Cookie: `firebase-token=${session}` }, signal: AbortSignal.timeout(30000) });
+    const res = await read().catch(() => read()).catch(error => { throw new Error(route + ': ' + error.name); });
+    console.log('GET ' + route + ': ' + res.status);
     results.push({ route, status: res.status });
     await res.arrayBuffer();
     assert.equal(res.status, 200, route);

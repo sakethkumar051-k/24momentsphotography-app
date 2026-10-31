@@ -4,7 +4,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const ts = require('typescript');
 const root = path.resolve(__dirname, '../..');
-const files = execFileSync('rg', ['--files', 'admin/app', 'admin/components', 'mobile/app', 'mobile/components'], { cwd: root, encoding: 'utf8' }).trim().split('\n').filter(file => file.endsWith('.tsx'));
+const files = execFileSync('rg', ['--files', 'admin/app', 'admin/components', 'mobile/app', 'mobile/components'], { cwd: root, encoding: 'utf8' }).trim().split('\n').filter(file => file.endsWith('.tsx')).sort();
 const routes = files.filter(file => file.startsWith('admin/app/') ? file.endsWith('/page.tsx') : file.startsWith('mobile/app/') && !file.endsWith('_layout.tsx'));
 const actions = [];
 for (const file of files) {

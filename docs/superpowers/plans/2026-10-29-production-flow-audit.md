@@ -48,14 +48,16 @@
 
 - [x] Verify current official Apple, Google and Expo requirements, generated native permissions, SDK targets, identifiers, privacy declarations and signing setup.
 - [x] Repair concrete configuration/asset issues and prepare accurate store metadata and owner-dependent submission requirements.
-- [ ] Produce Android APK/AAB and iOS build artifacts when credentials allow, recording exact source revisions and any build failures.
+- [x] Produce Android APK/AAB and iOS build artifacts when credentials allow, recording exact source revisions and any build failures.
 
 ## Task 5 — Integrated release verification
 
 - [x] Run TypeScript, meaningful unit/API/rules regressions, source audits and production builds.
 - [ ] Review the final diff and retest the full cross-role lifecycle after integration.
-- [ ] Push and deploy the verified revision and rules; check production read-only endpoints and report remaining external/device/store gates accurately.
+- [x] Push and deploy the verified revision and rules; check production read-only endpoints and report remaining external/device/store gates accurately.
 
 ## Measured status — 31 October 2026
 
 See `docs/qa/2026-10-31-production-flow-audit.md` for executed coverage. The source inventory is complete; all 537 source actions are not individually runtime-verified. Broad mutation/native acceptance tasks stay open where evidence is incomplete. Native store credentials, physical devices and photo-cloud configuration remain external gates. Release/build results are recorded separately.
+
+Native simulator build succeeded, compiled configuration inspected, and simctl install/launch succeeded. Interactive native verification is pending manual Mac unlock (computer-use tool reported locked). Signed iOS production is blocked by absent Apple distribution credentials. See `docs/qa/2026-10-31-release.md`.

@@ -32,4 +32,4 @@ Customer login should not ask for location. Android 13+ does not need broad medi
 
 ## Submission gate
 
-Read `docs/qa/2026-10-29-store-readiness.md` and `docs/store/privacy-data-inventory.md`. Verify the live legal pages match the submitted binary and actual deletion behavior. Do not seed or delete production accounts just to complete this checklist. The reviewed APK with version code 13 predates the native configuration fixes and is an internal QA artifact, not the final store AAB or iOS archive.
+Read `docs/qa/2026-10-29-store-readiness.md` and `docs/store/privacy-data-inventory.md`. Verify the live legal pages match the submitted binary and actual deletion behavior. Do not seed or delete production accounts just to complete this checklist. See `docs/qa/2026-10-31-release.md` for the inspected version-code-15 internal APK, version-code-14 store AAB and iOS build outcome. Internal/simulator builds do not establish store acceptance.
