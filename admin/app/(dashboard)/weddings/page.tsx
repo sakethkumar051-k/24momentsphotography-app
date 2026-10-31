@@ -1,4 +1,6 @@
 'use client';
+
+import { useDialog } from '@/hooks/useDialog';
 import ShootRequirements from '@/components/ShootRequirements';
 import QuotePreview from '@/components/QuotePreview';
 import { EVENT_LABELS as CATALOGUE_EVENTS, requirementsSummary, type ServiceRequirements, type CoverageSide } from '@/lib/shoot-catalogue';
@@ -1672,6 +1674,7 @@ function EventEditorModal({
   const [location, setLocation] = useState<string>(event?.location ?? '');
   const [notes, setNotes] = useState<string>(event?.notes ?? '');
   const [saving, setSaving] = useState(false);
+  const dialog = useDialog(() => { if (!saving) onClose(); });
 
   const canSave =
     !saving &&
@@ -1706,7 +1709,7 @@ function EventEditorModal({
         className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
         onClick={onClose}
       />
-      <div role="dialog" aria-modal="true" aria-labelledby="function-editor-title" aria-describedby="function-editor-help" className="wedding-function-editor fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-24px)] max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="function-editor-title" aria-describedby="function-editor-help" className="wedding-function-editor fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-24px)] max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
           <h3 id="function-editor-title" className="text-sm font-semibold text-[#F5F2EA]">
             {isEdit ? 'Edit function' : 'Add function'}
@@ -2398,7 +2401,7 @@ function PaymentsTab({
         }}
       >
         <div
-          className="grid"
+          className="grid studio-money-grid"
           style={{
             padding: '20px 24px',
             gridTemplateColumns: 'repeat(3, 1fr)',
@@ -3006,6 +3009,7 @@ function TeamAssignModal({
     current.videographerIds ?? [],
   );
   const [saving, setSaving] = useState(false);
+  const dialog = useDialog(() => { if (!saving) onClose(); });
   const [error, setError] = useState<string | null>(null);
 
   function togglePhoto(uid: string) {
@@ -3047,7 +3051,7 @@ function TeamAssignModal({
         onClick={onClose}
       />
       <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-        <div role="dialog" aria-modal="true" aria-labelledby="team-assign-title" className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="team-assign-title" className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-lg max-h-[90dvh] overflow-y-auto">
           <div className="flex items-center justify-between px-6 h-14 border-b border-[#2A2A3A] sticky top-0 bg-[#121214]">
             <div>
               <h3 id="team-assign-title" className="text-[#F5F2EA] font-semibold">
@@ -3284,7 +3288,10 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   useEffect(() => {
+    setLoadError(false);
     const q = query(
       collection(clientDb, 'weddings', wedding.id, 'messages'),
       orderBy('sentAt', 'asc'),
@@ -3297,9 +3304,9 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
         () => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }),
         80,
       );
-    });
+    }, () => setLoadError(true));
     return () => unsub();
-  }, [wedding.id]);
+  }, [wedding.id, loadAttempt]);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -3309,14 +3316,15 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
       return;
     }
     setError(null);
+    const msg = text.trim();
     setSending(true);
     try {
       await callFn('sendStudioMessage', {
         parentType: 'wedding',
         parentId: wedding.id,
-        text: text.trim(),
+        text: msg,
       });
-      setText('');
+      setText(current => current.trim() === msg ? '' : current);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not send');
     } finally {
@@ -3353,6 +3361,7 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
         alignItems: 'start',
       }}
     >
+      {loadError && <div role="alert" className="p-3 text-sm text-red-300">Could not load messages. <button type="button" className="underline" onClick={() => setLoadAttempt(value => value + 1)}>Try again</button></div>}
       {/* LEFT — chat panel */}
       <div
         className="flex flex-col"
@@ -3548,7 +3557,8 @@ function WeddingChatTab({ wedding }: { wedding: WeddingDocument }) {
         >
           <input
             type="text"
-            value={text}
+            maxLength={2000}
+          value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={`Message ${wedding.brideName} & ${wedding.groomName}…`}
             className="flex-1 outline-none"

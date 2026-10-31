@@ -274,6 +274,11 @@ service cloud.firestore {
     // team-lead logs use the more general `submittedByUid`. Both are allowed
     // and the submitter must be the authed user.
     match /workLogs/{logId} {
+      // Crew start transactions use an own-UID deterministic key to recover
+      // across reinstalls/retries. Reading a missing own key reveals no log.
+      allow get: if isTeamMember()
+        && logId.split('__wedding__')[0] == request.auth.uid
+        && !exists(/databases/$(database)/documents/workLogs/$(logId));
       allow read: if isActiveUser() && (
         isAdmin()
         || (

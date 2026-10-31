@@ -17,6 +17,11 @@ export const r2Client = new S3Client({
 export const BUCKET = process.env.R2_BUCKET_NAME!;
 export const R2_PUBLIC_URL = process.env.R2_PUBLIC_URL!;
 
+export function mediaStorageConfigured(): boolean {
+  return ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET_NAME', 'R2_PUBLIC_URL']
+    .every(key => Boolean(process.env[key]?.trim()));
+}
+
 /** Photos up to 50MB; wedding films up to 2GB. */
 export const MAX_UPLOAD_BYTES: Record<'image' | 'video' | 'pdf' | 'other', number> = {
   image: 50 * 1024 * 1024,

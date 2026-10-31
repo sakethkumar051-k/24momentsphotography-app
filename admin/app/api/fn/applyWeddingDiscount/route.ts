@@ -5,7 +5,6 @@ import { defineFn, FnError } from '@/lib/api-fn';
 import { sendPushNotification } from '@/lib/notifications';
 import {
   computeDiscount,
-  discountConsistentWithAdvance,
 } from '@/lib/payment-math';
 
 /**
@@ -26,7 +25,8 @@ const Schema = z
 export const POST = defineFn(
   async (ctx, input) => {
     const ref = adminDb.collection('weddings').doc(input.weddingId);
-    const snap = await ref.get();
+    const outcome = await adminDb.runTransaction(async transaction => {
+    const snap = await transaction.get(ref);
     if (!snap.exists) throw new FnError('Wedding not found', 404);
     const wedding = snap.data()!;
 
@@ -55,15 +55,16 @@ export const POST = defineFn(
     }
     const { discountPaise: discountAmount, newTotalPaise: newTotal } = result;
 
-    const advancePaid: number =
-      wedding.advance?.status === 'paid'
-        ? wedding.advance.paidAmount ?? 0
-        : 0;
-    if (!discountConsistentWithAdvance(newTotal, advancePaid)) {
-      throw new FnError(
-        'Discount would make the new total smaller than the advance already paid. Refund the advance first or apply a smaller discount.',
-        409,
-      );
+    const installments = await transaction.get(adminDb.collection('installments').where('weddingId', '==', input.weddingId));
+    const advance = wedding.advance;
+    const scheduledAdvance = advance?.status === 'paid' ? (advance.paidAmount ?? advance.amount ?? 0)
+      : ['requested', 'pending'].includes(advance?.status) ? (advance.amount ?? 0) : 0;
+    const scheduled = installments.docs.reduce((sum, doc) => {
+      const installment = doc.data();
+      return ['paid', 'requested', 'pending'].includes(installment.status) ? sum + (installment.amount ?? 0) : sum;
+    }, scheduledAdvance);
+    if (newTotal < scheduled) {
+      throw new FnError('Discount would make the new total smaller than payments already paid or scheduled. Settle or revise the payment schedule before applying this discount.', 409);
     }
 
     const auditEntry = {
@@ -76,7 +77,7 @@ export const POST = defineFn(
       appliedAt: Timestamp.now(),
     };
 
-    await ref.update({
+    transaction.update(ref,{
       'quotation.discount': {
         amountPaise: discountAmount,
         reason: input.reason,
@@ -88,9 +89,13 @@ export const POST = defineFn(
       updatedAt: FieldValue.serverTimestamp(),
     });
 
+    return { customerId: wedding.customerId, preDiscount, discountAmount, newTotal };
+    });
+    const { preDiscount, discountAmount, newTotal } = outcome;
+
     const rupees = (newTotal / 100).toLocaleString('en-IN');
     await sendPushNotification(
-      wedding.customerId,
+      outcome.customerId,
       'Discount applied',
       `Your wedding package total is now ₹${rupees}. Reason: ${input.reason}`,
       { type: 'discount_applied', weddingId: input.weddingId },

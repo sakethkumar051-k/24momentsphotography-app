@@ -1,5 +1,5 @@
 import 'react-native-gesture-handler';
-import { notificationStorageKey } from '../lib/notification-storage';
+import { notificationStorageKey, serializeNotificationUpdate } from '../lib/notification-storage';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import '../lib/firebase';
 import React, { useEffect, useRef } from 'react';
@@ -7,7 +7,6 @@ import { View, Animated, StyleSheet, Easing } from 'react-native';
 import BrandLogo from '../components/branding/BrandLogo';
 import { Stack, router as globalRouter } from 'expo-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import * as Linking from 'expo-linking';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   useFonts,
@@ -117,41 +116,13 @@ function RootLayoutInner() {
   const { online, checking, refresh } = useNetworkStatus();
 
   useEffect(() => {
-    void applyOtaIfAvailable();
-  }, []);
+    // Booking/detail query keys may be shared across sessions. Clear their
+    // data before a new account's profile finishes loading.
+    queryClient.clear();
+  }, [user?.uid]);
 
   useEffect(() => {
-    const subscription = Linking.addEventListener('url', ({ url }) => {
-      if (!url.includes('payment-success')) return;
-      const parsed = Linking.parse(url);
-      const qp = parsed.queryParams ?? {};
-      const type = typeof qp.type === 'string' ? qp.type : undefined;
-      const weddingId =
-        typeof qp.weddingId === 'string' ? qp.weddingId : undefined;
-      const bookingId =
-        typeof qp.bookingId === 'string' ? qp.bookingId : undefined;
-
-      if (
-        (type === 'wedding_advance' || type === 'wedding_installment') &&
-        weddingId
-      ) {
-        queryClient.invalidateQueries({ queryKey: ['wedding', weddingId] });
-        queryClient.invalidateQueries({ queryKey: ['weddings'] });
-        try {
-          globalRouter.push(`/(customer)/wedding/${weddingId}`);
-        } catch {
-          /* ignore */
-        }
-      } else if (bookingId) {
-        queryClient.invalidateQueries({ queryKey: ['booking', bookingId] });
-        try {
-          globalRouter.push(`/(customer)/booking/${bookingId}`);
-        } catch {
-          /* ignore */
-        }
-      }
-    });
-    return () => subscription.remove();
+    void applyOtaIfAvailable();
   }, []);
 
   useEffect(() => {
@@ -258,20 +229,27 @@ function RootLayoutInner() {
 
         unsubscribe = messaging.onMessage(m, async (remoteMessage) => {
           if (!active) return;
-          const storageKey = notificationStorageKey(ASYNC_STORAGE_KEYS.notifications, uid);
-          const raw = await AsyncStorage.getItem(storageKey);
-          const existing: StoredNotification[] = raw ? JSON.parse(raw) : [];
           const data = (remoteMessage.data ?? {}) as Record<string, string>;
           const newNotif: StoredNotification = {
-            id: Date.now().toString(),
+            id: remoteMessage.messageId || `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
             title: remoteMessage.notification?.title ?? '',
             body: remoteMessage.notification?.body ?? '',
             data,
             receivedAt: new Date().toISOString(),
             read: false,
           };
-          const updated = [newNotif, ...existing].slice(0, MAX_NOTIFICATIONS);
-          await AsyncStorage.setItem(storageKey, JSON.stringify(updated));
+          try {
+            await serializeNotificationUpdate(uid, async () => {
+              if (!active) return;
+              const storageKey = notificationStorageKey(ASYNC_STORAGE_KEYS.notifications, uid);
+              const raw = await AsyncStorage.getItem(storageKey);
+              let existing: StoredNotification[] = [];
+              try { const parsed = raw ? JSON.parse(raw) : []; existing = Array.isArray(parsed) ? parsed : []; } catch { /* replace a corrupted local queue */ }
+              if (!active) return;
+              const updated = [newNotif, ...existing.filter(item => item.id !== newNotif.id)].slice(0, MAX_NOTIFICATIONS);
+              await AsyncStorage.setItem(storageKey, JSON.stringify(updated));
+            });
+          } catch { /* The banner still delivers this update if device storage fails. */ }
           if (!active) return;
           emitInAppBanner({
             id: newNotif.id,

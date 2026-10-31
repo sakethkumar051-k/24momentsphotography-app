@@ -54,7 +54,7 @@ function AnimatedGlassCard({ delay, intensity, style, children }: AnimatedGlassC
 
 export default function BookScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ serviceType?: string }>();
+  const params = useLocalSearchParams<{ serviceType?: string | string[] }>();
   const { userDoc } = useAuth();
   
   const [step, setStep] = useState(1);
@@ -95,7 +95,14 @@ export default function BookScreen() {
       // Book is a hidden tab — the screen often stays mounted, so always clear
       // event/location fields when the user opens this flow again.
       resetBookingFields();
-      const st = (params.serviceType as ServiceType) || null;
+      const requested = Array.isArray(params.serviceType) ? params.serviceType[0] : params.serviceType;
+      if (requested === 'wedding') {
+        setServiceType(null);
+        setStep(1);
+        router.replace('/(customer)/wedding-inquiry');
+        return;
+      }
+      const st = SERVICES.includes(requested as ServiceType) ? requested as ServiceType : null;
       setServiceType(st);
       setStep(st ? 2 : 1);
     }, [params.serviceType, resetBookingFields])

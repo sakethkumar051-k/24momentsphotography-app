@@ -62,6 +62,12 @@ export const POST = defineFn(
         throw new FnError(input.parentType === 'booking' ? 'Booking not found' : 'Wedding not found', 404);
       }
       const parent = parentSnap.data()!;
+      if (['cancelled', 'declined'].includes(parent.status)) {
+        throw new FnError('This job is cancelled or declined. Review its cancellation settlement with the studio.', 409);
+      }
+      if (input.parentType === 'booking' && parent.paymentStatus === 'paid') {
+        throw new FnError('This booking is already fully paid', 409);
+      }
       const installmentSnap = installmentRef && input.target === 'installment'
         ? await tx.get(installmentRef)
         : null;
@@ -131,6 +137,9 @@ export const POST = defineFn(
         const installmentsPaid = bookingInstallments?.docs
           .filter((doc) => doc.data().status === 'paid')
           .reduce((sum, doc) => sum + (doc.data().amount ?? 0), 0) ?? 0;
+        if (bookingInstallments?.docs.some(doc => ['requested', 'pending'].includes(doc.data().status))) {
+          throw new FnError('Record the scheduled installments before settling the remaining balance', 409);
+        }
         const due = total - advancePaid - installmentsPaid;
         if (!Number.isSafeInteger(total) || total <= 0 || !Number.isSafeInteger(due) || due <= 0) {
           throw new FnError('No quoted balance is due on this booking');

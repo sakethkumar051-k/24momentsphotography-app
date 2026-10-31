@@ -40,7 +40,9 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 export default function BookingConfirmedScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ bookingId: string; serviceType: string; eventDate: string }>();
+  const raw = useLocalSearchParams<{ bookingId?: string | string[]; serviceType?: string | string[]; eventDate?: string | string[] }>();
+  const param = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
+  const params = { bookingId: param(raw.bookingId), serviceType: param(raw.serviceType), eventDate: param(raw.eventDate) };
 
   const circleScale = useRef(new Animated.Value(0)).current;
   const strokeOffset = useRef(new Animated.Value(60)).current;
@@ -91,13 +93,13 @@ export default function BookingConfirmedScreen() {
 
   const formattedBookingId = params.bookingId
     ? params.bookingId.substring(0, 8).toUpperCase()
-    : 'TR6VX9Q1';
+    : null;
 
   let dateString = 'TBD';
   if (params.eventDate) {
     try {
       const d = new Date(params.eventDate);
-      dateString = d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' });
+      if (Number.isFinite(d.getTime())) dateString = d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' });
     } catch (e) {}
   }
 
@@ -145,14 +147,14 @@ export default function BookingConfirmedScreen() {
 
             <StaggerFadeIn delay={400} duration={500} offsetY={12}>
               <Text style={styles.subtitle}>
-                The studio is reviewing your date. You will see the next step here — including when to bring cash.
+                The studio is reviewing your date. Your quotation and the next steps will appear here.
               </Text>
             </StaggerFadeIn>
           </View>
 
           <StaggerFadeIn delay={500} duration={480} offsetY={18} style={styles.referenceCard}>
             <Text style={styles.referenceLabel}>BOOKING REFERENCE</Text>
-            <Text style={styles.referenceId}>#{formattedBookingId}</Text>
+            <Text style={styles.referenceId}>{formattedBookingId ? `#${formattedBookingId}` : 'Not available'}</Text>
 
             <View style={styles.divider} />
 
@@ -188,8 +190,8 @@ export default function BookingConfirmedScreen() {
                 <Text style={styles.stepNumber}>2</Text>
               </View>
               <View style={styles.stepTextContainer}>
-                <Text style={styles.stepHeading}>Photographer assigned</Text>
-                <Text style={styles.stepDescription}>You'll get a push notification</Text>
+                <Text style={styles.stepHeading}>Review your quotation</Text>
+                <Text style={styles.stepDescription}>Accept the price and arrange the advance with the studio</Text>
               </View>
             </View>
 
@@ -198,8 +200,8 @@ export default function BookingConfirmedScreen() {
                 <Text style={styles.stepNumber}>3</Text>
               </View>
               <View style={styles.stepTextContainer}>
-                <Text style={styles.stepHeading}>Pay the studio in cash</Text>
-                <Text style={styles.stepDescription}>There is no online payment in the app</Text>
+                <Text style={styles.stepHeading}>Get ready for your shoot</Text>
+                <Text style={styles.stepDescription}>After confirmation, your crew and shoot updates appear in the app</Text>
               </View>
             </View>
           </StaggerFadeIn>

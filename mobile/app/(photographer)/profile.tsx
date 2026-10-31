@@ -16,7 +16,6 @@ import { fetchCrewHistory } from '../../lib/crew-history';
 import { StaggerFadeIn } from '../../components/auth/AuthEntrance';
 import { doc, updateDoc, serverTimestamp, collection, query, where, getCountFromServer } from 'firebase/firestore';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -45,14 +44,14 @@ export default function PhotographerProfileScreen() {
   }, [editing, userDoc?.name, userDoc?.phone]);
 
   const { data: history, isError: historyError, refetch: refreshHistory } = useQuery({
-    queryKey: ['crew-history', userDoc?.uid, userDoc?.role],
-    queryFn: () => fetchCrewHistory(userDoc!.uid, userDoc!.role),
+    queryKey: ['crew-history', userDoc?.uid, userDoc?.role, userDoc?.capabilities?.join(',')],
+    queryFn: () => fetchCrewHistory(userDoc!.uid, userDoc!.role, userDoc!.capabilities),
     enabled: !!userDoc?.uid,
   });
   useFocusEffect(useCallback(() => { if (userDoc?.uid) void refreshHistory(); }, [userDoc?.uid, refreshHistory]));
   const totalJobs = historyError || !history ? '—' : history.length;
 
-  const { data: certsCount = 0 } = useQuery({
+  const { data: certsCount, isError: certificatesError } = useQuery({
     queryKey: ['photographer-certs-count', userDoc?.uid],
     queryFn: async () => {
       if (!userDoc?.uid) return 0;
@@ -118,12 +117,11 @@ export default function PhotographerProfileScreen() {
         style: 'destructive',
         onPress: async () => {
           try {
-            await AsyncStorage.removeItem(ASYNC_STORAGE_KEYS.notifications);
-            await AsyncStorage.clear();
             await signOutAndClearPush();
             router.replace('/(auth)/login');
           } catch (e) {
             log.info('Error logging out', e);
+            Alert.alert('Could not sign out', 'Check your connection and try again.');
           }
         },
       },
@@ -173,7 +171,7 @@ export default function PhotographerProfileScreen() {
             <Text style={styles.statLabel}>Avg Rating</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={styles.statNumber}>{certsCount}</Text>
+            <Text style={styles.statNumber}>{certificatesError || certsCount === undefined ? '—' : certsCount}</Text>
             <Text style={styles.statLabel}>Certs</Text>
           </View>
         </View>

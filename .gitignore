@@ -61,3 +61,4 @@ yarn-error.log*
 admin/.next-redesign/
 admin/.next-release-check/
 admin/.next-release-qa/
+admin/.next-flow-audit/

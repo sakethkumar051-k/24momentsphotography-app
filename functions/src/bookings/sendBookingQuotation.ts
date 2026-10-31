@@ -43,7 +43,8 @@ export const sendBookingQuotation = onCall(
     );
 
     const bookingRef = db.collection('bookings').doc(input.bookingId);
-    const bookingSnap = await bookingRef.get();
+    const outcome = await db.runTransaction(async transaction => {
+    const bookingSnap = await transaction.get(bookingRef);
     if (!bookingSnap.exists) {
       throw new HttpsError('not-found', 'Booking not found');
     }
@@ -63,7 +64,7 @@ export const sendBookingQuotation = onCall(
 
     const nextVersion = (booking.quotation?.version ?? 0) + 1;
 
-    await bookingRef.update({
+    transaction.update(bookingRef, {
       'quotation.status': 'sent',
       'quotation.totalAmount': totalAmount,
       'quotation.lineItems': input.lineItems,
@@ -75,13 +76,16 @@ export const sendBookingQuotation = onCall(
       updatedAt: FieldValue.serverTimestamp(),
     });
 
+    return { customerId: booking.customerId, nextVersion };
+    });
+
     await sendPushNotification(
-      booking.customerId,
+      outcome.customerId,
       'Quotation ready',
       'Your booking quotation is ready to review',
       { type: 'quotation_sent', bookingId: input.bookingId },
     );
 
-    return { success: true, version: nextVersion, totalAmount };
+    return { success: true, version: outcome.nextVersion, totalAmount };
   },
 );

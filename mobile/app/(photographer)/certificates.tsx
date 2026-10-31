@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useRef, useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -20,12 +20,13 @@ import { COLORS, formatDate } from '../../constants';
 interface CertificateItem {
   id: string;
   name: string;
-  createdAt: Date;
+  createdAt: Date | null;
 }
 
 export default function CertificatesScreen() {
   const { userDoc } = useAuth();
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const downloadBusy = useRef(false);
 
   const {
     data: certificates,
@@ -44,20 +45,23 @@ export default function CertificatesScreen() {
         return {
           id: record.id,
           name: `Certificate of ${type.charAt(0).toUpperCase()}${type.slice(1)}`,
-          createdAt: certificate.createdAt?.toDate?.() ?? new Date(`${certificate.issuedOn}T12:00:00Z`),
+          createdAt: (() => { const date = certificate.createdAt?.toDate?.() ?? new Date(`${certificate.issuedOn}T12:00:00Z`); return Number.isFinite(date.getTime()) ? date : null; })(),
         };
-      }).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      }).sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
     },
     enabled: !!userDoc?.uid,
   });
 
   const downloadAndShare = useCallback(async (cert: CertificateItem) => {
+    if (downloadBusy.current) return;
+    downloadBusy.current = true;
     setDownloadingId(cert.id);
     try {
       await shareCertificatePdf(cert.id);
-    } catch {
-      Alert.alert('Error', 'Failed to download certificate.');
+    } catch (error) {
+      Alert.alert('Could not download certificate', error instanceof Error ? error.message : 'Please try again.');
     } finally {
+      downloadBusy.current = false;
       setDownloadingId(null);
     }
   }, []);
@@ -107,12 +111,15 @@ export default function CertificatesScreen() {
           <Text style={styles.cardTitle}>
             {displayName || item.name}
           </Text>
-          <Text style={styles.cardDate}>{formatDate(item.createdAt)}</Text>
+          <Text style={styles.cardDate}>{item.createdAt ? formatDate(item.createdAt) : 'Issue date not set'}</Text>
         </View>
         <TouchableOpacity
           style={styles.downloadButton}
           onPress={() => downloadAndShare(item)}
-          disabled={downloadingId === item.id}
+          disabled={downloadingId !== null}
+          accessibilityRole="button"
+          accessibilityLabel={`Share ${displayName || item.name}`}
+          accessibilityState={{ disabled: downloadingId !== null, busy: downloadingId === item.id }}
         >
           {downloadingId === item.id ? (
             <ActivityIndicator size="small" color={COLORS.gold} />

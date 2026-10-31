@@ -32,7 +32,8 @@ export const setAdvance = onCall(
     }
 
     const weddingRef = db.collection('weddings').doc(input.weddingId);
-    const weddingSnap = await weddingRef.get();
+    const customerId = await db.runTransaction(async transaction => {
+    const weddingSnap = await transaction.get(weddingRef);
     if (!weddingSnap.exists) {
       throw new HttpsError('not-found', 'Wedding not found');
     }
@@ -51,7 +52,7 @@ export const setAdvance = onCall(
       );
     }
 
-    await weddingRef.update({
+    transaction.update(weddingRef,{
       status: 'advance_pending',
       'advance.status': 'requested',
       'advance.amount': input.advanceAmount,
@@ -60,9 +61,12 @@ export const setAdvance = onCall(
       updatedAt: FieldValue.serverTimestamp(),
     });
 
+    return wedding.customerId as string;
+    });
+
     const rupees = (input.advanceAmount / 100).toLocaleString('en-IN');
     await sendPushNotification(
-      wedding.customerId,
+      customerId,
       'Cash advance due',
       `Please pay ₹${rupees} in cash at the studio to confirm your wedding.`,
       { type: 'advance_requested', weddingId: input.weddingId },

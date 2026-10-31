@@ -116,11 +116,9 @@ export const POST = defineFn(
         );
       }
       await ref.update({
-        progress: {
-          stage: input.stage,
-          history: FieldValue.arrayUnion(stageEntry),
-          updatedAt: FieldValue.serverTimestamp(),
-        },
+        'progress.stage': input.stage,
+        'progress.history': FieldValue.arrayUnion(stageEntry),
+        'progress.updatedAt': FieldValue.serverTimestamp(),
         ...deriveBookingStatus(input.stage),
         updatedAt: FieldValue.serverTimestamp(),
       });
@@ -176,11 +174,9 @@ export const POST = defineFn(
     }
 
     await eventRef.update({
-      progress: {
-        stage: input.stage,
-        history: FieldValue.arrayUnion(stageEntry),
-        updatedAt: FieldValue.serverTimestamp(),
-      },
+      'progress.stage': input.stage,
+      'progress.history': FieldValue.arrayUnion(stageEntry),
+      'progress.updatedAt': FieldValue.serverTimestamp(),
       ...deriveEventStatus(input.stage),
       updatedAt: FieldValue.serverTimestamp(),
     });

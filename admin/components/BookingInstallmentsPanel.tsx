@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import { useDialog } from '@/hooks/useDialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { callFn } from '@/lib/call-fn';
 import { adminGet } from '@/lib/admin-fetch';
@@ -26,7 +27,8 @@ const formatRupees = (paise: number) =>
   new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(paise / 100);
 
 interface Props {
@@ -43,11 +45,11 @@ export function BookingInstallmentsPanel({
   onToast,
 }: Props) {
   const queryClient = useQueryClient();
-  const { data: installments = [], isLoading: loading } = useQuery({
+  const { data: installments = [], isLoading: loading, isError, refetch } = useQuery({
     queryKey: ['admin-installments'],
     queryFn: async () => {
       const res = await adminGet('/api/admin/installments');
-      if (!res.ok) return [] as InstallmentDocument[];
+      if (!res.ok) throw new Error('Could not load installments');
       const json = (await res.json()) as { installments?: InstallmentDocument[] };
       return reviveTimestamps(json.installments ?? []) as InstallmentDocument[];
     },
@@ -77,7 +79,7 @@ export function BookingInstallmentsPanel({
         </p>
         <button
           onClick={() => setShowForm(true)}
-          disabled={summary.balance <= 0}
+          disabled={loading || isError || summary.balance <= 0}
           className="text-xs text-gold hover:text-gold-light flex items-center gap-1 disabled:opacity-40"
           title={
             summary.balance <= 0
@@ -96,7 +98,7 @@ export function BookingInstallmentsPanel({
         <SummaryPill label="Balance" value={summary.balance} tone="gold" />
       </div>
 
-      {loading ? (
+      {isError ? <div role="alert" className="text-sm text-red-300">Could not load installments. <button type="button" className="underline" onClick={() => { void refetch(); }}>Try again</button></div> : loading ? (
         <p className="text-sm text-gray-500">Loading…</p>
       ) : installments.length === 0 ? (
         <p className="text-sm text-gray-500 italic">
@@ -204,6 +206,7 @@ function NewInstallmentModal({
   const [rupees, setRupees] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [saving, setSaving] = useState(false);
+  const dialog = useDialog(() => { if (!saving) onClose(); });
 
   const valuePaise = (() => {
     const r = parseFloat(rupees);
@@ -239,13 +242,14 @@ function NewInstallmentModal({
         className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
         onClick={onClose}
       />
-      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-sm bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Schedule installment ${installmentNumber}`} className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-24px)] max-h-[90dvh] overflow-y-auto max-w-sm bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
           <h3 className="text-sm font-semibold text-[#F5F2EA]">
             Schedule installment #{installmentNumber}
           </h3>
           <button
             onClick={onClose}
+            aria-label="Close installment editor" disabled={saving}
             className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA]"
           >
             <X className="w-4 h-4" />

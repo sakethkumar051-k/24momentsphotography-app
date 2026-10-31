@@ -1,14 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  addDoc,
   collection,
   doc,
   onSnapshot,
   query,
   serverTimestamp,
-  updateDoc,
+  runTransaction,
   where,
 } from 'firebase/firestore';
 import { clientDb } from '@/lib/firebase-client';
@@ -42,8 +41,12 @@ export default function BookingDeliveryPanel({
   const [delivery, setDelivery] = useState<DeliveryDocument | null>(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const pendingDeliveryRef = useRef<ReturnType<typeof doc> | null>(null);
 
   useEffect(() => {
+    setLoading(true); setLoadError(false);
     const unsub = onSnapshot(
       query(
         collection(clientDb, 'deliveries'),
@@ -60,11 +63,12 @@ export default function BookingDeliveryPanel({
       },
       (err) => {
         console.warn('booking delivery listener', err);
+        setLoadError(true);
         setLoading(false);
       },
     );
     return () => unsub();
-  }, [bookingId]);
+  }, [bookingId, loadAttempt]);
 
   async function handleUploaded(photoUrls: string[], videoUrls: string[], keys: string[], bytes: number) {
     if (!adminUid) {
@@ -73,43 +77,27 @@ export default function BookingDeliveryPanel({
     }
     setWorking(true);
     try {
-      if (delivery) {
-        const mergedPhotos = [...(delivery.photoUrls ?? []), ...photoUrls];
-        const mergedVideos = [...(delivery.videoUrls ?? []), ...videoUrls];
-        await updateDoc(doc(clientDb, 'deliveries', delivery.id), {
-          photoUrls: mergedPhotos,
-          thumbnailUrls: mergedPhotos,
-          videoUrls: mergedVideos,
-          r2Keys: [...(delivery.r2Keys ?? []), ...keys],
-          photoCount: mergedPhotos.length,
-          totalSizeBytes: (delivery.totalSizeBytes ?? 0) + bytes,
-        });
-      } else {
-        await addDoc(collection(clientDb, 'deliveries'), {
-          bookingId,
-          parentType: 'booking',
-          parentId: bookingId,
-          photoUrls,
-          thumbnailUrls: photoUrls,
-          videoUrls,
-          r2Keys: keys,
-          photoCount: photoUrls.length,
-          totalSizeBytes: bytes,
-          released: false,
-          uploadedAt: serverTimestamp(),
-          releasedAt: null,
-          uploadedByAdminId: adminUid,
-        });
-      }
-
-      // Flip the booking into `uploaded` so the release action becomes available.
-      await updateDoc(doc(clientDb, 'bookings', bookingId), {
-        deliveryStatus: 'uploaded',
-        updatedAt: serverTimestamp(),
+      const ref = delivery ? doc(clientDb, 'deliveries', delivery.id) : (pendingDeliveryRef.current ||= doc(collection(clientDb, 'deliveries')));
+      const alreadyReleased = await runTransaction(clientDb, async tx => {
+        const [current, parent] = await Promise.all([tx.get(ref), tx.get(doc(clientDb, 'bookings', bookingId))]);
+        if (!parent.exists() || parent.data().personalDataDeletedAt || ['cancelled', 'declined'].includes(parent.data().status)) throw new Error('This booking is no longer available for photo uploads.');
+        const old = current.exists() ? current.data() : {};
+        const photos = Array.from(new Set([...(old.photoUrls ?? []), ...photoUrls]));
+        const videos = Array.from(new Set([...(old.videoUrls ?? []), ...videoUrls]));
+        const oldKeys: string[] = old.r2Keys ?? [];
+        tx.set(ref, {
+          bookingId, parentType: 'booking', parentId: bookingId,
+          photoUrls: photos, thumbnailUrls: photos, videoUrls: videos,
+          r2Keys: Array.from(new Set([...oldKeys, ...keys])), photoCount: photos.length,
+          totalSizeBytes: (old.totalSizeBytes ?? 0) + (keys.some(key => !oldKeys.includes(key)) ? bytes : 0),
+          ...(!current.exists() ? { released: false, uploadedAt: serverTimestamp(), releasedAt: null, uploadedByAdminId: adminUid } : {}),
+        }, { merge: true });
+        tx.update(doc(clientDb, 'bookings', bookingId), { deliveryStatus: old.released ? 'released' : 'uploaded', updatedAt: serverTimestamp() });
+        return old.released === true;
       });
 
       onToast(
-        `${photoUrls.length + videoUrls.length} file(s) added. Not visible to the customer until you release.`,
+        `${photoUrls.length + videoUrls.length} file(s) added. ${alreadyReleased ? 'Visible in the released gallery.' : 'Not visible to the customer until you release.'}`,
         'success',
       );
     } catch (err) {
@@ -117,6 +105,7 @@ export default function BookingDeliveryPanel({
         err instanceof Error ? err.message : 'Could not save the upload',
         'error',
       );
+      throw err;
     } finally {
       setWorking(false);
     }
@@ -152,7 +141,7 @@ export default function BookingDeliveryPanel({
 
   return (
     <div className="space-y-3">
-      {loading ? (
+      {loadError ? <div role="alert" className="text-sm text-red-300">Could not load the gallery. <button type="button" className="underline" onClick={() => setLoadAttempt(value => value + 1)}>Try again</button></div> : loading ? (
         <p className="text-sm text-gray-500">Loading…</p>
       ) : (
         <>
@@ -171,10 +160,11 @@ export default function BookingDeliveryPanel({
             </span>
           </div>
 
+          {released && <p className="text-sm text-amber-200">This gallery is already released. Newly added files become visible to the customer.</p>}
           <MediaUploader
             keyPrefix={`bookings/${bookingId}`}
             onUploaded={({ photoUrls, videoUrls, keys, totalBytes }) =>
-              void handleUploaded(photoUrls, videoUrls, keys, totalBytes)
+              handleUploaded(photoUrls, videoUrls, keys, totalBytes)
             }
           />
 

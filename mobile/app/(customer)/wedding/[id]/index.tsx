@@ -26,8 +26,6 @@ import {
   query,
   where,
   getDocs,
-  addDoc,
-  serverTimestamp,
 } from 'firebase/firestore';
 import { callFn } from '../../../../lib/callFn';
 import { openStudioPdf } from '../../../../lib/studio-pdf';
@@ -87,7 +85,8 @@ function hoursUntil(date: Date | null): number | null {
 }
 
 export default function WeddingDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const rawId = useLocalSearchParams<{ id?: string | string[] }>().id;
+  const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const router = useRouter();
   const { user } = useAuth();
   const layout = useScreenLayout();
@@ -101,26 +100,37 @@ export default function WeddingDetailScreen() {
   const [changeRequestText, setChangeRequestText] = useState('');
   const [sendingRequest, setSendingRequest] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [eventsError, setEventsError] = useState(false);
+  const [installmentsError, setInstallmentsError] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id) { setLoading(false); setLoadError('Wedding unavailable.'); return; }
+    setLoading(true);
+    setLoadError(null);
+    setWedding(null);
     let cancelled = false;
     const unsub = onSnapshot(
       doc(db, 'weddings', id),
       (snap) => {
         if (cancelled) return;
+        setRefreshing(false);
         if (snap.exists()) {
           const data = snap.data();
           setWedding({ id: snap.id, ...data, primaryLocation: data.primaryLocation || data.eventLocation || '' } as WeddingDocument);
         } else {
-          Alert.alert('Not found', 'Wedding not found');
-          router.back();
+          setWedding(null);
+          setLoadError('Wedding not found. It may have been removed or your access changed.');
         }
         setLoading(false);
       },
       (err) => {
         if (cancelled) return;
         log.warn('wedding listener error', err);
+        setWedding(null);
+        setLoadError('Could not load your wedding. Check your connection and try again.');
+        setRefreshing(false);
         setLoading(false);
       },
     );
@@ -128,7 +138,7 @@ export default function WeddingDetailScreen() {
       cancelled = true;
       unsub();
     };
-  }, [id, router]);
+  }, [id, retry]);
 
   const advancePaid = wedding?.advance.status === 'paid';
 
@@ -140,17 +150,19 @@ export default function WeddingDetailScreen() {
     const unsub = onSnapshot(
       collection(db, 'weddings', id, 'events'),
       (snap) => {
+        setEventsError(false);
         setEvents(
-          snap.docs.map((d) => ({ id: d.id, ...d.data() } as WeddingEventDocument))
+          snap.docs.map((d) => ({ ...d.data(), id: d.id, weddingId: id } as WeddingEventDocument))
             .sort((a, b) => (eventStartMillis(a.eventDate?.toDate?.(), a.startTime) || Infinity) - (eventStartMillis(b.eventDate?.toDate?.(), b.startTime) || Infinity)),
         );
       },
       (err) => {
         log.warn('wedding events listener failed', err);
+        setEventsError(true);
       },
     );
     return () => unsub();
-  }, [id]);
+  }, [id, retry]);
 
   useEffect(() => {
     if (!id || !advancePaid) {
@@ -164,34 +176,30 @@ export default function WeddingDetailScreen() {
         orderBy('installmentNumber', 'asc'),
       ),
       (snap) => {
+        setInstallmentsError(false);
         setInstallments(
           snap.docs.map((d) => ({ id: d.id, ...d.data() } as InstallmentDocument)),
         );
       },
       (err) => {
         log.warn('wedding installments listener failed', err);
+        setInstallmentsError(true);
       },
     );
     return () => unsub();
-  }, [id, advancePaid]);
+  }, [id, advancePaid, retry]);
 
-  const onRefresh = useCallback(async () => {
+  const onRefresh = useCallback(() => {
     setRefreshing(true);
-    try {
-      Haptics.selectionAsync();
-    } catch {
-      /* noop */
-    }
-    setRefreshing(false);
+    setRetry(value => value + 1);
   }, []);
 
-  if (loading || !wedding) {
-    return (
-      <SafeAreaView style={styles.center}>
-        <ActivityIndicator color={COLORS.accent} size="large" />
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <SafeAreaView style={styles.center}><ActivityIndicator color={COLORS.accent} size="large" /></SafeAreaView>;
+  if (!wedding || loadError) return <SafeAreaView style={styles.center}>
+    <Text style={{ color: COLORS.textPrimary, textAlign: 'center', padding: 24 }}>{loadError || 'Wedding unavailable.'}</Text>
+    <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} />
+    <OutlineButton title="Go back" onPress={() => router.back()} style={{ marginTop: 12 }} />
+  </SafeAreaView>;
 
   const unlocked = wedding.advance.status === 'paid';
 
@@ -212,16 +220,10 @@ export default function WeddingDetailScreen() {
   }
 
   async function sendChangeRequest() {
-    if (!user || !id || !changeRequestText.trim()) return;
+    if (!user || !id || !changeRequestText.trim() || sendingRequest) return;
     setSendingRequest(true);
     try {
-      await addDoc(collection(db, 'weddings', id, 'messages'), {
-        senderId: user.uid,
-        senderRole: 'customer',
-        senderName: wedding!.customerName,
-        text: changeRequestText.trim(),
-        sentAt: serverTimestamp(),
-      });
+      await callFn('sendStudioMessage', { parentType: 'wedding', parentId: id, text: changeRequestText.trim() });
       setChangeRequestText('');
       setChangeRequestVisible(false);
       Alert.alert('Sent', 'Your request was sent to the studio.');
@@ -251,6 +253,7 @@ export default function WeddingDetailScreen() {
           />
         }
       >
+        {(eventsError || installmentsError) && <View style={{ gap: 12, paddingVertical: 12 }}><Text style={{ color: COLORS.error }}>{eventsError ? 'Could not load functions. ' : ''}{installmentsError ? 'Could not load payment details.' : ''}</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>}
         <WeddingQuotePreview wedding={wedding} />
         {!unlocked && (
           <>
@@ -1205,7 +1208,7 @@ function EventCard({
           )}
 
           {!fixedSide && (
-            <EventDeliveriesView parentId={`${event.weddingId}__${event.id}`} />
+            <EventDeliveriesView parentId={`${event.weddingId}__${event.id}`} weddingId={event.weddingId} />
           )}
 
           {!fixedSide && (event.album || event.diskDelivery) && (

@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import Providers from '@/components/Providers';
 import './globals.css';
@@ -22,6 +22,15 @@ export const metadata: Metadata = {
     icon: [{ url: '/brand-logo.png', type: 'image/png' }],
     apple: [{ url: '/brand-logo.png', type: 'image/png' }],
   },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  interactiveWidget: 'resizes-content',
+  themeColor: '#0A0A0B',
+  colorScheme: 'dark',
 };
 
 export default function RootLayout({

@@ -469,8 +469,13 @@ const logStyles = StyleSheet.create({
 function DiskInfo({ parentId }: { parentId: string }) {
   const [records, setRecords] = useState<StorageRecordDocument[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
+    setLoading(true);
+    setError(false);
+    setRecords([]);
     let cancelled = false;
     (async () => {
       try {
@@ -478,8 +483,7 @@ function DiskInfo({ parentId }: { parentId: string }) {
         if (cancelled) return;
         setRecords(data.records);
       } catch {
-        // Permission errors here are normal until rules + records propagate;
-        // fall through to "no disks".
+        if (!cancelled) setError(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -487,9 +491,11 @@ function DiskInfo({ parentId }: { parentId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [parentId]);
+  }, [parentId, retry]);
 
-  if (loading || records.length === 0) return null;
+  if (error) return <View style={diskStyles.wrap}><Text style={diskStyles.muted}>Could not load disk information.</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>;
+  if (loading) return <View style={diskStyles.wrap}><ActivityIndicator color={COLORS.accent} /></View>;
+  if (records.length === 0) return null;
   return (
     <View style={diskStyles.wrap}>
       <Text style={diskStyles.label}>HARD DISKS</Text>

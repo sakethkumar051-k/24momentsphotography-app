@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "scheme": "team24moments",
     "orientation": "portrait",
-    "icon": "./assets/brand-logo.png",
+    "icon": "./assets/store-icon.png",
     "userInterfaceStyle": "dark",
     "splash": {
       "image": "./assets/brand-logo.png",
@@ -51,7 +51,10 @@
         "android.permission.READ_MEDIA_VIDEO",
         "android.permission.READ_MEDIA_AUDIO",
         "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.ACCESS_MEDIA_LOCATION",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
+        "com.google.android.gms.permission.AD_ID"
       ]
     },
     "plugins": [
@@ -74,7 +77,10 @@
         {
           "locationWhenInUsePermission": "Team24Moments uses your location only while a photographer or videographer is on an assigned shoot, so the studio can confirm arrival at the venue and keep an accurate on-site work log. Location is never used for advertising or customer tracking.",
           "isIosBackgroundLocationEnabled": false,
-          "isAndroidBackgroundLocationEnabled": false
+          "isAndroidBackgroundLocationEnabled": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "isAndroidForegroundServiceEnabled": false
         }
       ],
       [
@@ -82,16 +88,18 @@
         {
           "photosPermission": false,
           "savePhotosPermission": "Team24Moments saves photographs from your completed photography session to your library so you can keep the files the studio delivered.",
-          "isAccessMediaLocationEnabled": false
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": []
         }
       ],
       "expo-font",
       "expo-updates",
       "expo-web-browser",
-      "./plugins/withLegacyPhotoSavePermission"
+      "./plugins/withLegacyPhotoSavePermission",
+      "./plugins/withStorePermissions"
     ],
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "updates": {
       "enabled": true,

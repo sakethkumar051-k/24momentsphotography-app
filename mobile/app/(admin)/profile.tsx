@@ -10,7 +10,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { signOutAndClearPush } from '../../lib/session';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '../../hooks/useAuth';
@@ -40,12 +39,11 @@ export default function AdminProfileScreen() {
         style: 'destructive',
         onPress: async () => {
           try {
-            await AsyncStorage.removeItem(ASYNC_STORAGE_KEYS.notifications);
-            await AsyncStorage.clear();
             await signOutAndClearPush();
             router.replace('/(auth)/login');
           } catch (e) {
             log.info('Error logging out', e);
+            Alert.alert('Could not sign out', 'Check your connection and try again.');
           }
         },
       },

@@ -1,6 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useDialog } from '@/hooks/useDialog';
+import { mutateGear } from '@/lib/gear-actions';
+import LoadError from '@/components/studio/LoadError';
+
+import { cloneElement, isValidElement, useEffect, useId, useMemo, useState, type ReactElement } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   collection,
@@ -101,7 +105,7 @@ export function GearAssetsPanel({ onToast }: Props) {
     null,
   );
 
-  const { data, isLoading: loading } = useQuery({
+  const { data, isLoading: loading, isError, refetch } = useQuery({
     queryKey: ['admin-gear'],
     queryFn: async () => {
       const res = await adminGet('/api/admin/gear');
@@ -137,7 +141,7 @@ export function GearAssetsPanel({ onToast }: Props) {
   const openCheckoutByAsset = useMemo(() => {
     const map = new Map<string, GearCheckoutDocument>();
     for (const c of checkouts) {
-      if (c.status === 'out' && !map.has(c.assetId)) {
+      if ((c.status === 'out' || c.status === 'missing') && !map.has(c.assetId)) {
         map.set(c.assetId, c);
       }
     }
@@ -146,6 +150,7 @@ export function GearAssetsPanel({ onToast }: Props) {
 
   return (
     <div className="space-y-6">
+      {isError && <LoadError subject="equipment and checkouts" retry={() => { void refetch(); }} />}
       {/* Assets header */}
       <div className="flex items-center justify-between">
         <p className="text-xs text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
@@ -339,29 +344,17 @@ function AddAssetModal({
   const [serialNumber, setSerialNumber] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [requestId] = useState(() => crypto.randomUUID());
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminUid) {
-      onToast('Not signed in', 'error');
-      return;
-    }
     if (!name.trim()) {
       onToast('Name is required', 'error');
       return;
     }
     setSaving(true);
     try {
-      await addDoc(collection(clientDb, 'gearAssets'), {
-        name: name.trim(),
-        kind,
-        serialNumber: serialNumber.trim() || null,
-        status: 'in_studio' as GearAssetStatus,
-        notes: notes.trim() || null,
-        createdByAdminId: adminUid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await mutateGear({ action: 'createAsset', requestId, name: name.trim(), kind, serialNumber: serialNumber.trim(), notes: notes.trim() });
       await queryClient.invalidateQueries({ queryKey: ['admin-gear'] });
       onToast('Asset added', 'success');
       onClose();
@@ -373,7 +366,7 @@ function AddAssetModal({
   }
 
   return (
-    <ModalShell title="Add gear asset" onClose={onClose}>
+    <ModalShell title="Add gear asset" onClose={() => { if (!saving) onClose(); }}>
       <form onSubmit={handleSubmit} className="p-6 space-y-4">
         <Field label="Name" required>
           <input
@@ -448,59 +441,29 @@ function CheckoutModal({
   const [eventId, setEventId] = useState('');
   const [conditionOut, setConditionOut] = useState('');
   const [saving, setSaving] = useState(false);
+  const [requestId] = useState(() => crypto.randomUUID());
 
-  useEffect(() => {
-    if (!bookingQuery.trim() || bookingQuery.length < 2) {
-      setBookingHits([]);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      try {
-        const snap = await getDocs(
-          query(
-            collection(clientDb, 'bookings'),
-            orderBy('createdAt', 'desc'),
-            limit(200),
-          ),
-        );
-        if (cancelled) return;
-        const q = bookingQuery.toLowerCase();
-        setBookingHits(
-          snap.docs
-            .map((d) => {
-              const data = d.data() as {
-                customerName?: string;
-                serviceType?: string;
-              };
-              return {
-                id: d.id,
-                customerName: data.customerName || '',
-                serviceType: data.serviceType || '',
-              };
-            })
-            .filter(
-              (b) =>
-                b.customerName.toLowerCase().includes(q) ||
-                b.id.toLowerCase().includes(q),
-            )
-            .slice(0, 8),
-        );
-      } catch {
-        if (!cancelled) setBookingHits([]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [bookingQuery]);
+  const projects = useQuery({
+    queryKey: ['gear-checkout-projects'],
+    queryFn: async () => {
+      const [bookings, weddings] = await Promise.all([adminGet('/api/admin/bookings'), adminGet('/api/admin/weddings')]);
+      if (!bookings.ok || !weddings.ok) throw new Error('Could not load jobs');
+      const [b, w] = await Promise.all([bookings.json(), weddings.json()]);
+      return { bookings: b.bookings as Array<{ id: string; customerName: string; serviceType: string; status: string }>, weddings: w.weddings as Array<{ id: string; brideName: string; groomName: string; status: string }> };
+    },
+  });
+  const functions = useQuery({
+    queryKey: ['gear-checkout-functions', weddingId], enabled: parentType === 'weddingEvent' && !!weddingId,
+    queryFn: async () => {
+      const response = await adminGet(`/api/admin/wedding-events?weddingId=${encodeURIComponent(weddingId)}`);
+      if (!response.ok) throw new Error('Could not load functions');
+      const body = await response.json();
+      return body.events as Array<{ id: string; eventType: string; customLabel?: string; location?: string }>;
+    },
+  });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminUid) {
-      onToast('Not signed in', 'error');
-      return;
-    }
 
     let parentId = '';
     let bookingIdVal: string | null = null;
@@ -516,7 +479,7 @@ function CheckoutModal({
       bookingIdVal = bookingId.trim();
     } else {
       if (!weddingId.trim() || !eventId.trim()) {
-        onToast('Wedding ID and event ID are required', 'error');
+        onToast('Choose a wedding and function', 'error');
         return;
       }
       weddingIdVal = weddingId.trim();
@@ -526,29 +489,7 @@ function CheckoutModal({
 
     setSaving(true);
     try {
-      await addDoc(collection(clientDb, 'gearCheckouts'), {
-        assetId: asset.id,
-        assetName: asset.name,
-        assetKind: asset.kind,
-        parentType,
-        parentId,
-        weddingId: weddingIdVal,
-        weddingEventId: weddingEventIdVal,
-        bookingId: bookingIdVal,
-        checkedOutByUid: adminUid,
-        checkedOutByName: adminName,
-        checkedOutAt: serverTimestamp(),
-        returnedAt: null,
-        returnedByUid: null,
-        conditionOut: conditionOut.trim() || null,
-        conditionIn: null,
-        notes: null,
-        status: 'out' as GearCheckoutStatus,
-      });
-      await updateDoc(doc(clientDb, 'gearAssets', asset.id), {
-        status: 'checked_out',
-        updatedAt: serverTimestamp(),
-      });
+      await mutateGear({ action: 'checkout', requestId, assetId: asset.id, parentType, ...(bookingIdVal ? { bookingId: bookingIdVal } : { weddingId: weddingIdVal, eventId: weddingEventIdVal }), conditionOut: conditionOut.trim() });
       await queryClient.invalidateQueries({ queryKey: ['admin-gear'] });
       onToast(`${asset.name} checked out`, 'success');
       onClose();
@@ -563,7 +504,7 @@ function CheckoutModal({
   }
 
   return (
-    <ModalShell title={`Check out · ${asset.name}`} onClose={onClose}>
+    <ModalShell title={`Check out · ${asset.name}`} onClose={() => { if (!saving) onClose(); }}>
       <form onSubmit={handleSubmit} className="p-6 space-y-4">
         <Field label="Assign to">
           <div className="flex gap-2">
@@ -585,81 +526,12 @@ function CheckoutModal({
           </div>
         </Field>
 
-        {parentType === 'booking' ? (
-          <div className="relative">
-            <Field label="Booking" required>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
-                <input
-                  value={
-                    bookingQuery ||
-                    (bookingId
-                      ? `${bookingLabel} — ${shortId(bookingId)}`
-                      : '')
-                  }
-                  onChange={(e) => {
-                    setBookingQuery(e.target.value);
-                    setBookingId('');
-                    setShowHits(true);
-                  }}
-                  onFocus={() => setShowHits(true)}
-                  placeholder="Search by customer or ID…"
-                  className={cn(inputClass, 'pl-10')}
-                />
-              </div>
-            </Field>
-            {showHits && bookingHits.length > 0 && (
-              <div className="absolute left-0 right-0 mt-1 bg-[#121214] border border-[#2A2A3A] rounded-lg max-h-48 overflow-y-auto z-10 shadow-xl">
-                {bookingHits.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => {
-                      setBookingId(b.id);
-                      setBookingLabel(
-                        `${b.customerName} — ${b.serviceType}`,
-                      );
-                      setBookingQuery('');
-                      setShowHits(false);
-                    }}
-                    className="w-full text-left px-4 py-2.5 hover:bg-[#1A1A26] transition-colors flex justify-between"
-                  >
-                    <span className="text-sm text-[#F5F2EA]">
-                      {b.customerName}{' '}
-                      <span className="text-xs text-gray-500 capitalize">
-                        {b.serviceType}
-                      </span>
-                    </span>
-                    <span className="text-[10px] font-mono text-gold">
-                      {shortId(b.id)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Wedding ID" required>
-              <input
-                value={weddingId}
-                onChange={(e) => setWeddingId(e.target.value)}
-                placeholder="wedding doc id"
-                className={inputClass}
-                required
-              />
-            </Field>
-            <Field label="Event ID" required>
-              <input
-                value={eventId}
-                onChange={(e) => setEventId(e.target.value)}
-                placeholder="event doc id"
-                className={inputClass}
-                required
-              />
-            </Field>
-          </div>
-        )}
+        {projects.isPending ? <p role="status">Loading jobs…</p> : projects.isError ? <LoadError subject="jobs" retry={() => { void projects.refetch(); }} /> : <>
+          {parentType === 'booking' ? <Field label="Booking" required><select required aria-label="Booking" className={inputClass} value={bookingId} onChange={e => setBookingId(e.target.value)}><option value="">Choose a booking</option>{projects.data.bookings.filter(b => !['cancelled', 'declined'].includes(b.status)).map(b => <option key={b.id} value={b.id}>{b.customerName} · {b.serviceType.replace(/_/g, ' ')}</option>)}</select></Field> : <>
+            <Field label="Wedding" required><select required aria-label="Wedding" className={inputClass} value={weddingId} onChange={e => { setWeddingId(e.target.value); setEventId(''); }}><option value="">Choose a wedding</option>{projects.data.weddings.filter(w => w.status !== 'cancelled').map(w => <option key={w.id} value={w.id}>{w.brideName} & {w.groomName}</option>)}</select></Field>
+            {weddingId && (functions.isPending ? <p role="status">Loading functions…</p> : functions.isError ? <LoadError subject="wedding functions" retry={() => { void functions.refetch(); }} /> : <Field label="Function" required><select required aria-label="Function" className={inputClass} value={eventId} onChange={e => setEventId(e.target.value)}><option value="">Choose a function</option>{functions.data.map(f => <option key={f.id} value={f.id}>{f.customLabel || f.eventType.replace(/_/g, ' ')}{f.location ? ` · ${f.location}` : ''}</option>)}</select></Field>)}
+          </>}
+        </>}
 
         <Field label="Condition out">
           <textarea
@@ -703,6 +575,7 @@ function ReturnModal({
   const [status, setStatus] =
     useState<Exclude<GearCheckoutStatus, 'out'>>('returned');
   const [saving, setSaving] = useState(false);
+  const [requestId] = useState(() => crypto.randomUUID());
 
   async function resolveOpenCheckout(): Promise<GearCheckoutDocument | null> {
     if (openCheckout) return openCheckout;
@@ -711,7 +584,7 @@ function ReturnModal({
         query(
           collection(clientDb, 'gearCheckouts'),
           where('assetId', '==', asset.id),
-          where('status', '==', 'out'),
+          where('status', 'in', ['out', 'missing']),
           limit(1),
         ),
       );
@@ -725,10 +598,6 @@ function ReturnModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminUid) {
-      onToast('Not signed in', 'error');
-      return;
-    }
     setSaving(true);
     try {
       const checkout = await resolveOpenCheckout();
@@ -738,24 +607,12 @@ function ReturnModal({
         return;
       }
 
-      const assetStatus: GearAssetStatus =
-        status === 'damaged' ? 'maintenance' : 'in_studio';
-
-      await updateDoc(doc(clientDb, 'gearCheckouts', checkout.id), {
-        returnedAt: serverTimestamp(),
-        returnedByUid: adminUid,
-        conditionIn: conditionIn.trim() || null,
-        status,
-      });
-      await updateDoc(doc(clientDb, 'gearAssets', asset.id), {
-        status: assetStatus,
-        updatedAt: serverTimestamp(),
-      });
+      await mutateGear({ action: 'return', requestId, checkoutId: checkout.id, status, conditionIn: conditionIn.trim() });
       await queryClient.invalidateQueries({ queryKey: ['admin-gear'] });
       onToast(
         status === 'damaged'
           ? `${asset.name} returned — marked for maintenance`
-          : `${asset.name} returned to studio`,
+          : status === 'missing' ? `${asset.name} marked missing; it remains unavailable` : `${asset.name} returned to studio`,
         'success',
       );
       onClose();
@@ -767,7 +624,7 @@ function ReturnModal({
   }
 
   return (
-    <ModalShell title={`Return · ${asset.name}`} onClose={onClose}>
+    <ModalShell title={`Return · ${asset.name}`} onClose={() => { if (!saving) onClose(); }}>
       <form onSubmit={handleSubmit} className="p-6 space-y-4">
         {openCheckout && (
           <p className="text-[11px] text-gray-500">
@@ -823,13 +680,16 @@ function Field({
   required?: boolean;
   children: React.ReactNode;
 }) {
+  const id = useId();
+  const control = isValidElement(children) && typeof children.type === 'string' && ['input', 'textarea', 'select'].includes(children.type);
+  const content = control ? cloneElement(children as ReactElement<{ id?: string }>, { id }) : children;
   return (
     <div>
-      <label className="text-[11px] text-gray-500 uppercase tracking-wider font-medium mb-1.5 block">
+      <label htmlFor={control ? id : undefined} className="text-[11px] text-gray-500 uppercase tracking-wider font-medium mb-1.5 block">
         {label}
         {required && <span className="text-red-400 ml-0.5">*</span>}
       </label>
-      {children}
+      {content}
     </div>
   );
 }
@@ -843,6 +703,7 @@ function ModalShell({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  const dialog = useDialog(onClose);
   return (
     <>
       <div
@@ -850,7 +711,7 @@ function ModalShell({
         onClick={onClose}
       />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-lg animate-slide-in-up shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-lg animate-slide-in-up shadow-2xl max-h-[90dvh] overflow-y-auto">
           <div className="flex items-center justify-between px-6 py-4 border-b border-[#2A2A3A]">
             <h3
               className="text-lg font-semibold text-[#F5F2EA]"
@@ -861,6 +722,7 @@ function ModalShell({
             <button
               type="button"
               onClick={onClose}
+              aria-label={`Close ${title}`}
               className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA] transition-colors"
             >
               <X className="w-5 h-5" />

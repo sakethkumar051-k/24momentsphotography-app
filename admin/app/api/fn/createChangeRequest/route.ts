@@ -28,7 +28,9 @@ export const POST = defineFn(
     const collectionName =
       input.parentType === 'booking' ? 'bookings' : 'weddings';
     const parentRef = adminDb.collection(collectionName).doc(input.parentId);
-    const parentSnap = await parentRef.get();
+    const ref = adminDb.collection('changeRequests').doc();
+    const label = await adminDb.runTransaction(async transaction => {
+    const parentSnap = await transaction.get(parentRef);
     if (!parentSnap.exists) throw new FnError('Record not found', 404);
 
     const parent = parentSnap.data()!;
@@ -51,12 +53,12 @@ export const POST = defineFn(
 
     // One open request at a time, so the studio never sees two contradictory
     // asks for the same booking.
-    const existing = await adminDb
+    const existing = await transaction.get(adminDb
       .collection('changeRequests')
+      .where('parentType', '==', input.parentType)
       .where('parentId', '==', input.parentId)
       .where('status', '==', 'open')
-      .limit(1)
-      .get();
+      .limit(1));
     if (!existing.empty) {
       throw new FnError(
         'We already have your earlier request and are looking at it.',
@@ -69,7 +71,7 @@ export const POST = defineFn(
         ? `${parent.brideName ?? ''} & ${parent.groomName ?? ''}`.trim()
         : String(parent.serviceType ?? 'Shoot').replace(/_/g, ' ');
 
-    const ref = await adminDb.collection('changeRequests').add({
+    transaction.create(ref, {
       parentType: input.parentType,
       parentId: input.parentId,
       parentLabel: label || 'Booking',
@@ -87,6 +89,10 @@ export const POST = defineFn(
       createdAt: FieldValue.serverTimestamp(),
       resolvedAt: null,
       resolvedByUid: null,
+    });
+
+    transaction.update(parentRef, { updatedAt: FieldValue.serverTimestamp() });
+    return label;
     });
 
     // Tell every admin, so this does not sit unseen until someone happens to

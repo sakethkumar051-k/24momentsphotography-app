@@ -94,11 +94,9 @@ export const setProgressStage = onCall(
       }
 
       await ref.update({
-        progress: {
-          stage: input.stage,
-          history: FieldValue.arrayUnion(stageEntry),
-          updatedAt: FieldValue.serverTimestamp(),
-        },
+        'progress.stage': input.stage,
+        'progress.history': FieldValue.arrayUnion(stageEntry),
+        'progress.updatedAt': FieldValue.serverTimestamp(),
         ...deriveBookingStatus(input.stage),
         updatedAt: FieldValue.serverTimestamp(),
       });
@@ -149,11 +147,9 @@ export const setProgressStage = onCall(
     }
 
     await eventRef.update({
-      progress: {
-        stage: input.stage,
-        history: FieldValue.arrayUnion(stageEntry),
-        updatedAt: FieldValue.serverTimestamp(),
-      },
+      'progress.stage': input.stage,
+      'progress.history': FieldValue.arrayUnion(stageEntry),
+      'progress.updatedAt': FieldValue.serverTimestamp(),
       ...deriveEventStatus(input.stage),
       updatedAt: FieldValue.serverTimestamp(),
     });

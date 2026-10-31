@@ -15,7 +15,8 @@ import { COLORS, FONTS } from '../../constants';
 import { GoldButton, OutlineButton } from '../../components/ui';
 
 export default function WeddingSubmittedScreen() {
-  const { weddingId } = useLocalSearchParams<{ weddingId?: string }>();
+  const rawId = useLocalSearchParams<{ weddingId?: string | string[] }>().weddingId;
+  const weddingId = Array.isArray(rawId) ? rawId[0] : rawId;
   const router = useRouter();
 
   const scale = useRef(new Animated.Value(0.2)).current;
@@ -60,8 +61,7 @@ export default function WeddingSubmittedScreen() {
 
         <Text style={styles.title}>Inquiry Received!</Text>
         <Text style={styles.subtitle}>
-          Our team is preparing your custom quotation. You&apos;ll be notified
-          within 24 hours.
+          Our team is preparing your custom quotation. We will notify you when it is ready to review.
         </Text>
 
         {weddingId && (

@@ -23,7 +23,7 @@ import * as Haptics from 'expo-haptics';
 import { db } from '../lib/firebase';
 import { useAuth } from '../hooks/useAuth';
 import { callFn } from '../lib/callFn';
-import { ScreenHeader } from './ui';
+import { ScreenHeader, OutlineButton } from './ui';
 import { COLORS, FONTS } from '../constants';
 import { log } from '@/lib/log';
 
@@ -55,15 +55,21 @@ export default function StudioThreadScreen({
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [readError, setReadError] = useState(false);
   const [side, setSide] = useState<'all' | 'bride' | 'groom'>('all');
   const listRef = useRef<FlatList<ChatMsg>>(null);
 
   useEffect(() => {
-    if (!parentId) return;
+    setError(null);
+    setReadError(false);
+    setMessages([]);
+    if (!parentId) { setError('This conversation is unavailable.'); setReadError(true); return; }
+    let cancelled = false;
     let colRef;
     if (parentType === 'weddingEvent') {
       const split = parentId.indexOf('__');
-      if (split <= 0) return;
+      if (split <= 0 || split === parentId.length - 2) { setError('This conversation is unavailable.'); setReadError(true); return; }
       const weddingId = parentId.slice(0, split);
       const eventId = parentId.slice(split + 2);
       colRef = collection(
@@ -82,6 +88,8 @@ export default function StudioThreadScreen({
     const unsub = onSnapshot(
       q,
       (snap) => {
+        if (cancelled) return;
+        setReadError(false);
         setError(null);
         setMessages(
           snap.docs.map((d) => ({ id: d.id, ...d.data() } as ChatMsg)),
@@ -92,6 +100,8 @@ export default function StudioThreadScreen({
         );
       },
       (err) => {
+        if (cancelled) return;
+        setReadError(true);
         log.warn('chat listener error', err);
         setError(
           parentType === 'weddingEvent'
@@ -100,8 +110,8 @@ export default function StudioThreadScreen({
         );
       },
     );
-    return () => unsub();
-  }, [parentType, parentId]);
+    return () => { cancelled = true; unsub(); };
+  }, [parentType, parentId, retry]);
 
   async function send() {
     if (!text.trim() || sending) return;
@@ -117,14 +127,15 @@ export default function StudioThreadScreen({
         familyFilter && side !== 'all'
           ? `[${side === 'bride' ? 'Bride' : 'Groom'}] ${msg}`
           : msg;
+      if (tagged.length > 2000) { setError('Keep your message within 2,000 characters, including the family label.'); return; }
       await callFn('sendStudioMessage', {
         parentType,
         parentId,
         text: tagged,
       });
-      setText('');
+      setText(current => current.trim() === msg ? '' : current);
       try {
-        Haptics.selectionAsync();
+        void Haptics.selectionAsync().catch(() => {});
       } catch {
         /* noop */
       }
@@ -220,8 +231,8 @@ export default function StudioThreadScreen({
                 size={32}
                 color={COLORS.textTertiary}
               />
-              <Text style={styles.emptyTitle}>No messages yet</Text>
-              <Text style={styles.emptyBody}>{emptyBody}</Text>
+              <Text style={styles.emptyTitle}>{readError ? 'Messages could not load' : 'No messages yet'}</Text>
+              <Text style={styles.emptyBody}>{readError ? 'Check your connection and try again.' : emptyBody}</Text>
             </View>
           }
         />
@@ -233,8 +244,11 @@ export default function StudioThreadScreen({
           </View>
         )}
 
+        {readError && <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>}
         <View style={styles.composer}>
           <TextInput
+            accessibilityLabel="Message"
+            maxLength={familyFilter && side !== 'all' ? 1992 : 2000}
             value={text}
             onChangeText={setText}
             placeholder={
@@ -247,6 +261,9 @@ export default function StudioThreadScreen({
             multiline
           />
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={sending ? 'Sending message' : 'Send message'}
+            accessibilityState={{ disabled: sending || !text.trim(), busy: sending }}
             onPress={send}
             disabled={sending || !text.trim()}
             style={[styles.sendBtn, (!text.trim() || sending) && { opacity: 0.4 }]}

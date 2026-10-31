@@ -116,7 +116,7 @@ export default function CustomerHomeScreen() {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      Haptics.selectionAsync();
+      void Haptics.selectionAsync().catch(() => {});
     } catch {
       /* noop */
     }
@@ -129,7 +129,7 @@ export default function CustomerHomeScreen() {
 
   const goToBook = (serviceType: ServiceType) => {
     try {
-      Haptics.selectionAsync();
+      void Haptics.selectionAsync().catch(() => {});
     } catch {
       /* noop */
     }

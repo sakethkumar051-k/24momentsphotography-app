@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { adminGet } from '@/lib/admin-fetch';
 import { reviveTimestamps } from '@/lib/revive-timestamps';
@@ -8,6 +9,7 @@ import { formatDate, formatCurrency, shortId, bookingStatusColor, cn } from '@/l
 import AdminTopbar from '@/components/ui/AdminTopbar';
 import LoadError from '@/components/studio/LoadError';
 import AccountDeletionQueue from '@/components/AccountDeletionQueue';
+import { useDialog } from '@/hooks/useDialog';
 import {
   Search,
   Users,
@@ -35,6 +37,8 @@ interface CustomerRow {
 
 interface CustomerBooking {
   id: string;
+  kind?: 'booking' | 'wedding';
+  customLabel?: string;
   serviceType: string;
   status: string;
   eventDate: { toDate: () => Date };
@@ -67,7 +71,8 @@ const formatRupees = (paise: number) =>
   new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(paise / 100);
 
 // ─── Hooks ──────────────────────────────────────────────────
@@ -150,7 +155,7 @@ export default function CustomersPage() {
                   Phone
                 </th>
                 <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
-                  Total Bookings
+                  Total Jobs
                 </th>
                 <th className="px-5 py-3.5 text-[11px] uppercase tracking-[1px] text-[#A1A1AC] font-medium">
                   Total Paid
@@ -248,6 +253,7 @@ function CustomerDetail({
   stats?: CustomerStats;
   onClose: () => void;
 }) {
+  const dialog = useDialog(onClose);
   const [bookings, setBookings] = useState<CustomerBooking[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(true);
   const [bookingsError, setBookingsError] = useState(false);
@@ -277,7 +283,7 @@ function CustomerDetail({
       />
 
       {/* Panel */}
-      <div className="fixed top-0 right-0 bottom-0 w-full max-w-[480px] z-50 bg-[#121214] border-l border-[#2A2A3A] flex flex-col animate-slide-in-right">
+      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Customer details: ${customer.name}`} className="fixed top-0 right-0 bottom-0 w-full max-w-[480px] z-50 bg-[#121214] border-l border-[#2A2A3A] flex flex-col animate-slide-in-right">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-6 min-h-16 py-3 border-b border-[#2A2A3A] shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -329,7 +335,7 @@ function CustomerDetail({
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-[#121214]/60 rounded-xl p-4 border border-[#2A2A3A]/60 text-center">
               <p className="text-2xl font-bold text-[#F5F2EA]">{stats?.totalBookings ?? 0}</p>
-              <p className="text-xs text-gray-500 mt-1">Total Bookings</p>
+              <p className="text-xs text-gray-500 mt-1">Total Jobs</p>
             </div>
             <div className="bg-[#121214]/60 rounded-xl p-4 border border-[#2A2A3A]/60 text-center">
               <p className="text-2xl font-bold text-gold">
@@ -342,7 +348,7 @@ function CustomerDetail({
           {/* Booking History */}
           <div>
             <h4 className="text-xs font-semibold text-gold uppercase tracking-wider mb-3">
-              Booking History
+              Job History
             </h4>
 
             {loadingBookings ? (
@@ -358,19 +364,19 @@ function CustomerDetail({
               <LoadError subject="customer bookings" retry={() => setReload(value => value + 1)} />
             ) : bookings.length === 0 ? (
               <div className="text-center py-12 text-gray-500 text-sm">
-                No bookings yet.
+                No jobs yet.
               </div>
             ) : (
               <div className="space-y-3">
                 {bookings.map((b) => (
                   <div
-                    key={b.id}
+                    key={`${b.kind || 'booking'}:${b.id}`}
                     className="bg-[#121214] rounded-xl p-4 border border-[#2A2A3A]/60 hover:border-[#3A3A4A] transition-colors"
                   >
                     <div className="flex items-start justify-between mb-2">
                       <div>
                         <span className="text-[#F5F2EA] font-medium text-sm">
-                          {SERVICE_LABELS[b.serviceType] || b.serviceType}
+                          {b.customLabel || SERVICE_LABELS[b.serviceType] || b.serviceType}
                         </span>
                         <span className="font-mono text-[10px] text-gray-500 ml-2">
                           #{shortId(b.id)}
@@ -420,6 +426,7 @@ function CustomerDetail({
                         </span>
                       </div>
                     </div>
+                    <Link className="mt-3 inline-flex min-h-11 items-center text-sm text-gold underline" href={`/${b.kind === 'wedding' ? 'weddings' : 'bookings'}?open=${encodeURIComponent(b.id)}`}>Open {b.kind === 'wedding' ? 'wedding' : 'booking'}</Link>
                   </div>
                 ))}
               </div>

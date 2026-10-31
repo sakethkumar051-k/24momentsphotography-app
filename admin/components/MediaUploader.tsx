@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, UploadCloud, X } from 'lucide-react';
 
 interface PresignResponse {
@@ -30,7 +30,8 @@ export interface UploadedMedia {
 interface MediaUploaderProps {
   /** R2 key prefix, e.g. `deliveries/<weddingId>/<eventId>`. */
   keyPrefix: string;
-  onUploaded: (media: UploadedMedia) => void;
+  onUploaded: (media: UploadedMedia) => void | Promise<void>;
+  onBusyChange?: (busy: boolean) => void;
   /** How many files to send at once. Keeps a 500-photo wedding from stalling. */
   concurrency?: number;
 }
@@ -70,15 +71,37 @@ export default function MediaUploader({
   keyPrefix,
   onUploaded,
   concurrency = 4,
+  onBusyChange,
 }: MediaUploaderProps) {
   const [items, setItems] = useState<UploadItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [registrationError, setRegistrationError] = useState('');
+  const busyRef = useRef(false);
+  const pendingMedia = useRef<UploadedMedia | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
+  useEffect(() => {
+    if ((!busy && !registrationError) || typeof window === 'undefined') return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [busy, registrationError]);
+
+  const persistMedia = useCallback(async (media: UploadedMedia) => {
+    pendingMedia.current = media;
+    busyRef.current = true; setBusy(true); setRegistrationError('');
+    try {
+      await onUploaded(media);
+      pendingMedia.current = null;
+    } catch (error) {
+      setRegistrationError(error instanceof Error ? error.message : 'Files uploaded, but their delivery record could not be saved. Retry saving below.');
+    } finally { busyRef.current = false; setBusy(false); }
+  }, [onUploaded]);
 
   const uploadOne = useCallback(
     async (item: UploadItem): Promise<{ url: string; key: string } | null> => {
-      const key = `${keyPrefix.replace(/\/+$/, '')}/${Date.now()}_${safeName(item.file.name)}`;
+      const key = `${keyPrefix.replace(/\/+$/, '')}/${item.id}_${safeName(item.file.name)}`;
       const contentType = item.file.type || 'application/octet-stream';
 
       const presignRes = await fetch('/api/r2/presign', {
@@ -126,6 +149,8 @@ export default function MediaUploader({
 
   const runQueue = useCallback(
     async (queued: UploadItem[]) => {
+      if (busyRef.current || pendingMedia.current) return;
+      busyRef.current = true;
       setBusy(true);
       const photoUrls: string[] = [];
       const videoUrls: string[] = [];
@@ -177,19 +202,19 @@ export default function MediaUploader({
         Array.from({ length: Math.min(concurrency, queued.length) }, worker),
       );
 
-      setBusy(false);
       if (photoUrls.length > 0 || videoUrls.length > 0) {
-        onUploaded({ photoUrls, videoUrls, keys, totalBytes });
-      }
+        await persistMedia({ photoUrls, videoUrls, keys, totalBytes });
+      } else { busyRef.current = false; setBusy(false); }
     },
-    [concurrency, onUploaded, uploadOne],
+    [concurrency, persistMedia, uploadOne],
   );
 
   function addFiles(files: FileList | null) {
+    if (busyRef.current || pendingMedia.current) return;
     if (!files || files.length === 0) return;
     const next: UploadItem[] = [];
     Array.from(files).forEach((file, idx) => {
-      const id = `${Date.now()}_${idx}_${file.name}`;
+      const id = crypto.randomUUID();
       const max = maxBytesForFile(file);
       if (file.size > max) {
         next.push({
@@ -219,6 +244,11 @@ export default function MediaUploader({
   return (
     <div className="space-y-[10px]">
       <div
+        role="button"
+        tabIndex={busy || registrationError ? -1 : 0}
+        aria-label="Choose photos and videos to upload"
+        aria-disabled={busy || !!registrationError}
+        onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && !busy && !registrationError) { e.preventDefault(); inputRef.current?.click(); } }}
         onDragOver={(e) => {
           e.preventDefault();
           setDragging(true);
@@ -229,7 +259,7 @@ export default function MediaUploader({
           setDragging(false);
           addFiles(e.dataTransfer.files);
         }}
-        onClick={() => inputRef.current?.click()}
+        onClick={() => { if (!busy && !registrationError) inputRef.current?.click(); }}
         className={`flex flex-col items-center justify-center gap-[8px] rounded-lg border border-dashed px-4 py-[26px] cursor-pointer transition-colors ${
           dragging
             ? 'border-gold/60 bg-gold/[0.06]'
@@ -246,6 +276,7 @@ export default function MediaUploader({
       </div>
 
       <input
+        disabled={busy || !!registrationError}
         ref={inputRef}
         type="file"
         multiple
@@ -256,6 +287,8 @@ export default function MediaUploader({
           e.target.value = '';
         }}
       />
+
+      {registrationError && <div role="alert" className="rounded-lg border border-red-400/30 p-3 text-sm text-red-300"><p>Files reached storage, but the delivery record was not saved: {registrationError}</p><button type="button" disabled={busy} className="mt-2 underline" onClick={() => { if (pendingMedia.current) void persistMedia(pendingMedia.current); }}>Retry saving delivery</button><p className="mt-2 text-xs">Keep this page open. Retrying saves the uploaded files without uploading them again.</p></div>}
 
       {items.length > 0 && (
         <div className="space-y-[6px]">
@@ -268,7 +301,7 @@ export default function MediaUploader({
                 <span className="text-error"> · {errorCount} failed</span>
               )}
             </span>
-            {!busy && (
+            {!busy && !registrationError && (
               <button
                 type="button"
                 onClick={() => setItems([])}
@@ -278,6 +311,7 @@ export default function MediaUploader({
               </button>
             )}
           </div>
+          {!busy && !registrationError && errorCount > 0 && <button type="button" className="text-sm text-gold underline" onClick={() => { void runQueue(items.filter(item => item.state === 'error' && item.file.size <= maxBytesForFile(item.file))); }}>Retry failed uploads</button>}
 
           <div className="max-h-[190px] overflow-y-auto space-y-[4px] pr-1">
             {items.map((item) => (

@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { clientDb } from '@/lib/firebase-client';
 import { cn, shortId } from '@/lib/utils';
+import { useDialog } from '@/hooks/useDialog';
 import {
   Search,
   Heart,
@@ -103,6 +104,9 @@ export function CommandPalette() {
   const [results, setResults] = useState<Result[]>([]);
   const [active, setActive] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const dialog = useDialog(() => setOpen(false), open);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const router = useRouter();
 
@@ -149,7 +153,10 @@ export function CommandPalette() {
   useEffect(() => {
     if (!open) return;
     if (!q.trim()) {
+      setLoading(false);
+      setSearchError(false);
       setResults([...NAV_ITEMS, ...quickActions]);
+      setActive(0);
       return;
     }
     const needle = q.toLowerCase().trim();
@@ -157,6 +164,8 @@ export function CommandPalette() {
 
     let cancelled = false;
     setLoading(true);
+    setSearchError(false);
+    setResults([]);
 
     async function run() {
       try {
@@ -298,6 +307,7 @@ export function CommandPalette() {
         setActive(0);
       } catch (err) {
         console.warn('command palette search failed', err);
+        if (!cancelled) { setResults(NAV_ITEMS.filter(n => tokens.every(token => `${n.label} ${n.href}`.toLowerCase().includes(token)))); setSearchError(true); }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -309,7 +319,7 @@ export function CommandPalette() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [q, open, quickActions]);
+  }, [q, open, quickActions, attempt]);
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'ArrowDown') {
@@ -340,6 +350,11 @@ export function CommandPalette() {
       onClick={() => setOpen(false)}
     >
       <div
+        ref={dialog}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Find customers and jobs"
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-xl rounded-2xl border border-white/[0.08] bg-[rgba(13,13,20,0.96)] backdrop-blur-2xl shadow-2xl overflow-hidden"
         style={{
@@ -350,6 +365,7 @@ export function CommandPalette() {
         <div className="flex items-center gap-3 px-4 h-14 border-b border-[#2A2A3A]">
           <Search className="w-4 h-4 text-gray-400" />
           <input
+            aria-label="Search weddings, bookings, customers and team"
             ref={inputRef}
             type="text"
             value={q}
@@ -367,6 +383,7 @@ export function CommandPalette() {
         </div>
 
         <div className="max-h-[60vh] overflow-y-auto py-2">
+          {searchError && <div role="alert" className="px-4 py-3 text-sm text-amber-200">Could not search studio records. <button type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>Try again</button></div>}
           {results.length === 0 && !loading && (
             <div className="px-4 py-10 text-center text-sm text-gray-500">
               {q ? 'No matches' : 'Start typing to search…'}

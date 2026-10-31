@@ -1,0 +1,19 @@
+{
+  "locale": "en-IN",
+  "appName": "Team24Moments",
+  "bundleId": "com.team24moments.app",
+  "version": "1.0.0",
+  "appleSubtitle": "Your photography studio",
+  "googleShortDescription": "Book studio shoots, follow your sessions, and receive your photographs.",
+  "description": "Team24Moments connects customers and crew with Team 24 Moments Photography.\n\nCustomers can request photography and videography sessions, review quotations, follow booking updates, message the studio, and view delivered photographs and videos. Keep track of advances, installments, and payments recorded by the studio.\n\nPhotographers, videographers, editors, and team leads can see assigned work and follow the progress of studio shoots. Crew can check in on an assigned shoot and keep an on-site work log. Studio staff manage bookings and production work.\n\nBookings are for real-world photography and videography services. Where configured, the studio's UPI ID is displayed as plain text for reference. Payment is arranged directly with the studio; the app has no payment gateway or checkout.\n\nA customer account is required to access personal bookings, messages, and delivered media. Crew and studio access is assigned by the studio. Notifications are optional. Foreground location is requested only when crew start an assigned shoot. Customers can save delivered photographs without granting access to browse their photo library.",
+  "appleKeywords": "photography,studio,bookings,portrait,wedding,crew,videography,shoots",
+  "releaseNotes": "Manage your photography bookings, quotations, messages, delivered media, and assigned studio work.",
+  "privacyPolicyUrl": "https://admin.team24momentsphotography.in/privacy",
+  "accountDeletionUrl": "https://admin.team24momentsphotography.in/delete-account",
+  "termsUrl": "https://admin.team24momentsphotography.in/terms",
+  "marketingUrl": "https://www.team24momentsphotography.in",
+  "suggestedPrimaryCategory": { "apple": "Photo & Video", "google": "Photography" },
+  "containsAds": false,
+  "offersInAppPurchases": false,
+  "ownerRequiredFields": ["Verified public support email and support URL", "Copyright owner/legal entity", "App Review contact name, phone, email", "Private active reviewer credentials", "Age rating/content answers", "Countries and pricing", "Approved privacy/Data safety declarations"]
+}

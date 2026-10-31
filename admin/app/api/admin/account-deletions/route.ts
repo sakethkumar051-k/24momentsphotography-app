@@ -7,10 +7,15 @@ import { isSameRequestOrigin } from '@/lib/request-origin';
 
 export async function GET() {
   if (!await verifyAdmin()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const snapshot = await adminDb.collection('accountDeletions').where('status', 'in', ['pending', 'retry']).limit(100).get();
-  return NextResponse.json({ requests: snapshot.docs.map(doc => ({
+  const [pending, completed] = await Promise.all([
+    adminDb.collection('accountDeletions').where('status', 'in', ['pending', 'retry']).limit(100).get(),
+    adminDb.collection('accountDeletions').where('status', '==', 'completed').limit(1000).get(),
+  ]);
+  const legacy = completed.docs.filter(doc => doc.data().cleanupVersion !== 2);
+  return NextResponse.json({ requests: [...pending.docs, ...legacy].slice(0, 100).map(doc => ({
     uid: doc.id, requestedAt: doc.data().requestedAt?.toDate?.().toISOString() ?? null,
-  })) });
+    cleanupStage: doc.data().cleanupStage ?? 'personal-data',
+  })), morePossible: pending.size === 100 || legacy.length + pending.size > 100 || completed.size === 1000 });
 }
 
 export async function POST(request: NextRequest) {

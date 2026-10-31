@@ -61,8 +61,11 @@ export default function ChangeRequestInbox() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dates, setDates] = useState<Record<string, string>>({});
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    setLoadError(false);
     const unsub = onSnapshot(
       query(
         collection(clientDb, 'changeRequests'),
@@ -81,11 +84,12 @@ export default function ChangeRequestInbox() {
           return next;
         });
       },
-      (err) => console.warn('changeRequests listener', err),
+      () => setLoadError(true),
     );
     return () => unsub();
-  }, []);
+  }, [attempt]);
 
+  if (loadError) return <div role="alert" className="rounded-xl border border-amber-500/30 p-4 text-sm text-amber-200">Could not load customer change requests. <button type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>Try again</button></div>;
   if (requests.length === 0) return null;
 
   async function resolve(

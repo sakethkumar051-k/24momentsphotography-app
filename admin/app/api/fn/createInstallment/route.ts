@@ -6,87 +6,53 @@ import { sendPushNotification } from '@/lib/notifications';
 
 const Schema = z.object({
   weddingId: z.string().min(1),
-  amount: z.number().int().positive(),
-  installmentNumber: z.number().int().positive(),
-  dueDate: z.string().optional(),
+  amount: z.number().int().positive().safe(),
+  installmentNumber: z.number().int().positive().safe(),
+  dueDate: z.string().refine(value => value.trim().length > 0 && Number.isFinite(Date.parse(value)), 'Choose a valid due date').optional(),
 });
 
 export const POST = defineFn(
   async (_ctx, input) => {
     const ref = adminDb.collection('weddings').doc(input.weddingId);
-    const snap = await ref.get();
-    if (!snap.exists) throw new FnError('Wedding not found', 404);
-    const wedding = snap.data()!;
-    if (wedding.status !== 'active') {
-      throw new FnError(
-        'Can only add installments once the wedding is active',
-        409,
-      );
-    }
-
-    const total = wedding.quotation?.totalAmount ?? null;
-    if (total == null) {
-      throw new FnError('Wedding has no quotation total set', 409);
-    }
-    const advancePaid =
-      wedding.advance?.status === 'paid' ? (wedding.advance.paidAmount ?? 0) : 0;
-
-    const instSnap = await adminDb
-      .collection('installments')
-      .where('weddingId', '==', input.weddingId)
-      .get();
-    let committed = 0;
-    let pending = 0;
-    instSnap.forEach((d) => {
-      const s = d.data().status;
-      if (s === 'paid') committed += d.data().amount ?? 0;
-      else if (s === 'requested' || s === 'pending') pending += d.data().amount ?? 0;
-    });
-    const balanceLeft = Math.max(0, total - advancePaid - committed - pending);
-    if (input.amount > balanceLeft) {
-      throw new FnError(
-        `Amount exceeds remaining balance (₹${(
-          balanceLeft / 100
-        ).toLocaleString('en-IN')} left after advance, paid and pending installments)`,
-        409,
-      );
-    }
-
     const installmentRef = adminDb.collection('installments').doc();
-
-    await installmentRef.set({
-      weddingId: input.weddingId,
-      parentType: 'wedding',
-      parentId: input.weddingId,
-      installmentNumber: input.installmentNumber,
-      amount: input.amount,
-      dueDate: input.dueDate
-        ? Timestamp.fromDate(new Date(input.dueDate))
-        : null,
-      status: 'requested',
-      razorpayOrderId: null,
-      razorpayPaymentId: null,
-      paidAt: null,
-      createdAt: FieldValue.serverTimestamp(),
+    const dueDate = input.dueDate ? Timestamp.fromDate(new Date(input.dueDate)) : null;
+    const customerId = await adminDb.runTransaction(async transaction => {
+      const snapshot = await transaction.get(ref);
+      if (!snapshot.exists) throw new FnError('Wedding not found', 404);
+      const parent = snapshot.data()!;
+      if (!['active', 'completed', 'delivered'].includes(parent.status)) throw new FnError('Can only add installments once the wedding is active', 409);
+      const total = parent.quotation?.totalAmount ?? parent.price;
+      if (!Number.isSafeInteger(total) || total <= 0) throw new FnError('Wedding has no valid quotation total set', 409);
+      const advancePaid = parent.advance?.status === 'paid'
+        ? (parent.advance.paidAmount ?? parent.advance.amount ?? 0) : 0;
+      const installments = await transaction.get(adminDb.collection('installments').where('weddingId', '==', input.weddingId));
+      if (installments.docs.some(doc => doc.data().installmentNumber === input.installmentNumber)) {
+        throw new FnError('This installment number already exists. Refresh the payment schedule before adding another.', 409);
+      }
+      const scheduled = installments.docs.reduce((sum, doc) => {
+        const installment = doc.data();
+        return ['paid', 'requested', 'pending'].includes(installment.status) ? sum + (installment.amount ?? 0) : sum;
+      }, 0);
+      const balanceLeft = Math.max(0, total - advancePaid - scheduled);
+      if (input.amount > balanceLeft) {
+        throw new FnError(
+          `Amount exceeds remaining balance (₹${(balanceLeft / 100).toLocaleString('en-IN')} left after advance, paid and pending installments)`, 409,
+        );
+      }
+      transaction.create(installmentRef, {
+        weddingId: input.weddingId, parentType: 'wedding', parentId: input.weddingId,
+        installmentNumber: input.installmentNumber, amount: input.amount, dueDate,
+        status: 'requested', razorpayOrderId: null, razorpayPaymentId: null,
+        paidAt: null, createdAt: FieldValue.serverTimestamp(),
+      });
+      // This parent write serializes concurrent schedule/discount/cash mutations.
+      transaction.update(ref, { totalInstallments: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+      return parent.customerId as string;
     });
-
-    await ref.update({
-      totalInstallments: FieldValue.increment(1),
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-
     const rupees = (input.amount / 100).toLocaleString('en-IN');
-    await sendPushNotification(
-      wedding.customerId,
-      `Installment ${input.installmentNumber} is due`,
-      `₹${rupees} is due in cash at the studio.`,
-      {
-        type: 'installment_requested',
-        weddingId: input.weddingId,
-        installmentId: installmentRef.id,
-      },
-    );
-
+    await sendPushNotification(customerId, `Installment ${input.installmentNumber} is due`, `₹${rupees} is due in cash at the studio.`, {
+      type: 'installment_requested', weddingId: input.weddingId, installmentId: installmentRef.id,
+    });
     return { installmentId: installmentRef.id };
   },
   { schema: Schema, requireRole: 'admin' },

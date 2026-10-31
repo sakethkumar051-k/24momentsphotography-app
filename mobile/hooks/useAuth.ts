@@ -7,6 +7,7 @@ import { log } from '@/lib/log';
 import { auth, db } from '../lib/firebase';
 import { isExpoGo } from '../lib/expoRuntime';
 import { signOutAndClearPush } from '../lib/session';
+import { isCustomerRegistrationPending } from '../lib/registration-state';
 
 export interface AuthState {
   user: User | null;
@@ -91,22 +92,26 @@ export function useAuth(): AuthState {
         userUnsubRef.current = null;
       }
 
+      if (fcmUnsubRef.current) {
+        fcmUnsubRef.current();
+        fcmUnsubRef.current = null;
+      }
+      fcmUidRef.current = null;
+
       if (!firebaseUser) {
-        if (fcmUnsubRef.current) {
-          fcmUnsubRef.current();
-          fcmUnsubRef.current = null;
-        }
-        fcmUidRef.current = null;
         setState({ user: null, userDoc: null, loading: false, error: null });
         return;
       }
 
+      // Hide the previous account while the new account's role is resolved.
+      setState({ user: firebaseUser, userDoc: null, loading: true, error: null });
       userUnsubRef.current = onSnapshot(
         doc(db, 'users', firebaseUser.uid),
         (userSnap) => {
           if (generation !== generationRef.current) return;
 
           if (!userSnap.exists()) {
+            if (isCustomerRegistrationPending(firebaseUser.email)) return;
             void signOutAndClearPush();
             setState({
               user: null,

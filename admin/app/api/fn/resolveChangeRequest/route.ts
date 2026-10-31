@@ -20,7 +20,8 @@ const Schema = z.object({
 export const POST = defineFn(
   async (ctx, input) => {
     const reqRef = adminDb.collection('changeRequests').doc(input.requestId);
-    const reqSnap = await reqRef.get();
+    const req = await adminDb.runTransaction(async transaction => {
+    const reqSnap = await transaction.get(reqRef);
     if (!reqSnap.exists) throw new FnError('Request not found', 404);
     const req = reqSnap.data()!;
     if (req.status !== 'open') {
@@ -31,6 +32,8 @@ export const POST = defineFn(
       req.parentType === 'booking' ? 'bookings' : 'weddings';
     const parentRef = adminDb.collection(collectionName).doc(req.parentId);
 
+    if (!(await transaction.get(parentRef)).exists) throw new FnError('Record not found', 404);
+
     if (input.outcome === 'approved') {
       if (req.kind === 'reschedule') {
         const iso = input.newDate ?? null;
@@ -39,7 +42,7 @@ export const POST = defineFn(
           throw new FnError('Set the new date you agreed with the customer', 400);
         }
         if (req.parentType === 'booking') {
-          await parentRef.update({
+          transaction.update(parentRef,{
             eventDate: Timestamp.fromDate(parsed),
             updatedAt: FieldValue.serverTimestamp(),
           });
@@ -47,13 +50,13 @@ export const POST = defineFn(
           // Weddings hold their dates on the event documents, so the admin still
           // moves individual functions; we record the agreed date on the wedding
           // for reference rather than guessing which events shift.
-          await parentRef.update({
+          transaction.update(parentRef,{
             rescheduledTo: Timestamp.fromDate(parsed),
             updatedAt: FieldValue.serverTimestamp(),
           });
         }
       } else {
-        await parentRef.update({
+        transaction.update(parentRef,{
           status: 'cancelled',
           cancelledAt: FieldValue.serverTimestamp(),
           cancellationReason: req.reason ?? 'Customer request',
@@ -62,12 +65,15 @@ export const POST = defineFn(
       }
     }
 
-    await reqRef.update({
+    transaction.update(reqRef,{
       status: input.outcome,
       adminResponse: input.message,
       resolvedAt: FieldValue.serverTimestamp(),
       resolvedByUid: ctx.uid,
       ...(input.newDate ? { agreedDate: Timestamp.fromDate(new Date(input.newDate)) } : {}),
+    });
+
+    return req;
     });
 
     if (req.customerId) {

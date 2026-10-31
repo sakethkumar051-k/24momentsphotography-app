@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -76,31 +76,39 @@ export default function ChangeRequestCard({
   const [showPicker, setShowPicker] = useState(false);
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
+    setPending(null);
+    setLoadError(false);
     if (!user?.uid) return;
     const unsub = onSnapshot(
       query(
         collection(db, 'changeRequests'),
         where('parentId', '==', parentId),
+        where('parentType', '==', parentType),
+        where('status', '==', 'open'),
         where('customerId', '==', user.uid),
-        limit(5),
+        limit(1),
       ),
       (snap) => {
+        setLoadError(false);
         const open = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<OpenRequest, 'id'>) }))
           .find((r) => r.status === 'open');
         setPending(open ?? null);
       },
-      (err) => log.warn('changeRequests listener', err),
+      (err) => { log.warn('changeRequests listener', err); setLoadError(true); },
     );
     return () => unsub();
-  }, [parentId, user?.uid]);
+  }, [parentType, parentId, user?.uid, retry]);
 
   if (!visible) return null;
 
   async function submit() {
-    if (!sheet) return;
+    if (!sheet || submittingRef.current) return;
     if (reason.trim().length < 8) {
       Alert.alert(
         'Add a short reason',
@@ -108,6 +116,7 @@ export default function ChangeRequestCard({
       );
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       await callFn('createChangeRequest', {
@@ -134,9 +143,12 @@ export default function ChangeRequestCard({
           : 'Please try again, or call the studio.',
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
+
+  if (loadError) return <View style={styles.card}><Text style={styles.body}>Could not load your change requests.</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>;
 
   if (pending) {
     return (
@@ -195,7 +207,7 @@ export default function ChangeRequestCard({
         visible={sheet !== null}
         animationType="slide"
         transparent
-        onRequestClose={() => setSheet(null)}
+        onRequestClose={() => { if (!submittingRef.current) setSheet(null); }}
       >
         <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.sheet}>
@@ -251,9 +263,11 @@ export default function ChangeRequestCard({
               )}
 
               <Text style={styles.label}>
-                Tell us why {sheet === 'cancel' ? '' : '(optional)'}
+                Tell us why (at least 8 characters)
               </Text>
               <TextInput
+                editable={!submitting}
+                maxLength={600}
                 value={reason}
                 onChangeText={setReason}
                 placeholder={
@@ -285,6 +299,7 @@ export default function ChangeRequestCard({
               )}
               <OutlineButton
                 title="Go back"
+                disabled={submitting}
                 onPress={() => setSheet(null)}
                 style={styles.backBtn}
               />

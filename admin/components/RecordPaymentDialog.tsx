@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDialog } from '@/hooks/useDialog';
 import {
   collection,
   getDocs,
@@ -97,7 +98,7 @@ export default function RecordPaymentDialog({
   }, [parentType, parentId, loadAttempt]);
 
   const openInstallments = useMemo(
-    () => installments.filter((i) => i.status !== 'paid'),
+    () => installments.filter((i) => i.status === 'pending' || i.status === 'requested'),
     [installments],
   );
   const remainingBalancePaise = Math.max(
@@ -119,7 +120,7 @@ export default function RecordPaymentDialog({
     if (openInstallments.length > 0) {
       list.push({ value: 'installment', label: 'A part payment', amount: null });
     }
-    if (balanceOpen && parentType === 'booking' && remainingBalancePaise > 0) {
+    if (balanceOpen && parentType === 'booking' && remainingBalancePaise > 0 && openInstallments.length === 0) {
       list.push({
         value: 'balance',
         label: 'Final balance / mark paid',
@@ -144,6 +145,7 @@ export default function RecordPaymentDialog({
     () => new Date().toISOString().slice(0, 10),
   );
   const [saving, setSaving] = useState(false);
+  const dialog = useDialog(() => { if (!saving) onClose(); });
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -244,7 +246,7 @@ export default function RecordPaymentDialog({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-      <div className="panel w-full max-w-[520px] max-h-[90vh] overflow-y-auto">
+      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Record payment received" className="panel w-full max-w-[520px] max-h-[90dvh] overflow-y-auto">
         <div className="panel-header sticky top-0 bg-[#121214] z-10">
           <div>
             <div className="panel-title flex items-center gap-[7px]">
@@ -259,6 +261,7 @@ export default function RecordPaymentDialog({
           <button
             type="button"
             onClick={onClose}
+            disabled={saving}
             className="text-[#A1A1AC] hover:text-[#F5F2EA] p-1"
             aria-label="Close"
           >

@@ -20,10 +20,11 @@ import { doc, onSnapshot, collection, getDocs, query, where } from 'firebase/fir
 import { openStudioPdf } from '../../../../lib/studio-pdf';
 import { callFn } from '../../../../lib/callFn';
 import { Ionicons } from '@expo/vector-icons';
-import * as FileSystem from 'expo-file-system/legacy';
+import { downloadMediaFile, removeMediaFile } from '../../../../lib/media-files';
 import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 
+import { useAuth } from '../../../../hooks/useAuth';
 import { db } from '../../../../lib/firebase';
 import {
   Card,
@@ -57,12 +58,17 @@ import { log } from '@/lib/log';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function BookingDetailsScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const rawId = useLocalSearchParams<{ id?: string | string[] }>().id;
+  const id = Array.isArray(rawId) ? rawId[0] : rawId;
+  const { user } = useAuth();
   const router = useRouter();
 
   const [booking, setBooking] = useState<BookingDocument | null>(null);
   const [installments, setInstallments] = useState<InstallmentDocument[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [photosError, setPhotosError] = useState(false);
   
   // Photos View State
   const [photos, setPhotos] = useState<{ id: string; url: string }[]>([]);
@@ -76,6 +82,9 @@ export default function BookingDetailsScreen() {
   const [hasSubmittedRating, setHasSubmittedRating] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [receiptLoading, setReceiptLoading] = useState(false);
+  const savingMedia = useRef(false);
+  const sharingMedia = useRef(false);
+  const [installmentsError, setInstallmentsError] = useState(false);
 
   // Scroll anchors so the hero CTA can jump to the relevant section
   const scrollRef = useRef<ScrollView>(null);
@@ -83,7 +92,10 @@ export default function BookingDetailsScreen() {
   const ratingYRef = useRef(0);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id) { setLoading(false); setLoadError('Booking unavailable.'); return; }
+    setLoading(true);
+    setLoadError(null);
+    setBooking(null);
     let cancelled = false;
     const docRef = doc(db, 'bookings', id);
     const unsubscribe = onSnapshot(
@@ -93,18 +105,18 @@ export default function BookingDetailsScreen() {
         if (snap.exists()) {
           const data = { id: snap.id, ...snap.data() } as BookingDocument;
           setBooking(data);
-          if (data.deliveryStatus === 'released') {
-            fetchPhotos(data.id);
-          }
+          setLoadError(null);
         } else {
-          Alert.alert('Error', 'Booking not found');
-          router.back();
+          setBooking(null);
+          setLoadError('Booking not found. It may have been removed or your access changed.');
         }
         setLoading(false);
       },
       (err) => {
         if (cancelled) return;
         log.warn('booking listener error', err);
+        setBooking(null);
+        setLoadError('Could not load your booking. Check your connection and try again.');
         setLoading(false);
       },
     );
@@ -112,15 +124,17 @@ export default function BookingDetailsScreen() {
       cancelled = true;
       unsubscribe();
     };
-  }, [id]);
+  }, [id, retry]);
 
   useEffect(() => {
-    if (!id) return;
+    setExistingRating(null);
+    setHasSubmittedRating(false);
+    if (!id || !user?.uid) return;
     let cancelled = false;
     (async () => {
       try {
         const snap = await getDocs(
-          query(collection(db, 'ratings'), where('bookingId', '==', id)),
+          query(collection(db, 'ratings'), where('bookingId', '==', id), where('customerId', '==', user.uid)),
         );
         if (cancelled) return;
         if (!snap.empty) {
@@ -135,7 +149,7 @@ export default function BookingDetailsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, user?.uid, retry]);
 
   useEffect(() => {
     if (!id) return;
@@ -154,121 +168,107 @@ export default function BookingDetailsScreen() {
             (a.installmentNumber ?? 0) - (b.installmentNumber ?? 0),
         );
         setInstallments(docs);
+        setInstallmentsError(false);
       },
-      (err) => log.warn('booking installments listener', err),
+      (err) => { log.warn('booking installments listener', err); setInstallmentsError(true); },
     );
     return () => unsub();
-  }, [id]);
+  }, [id, retry]);
 
-  const fetchPhotos = async (bookingId: string) => {
-    try {
-      const snap = await getDocs(
-        query(collection(db, 'deliveries'), where('bookingId', '==', bookingId)),
-      );
-      if (snap.empty) {
-        setPhotos([]);
-        return;
-      }
-      const delivery = snap.docs[0].data() as {
-        photoUrls?: string[];
-        thumbnailUrls?: string[];
-        released?: boolean;
-      };
-      if (!delivery.released) {
-        setPhotos([]);
-        return;
-      }
-      const urls = delivery.photoUrls ?? [];
-      setPhotos(urls.map((url, idx) => ({ id: `${idx}`, url })));
-    } catch (err) {
-      log.warn('fetchPhotos failed', err);
-    }
-  };
+  useEffect(() => {
+    setPhotos([]);
+    setPhotosError(false);
+    setViewerVisible(false);
+    if (!id || booking?.deliveryStatus !== 'released') return;
+    return onSnapshot(
+      query(collection(db, 'deliveries'), where('bookingId', '==', id), where('released', '==', true)),
+      snap => {
+        const urls = snap.docs.flatMap(record => (record.data().photoUrls ?? []) as string[]);
+        setPhotos([...new Set(urls)].map((url, index) => ({ id: String(index), url })));
+        setCurrentPhotoIndex(0);
+        setViewerVisible(false);
+        setPhotosError(false);
+      },
+      error => { log.warn('delivery listener failed', error); setPhotosError(true); setPhotos([]); },
+    );
+  }, [id, booking?.deliveryStatus, retry]);
 
   const requestMediaPermissions = async () => {
     const { status } = await MediaLibrary.requestPermissionsAsync(true);
     return status === 'granted';
   };
 
-  const handleDownloadAll = async () => {
-    if (photos.length === 0) return;
-    const hasPermission = await requestMediaPermissions();
-    if (!hasPermission) {
-      Alert.alert('Permission Denied', 'Need media library access to save photos.');
-      return;
-    }
-
+  const savePhotos = async (urls: string[]) => {
+    if (!urls.length || savingMedia.current) return;
+    savingMedia.current = true;
     setDownloadingPhotos(true);
-    let successCount = 0;
-    
-    // Fallback if cacheDirectory is missing
-    const saveDir = FileSystem.documentDirectory || FileSystem.cacheDirectory || 'file:///tmp/';
-
-    for (let i = 0; i < photos.length; i++) {
-      try {
-        setDownloadProgress(`Saving ${i + 1} of ${photos.length}...`);
-        const fileUri = `${saveDir}photo_${booking?.id}_${i}.jpg`;
-        const { uri } = await FileSystem.downloadAsync(photos[i].url, fileUri);
-        await MediaLibrary.saveToLibraryAsync(uri);
-        successCount++;
-      } catch (err) {
-        log.warn('Failed to download photo', err);
-      }
-    }
-    
-    setDownloadingPhotos(false);
-    setDownloadProgress('');
-    Alert.alert('Download Complete', `Successfully saved ${successCount} photos to gallery.`);
-  };
-
-  const handleDownloadSingle = async (url: string) => {
-    const hasPermission = await requestMediaPermissions();
-    if (!hasPermission) return;
     try {
-      const saveDir = FileSystem.documentDirectory || FileSystem.cacheDirectory || 'file:///tmp/';
-      const fileUri = `${saveDir}photo_${Date.now()}.jpg`;
-      const { uri } = await FileSystem.downloadAsync(url, fileUri);
-      await MediaLibrary.saveToLibraryAsync(uri);
-      Alert.alert('Saved', 'Photo successfully saved to gallery.');
-    } catch {
-      Alert.alert('Error', 'Failed to save photo.');
-    }
-  };
-
-  const handleSharePhoto = async (url: string) => {
-    setSharing(true);
-    try {
-      const dir = FileSystem.cacheDirectory || FileSystem.documentDirectory || 'file:///tmp/';
-      const { uri } = await FileSystem.downloadAsync(
-        url,
-        `${dir}share_${Date.now()}.jpg`,
-      );
-      if (!(await Sharing.isAvailableAsync())) {
-        Alert.alert(
-          'Sharing not available',
-          'Use the Download button to save the photo, then share it from your gallery.',
-        );
+      if (!(await requestMediaPermissions())) {
+        Alert.alert('Photo access needed', 'Allow photo access in phone settings to save your delivery.');
         return;
       }
-      await Sharing.shareAsync(uri, { mimeType: 'image/jpeg' });
-    } catch (err) {
-      log.warn('share photo failed', err);
-      Alert.alert(
-        'Could not share',
-        'Please check your internet and try again.',
-      );
+      let succeeded = 0;
+      for (let index = 0; index < urls.length; index++) {
+        let uri: string | undefined;
+        try {
+          setDownloadProgress(`Saving ${index + 1} of ${urls.length}…`);
+          uri = await downloadMediaFile(urls[index], `photo_${Date.now()}_${index}.jpg`);
+          await MediaLibrary.saveToLibraryAsync(uri);
+          succeeded++;
+        } catch (error) { log.warn('Photo save failed', error); }
+        finally { if (uri) await removeMediaFile(uri); }
+      }
+      Alert.alert(succeeded === urls.length ? 'Photos saved' : 'Some photos could not save',
+        `Saved ${succeeded} of ${urls.length} photo${urls.length === 1 ? '' : 's'} to your gallery.${succeeded < urls.length ? ' Check your connection and try the remaining photos again.' : ''}`);
+    } catch (error) {
+      Alert.alert('Could not save photos', error instanceof Error ? error.message : 'Please try again.');
     } finally {
+      savingMedia.current = false;
+      setDownloadingPhotos(false);
+      setDownloadProgress('');
+    }
+  };
+
+  const handleDownloadAll = () => savePhotos(photos.map(photo => photo.url));
+  const handleDownloadSingle = (url: string) => savePhotos([url]);
+
+  const handleSharePhoto = async (url: string) => {
+    if (sharingMedia.current) return;
+    sharingMedia.current = true;
+    setSharing(true);
+    let uri: string | undefined;
+    try {
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert('Sharing not available', 'Use Download to save this photo, then share it from your gallery.');
+        return;
+      }
+      uri = await downloadMediaFile(url, `share_${Date.now()}.jpg`);
+      await Sharing.shareAsync(uri, { mimeType: 'image/jpeg' });
+    } catch (error) {
+      log.warn('Share photo failed', error);
+      Alert.alert('Could not share', error instanceof Error ? error.message : 'Please check your connection and try again.');
+    } finally {
+      if (uri) await removeMediaFile(uri);
+      sharingMedia.current = false;
       setSharing(false);
     }
   };
 
-  if (loading || !booking) {
+  if (loading) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={COLORS.accent} />
       </View>
     );
   }
+
+  if (!booking || loadError) return (
+    <SafeAreaView style={styles.loadingContainer}>
+      <Text style={{ color: COLORS.textPrimary, textAlign: 'center', padding: 24 }}>{loadError || 'Booking unavailable.'}</Text>
+      <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} />
+      <OutlineButton title="Go back" onPress={() => router.back()} style={{ marginTop: 12 }} />
+    </SafeAreaView>
+  );
 
   const eventDateObj = booking.eventDate?.toDate
     ? booking.eventDate.toDate()
@@ -491,7 +491,8 @@ export default function BookingDetailsScreen() {
           </Card>
         )}
 
-        {dashboardUnlocked && (
+        {dashboardUnlocked && installmentsError && <Card style={styles.sectionCard}><Text style={{ color: COLORS.error }}>Could not load payment details.</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></Card>}
+        {dashboardUnlocked && !installmentsError && (
           <PaymentsSummary
             booking={booking}
             installments={installments}
@@ -516,7 +517,8 @@ export default function BookingDetailsScreen() {
                   <Image source={{ uri: item.url }} style={styles.photoThumb} />
                 </TouchableOpacity>
               ))}
-              {photos.length === 0 && (
+              {photosError && <View><Text style={{ color: COLORS.error }}>Could not load your photos.</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>}
+              {photos.length === 0 && !photosError && (
                 <Text style={{ color: '#888', marginTop: 10 }}>Preparing your digital album...</Text>
               )}
             </View>
@@ -566,7 +568,7 @@ export default function BookingDetailsScreen() {
             <Text style={styles.sectionLabel}>RATE YOUR EXPERIENCE</Text>
             <Text style={styles.ratedText}>
               You rated this session{' '}
-              {Array(Math.max(1, displayedRatingScore)).fill('★').join('')}
+              {Array(Math.max(1, Math.min(5, Math.round(displayedRatingScore)))).fill('★').join('')}
             </Text>
           </Card>
         )}
@@ -642,7 +644,7 @@ export default function BookingDetailsScreen() {
       </ScrollView>
 
       {/* Full Screen Photo Viewer */}
-      <Modal visible={viewerVisible} transparent animationType="fade">
+      <Modal visible={viewerVisible} transparent animationType="fade" onRequestClose={() => setViewerVisible(false)}>
         <View style={styles.viewerContainer}>
           <SafeAreaView style={styles.viewerHeader}>
             <TouchableOpacity hitSlop={{top:10, bottom:10, left:10, right:10}} onPress={() => setViewerVisible(false)}>
@@ -654,7 +656,7 @@ export default function BookingDetailsScreen() {
             <View style={{width: 28}} />
           </SafeAreaView>
 
-          <FlatList
+          {viewerVisible && photos.length > 0 && <FlatList
             data={photos}
             horizontal
             pagingEnabled
@@ -669,14 +671,14 @@ export default function BookingDetailsScreen() {
               <ZoomableImage url={item.url} />
             )}
             keyExtractor={(_, idx) => idx.toString()}
-          />
+          />}
 
           <SafeAreaView style={styles.viewerFooter}>
             <TouchableOpacity
               style={styles.viewerFooterBtn}
-              disabled={sharing}
+              disabled={sharing || !photos[currentPhotoIndex]}
               onPress={() =>
-                handleSharePhoto(photos[currentPhotoIndex].url)
+                photos[currentPhotoIndex] && handleSharePhoto(photos[currentPhotoIndex].url)
               }
               accessibilityRole="button"
               accessibilityLabel="Share this photo"
@@ -690,10 +692,11 @@ export default function BookingDetailsScreen() {
             </TouchableOpacity>
             <TouchableOpacity 
               style={styles.viewerFooterBtn}
-              onPress={() => handleDownloadSingle(photos[currentPhotoIndex].url)}
+              disabled={downloadingPhotos || !photos[currentPhotoIndex]}
+              onPress={() => photos[currentPhotoIndex] && handleDownloadSingle(photos[currentPhotoIndex].url)}
             >
               <Ionicons name="download-outline" size={24} color="white" />
-              <Text style={styles.viewerFooterBtnText}>Download</Text>
+              <Text style={styles.viewerFooterBtnText}>{downloadingPhotos ? 'Saving…' : 'Download'}</Text>
             </TouchableOpacity>
           </SafeAreaView>
         </View>
@@ -711,7 +714,7 @@ function QuotationBreakdown({ booking }: { booking: BookingDocument }) {
   const doAccept = async () => {
     setAccepting(true);
     try {
-      await callFn('acceptBookingQuotation', { bookingId: booking.id });
+      await callFn('acceptBookingQuotation', { bookingId: booking.id, expectedVersion: quotation.version ?? 0 });
       Alert.alert(
         'Price accepted',
         'Thank you. We will now ask you for the booking amount to hold your date.',
@@ -742,7 +745,7 @@ function QuotationBreakdown({ booking }: { booking: BookingDocument }) {
   const doDecline = async () => {
     setDeclining(true);
     try {
-      await callFn('declineBookingQuotation', { bookingId: booking.id });
+      await callFn('declineBookingQuotation', { bookingId: booking.id, expectedVersion: quotation.version ?? 0 });
       Alert.alert(
         'Quotation declined',
         "The studio has been notified and can send you a revised price.",

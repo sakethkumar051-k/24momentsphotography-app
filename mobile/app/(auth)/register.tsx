@@ -1,3 +1,4 @@
+import LegalLinks from '../../components/auth/LegalLinks';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
@@ -13,7 +14,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { createUserWithEmailAndPassword, signOut } from 'firebase/auth';
+import { beginCustomerRegistration } from '../../lib/registration-state';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { z } from 'zod';
 import { auth, db } from '../../lib/firebase';
@@ -119,6 +121,7 @@ export default function RegisterScreen() {
   const phoneRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
   const confirmRef = useRef<TextInput>(null);
+  const submittingRef = useRef(false);
 
   // Auto-dismiss error
   useEffect(() => {
@@ -134,6 +137,7 @@ export default function RegisterScreen() {
 
   // ── Validate + Submit ──
   const handleRegister = async () => {
+    if (submittingRef.current) return;
     // Clear previous errors
     setFieldErrors({});
     setError('');
@@ -156,7 +160,9 @@ export default function RegisterScreen() {
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
+    const finishRegistration = beginCustomerRegistration(parsed.data.email);
     let credential: Awaited<
       ReturnType<typeof createUserWithEmailAndPassword>
     > | null = null;
@@ -184,7 +190,9 @@ export default function RegisterScreen() {
         try {
           await credential.user.delete();
         } catch {
-          /* best-effort */
+          // An interrupted rollback must not leave an unprofiled account
+          // signed in. The user can retry signing in or contact the studio.
+          await signOut(auth).catch(() => {});
         }
         throw firestoreErr;
       }
@@ -192,6 +200,8 @@ export default function RegisterScreen() {
     } catch (err: any) {
       setError(mapFirebaseError(err?.code ?? ''));
     } finally {
+      finishRegistration();
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -422,6 +432,7 @@ export default function RegisterScreen() {
             <Text style={styles.loginText}>Already have an account? </Text>
             <Text style={styles.loginAccent}>Sign in</Text>
           </TouchableOpacity>
+          <LegalLinks />
 
           <View style={{ height: 12 }} />
             </View>

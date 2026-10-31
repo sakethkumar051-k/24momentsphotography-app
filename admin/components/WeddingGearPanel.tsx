@@ -1,5 +1,12 @@
 'use client';
 
+import { useDialog } from '@/hooks/useDialog';
+import { mutateGear } from '@/lib/gear-actions';
+import { useQuery } from '@tanstack/react-query';
+import { adminGet } from '@/lib/admin-fetch';
+import { reviveTimestamps } from '@/lib/revive-timestamps';
+import LoadError from '@/components/studio/LoadError';
+
 import { useEffect, useMemo, useState } from 'react';
 import {
   collection,
@@ -38,9 +45,6 @@ export function WeddingGearPanel({
 }: Props) {
   const adminUid = useAdminAuthUid();
   const [adminName, setAdminName] = useState('Admin');
-  const [checkouts, setCheckouts] = useState<GearCheckoutDocument[]>([]);
-  const [assets, setAssets] = useState<GearAssetDocument[]>([]);
-  const [loading, setLoading] = useState(true);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [returning, setReturning] = useState<GearCheckoutDocument | null>(
     null,
@@ -58,59 +62,27 @@ export function WeddingGearPanel({
       .catch(() => {});
   }, [adminUid]);
 
-  useEffect(() => {
-    const q = query(
-      collection(clientDb, 'gearCheckouts'),
-      where('weddingId', '==', weddingId),
-    );
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const rows = snap.docs.map(
-          (d) => ({ id: d.id, ...d.data() } as GearCheckoutDocument),
-        );
-        rows.sort((a, b) => {
-          const aT = a.checkedOutAt?.toMillis?.() ?? 0;
-          const bT = b.checkedOutAt?.toMillis?.() ?? 0;
-          return bT - aT;
-        });
-        setCheckouts(rows);
-        setLoading(false);
-      },
-      (err) => {
-        console.warn('wedding gear checkouts', err);
-        setLoading(false);
-      },
-    );
-    return () => unsub();
-  }, [weddingId]);
-
-  useEffect(() => {
-    const q = query(
-      collection(clientDb, 'gearAssets'),
-      where('status', '==', 'in_studio'),
-    );
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        setAssets(
-          snap.docs.map(
-            (d) => ({ id: d.id, ...d.data() } as GearAssetDocument),
-          ),
-        );
-      },
-      (err) => console.warn('in_studio assets', err),
-    );
-    return () => unsub();
-  }, []);
+  const gear = useQuery({
+    queryKey: ['admin-gear'], refetchInterval: 20000,
+    queryFn: async () => {
+      const response = await adminGet('/api/admin/gear');
+      if (!response.ok) throw new Error('Could not load equipment');
+      return reviveTimestamps(await response.json()) as { assets: GearAssetDocument[]; checkouts: GearCheckoutDocument[] };
+    },
+  });
+  const checkouts = (gear.data?.checkouts ?? []).filter(row => row.weddingId === weddingId);
+  const assets = (gear.data?.assets ?? []).filter(row => row.status === 'in_studio');
+  const loading = gear.isLoading;
 
   const scoped = useMemo(() => {
     if (!eventId) return checkouts;
     return checkouts.filter((c) => c.weddingEventId === eventId);
   }, [checkouts, eventId]);
 
-  const open = scoped.filter((c) => c.status === 'out');
-  const closed = scoped.filter((c) => c.status !== 'out');
+  const open = scoped.filter((c) => c.status === 'out' || c.status === 'missing');
+  const closed = scoped.filter((c) => c.status !== 'out' && c.status !== 'missing');
+
+  if (gear.isError) return <LoadError subject="event equipment" retry={() => { void gear.refetch(); }} />;
 
   if (!eventId) {
     return (
@@ -209,7 +181,7 @@ export function WeddingGearPanel({
           assets={assets}
           adminUid={adminUid}
           adminName={adminName}
-          onClose={() => setCheckoutOpen(false)}
+          onClose={() => { setCheckoutOpen(false); void gear.refetch(); }}
           onToast={onToast}
         />
       )}
@@ -218,7 +190,7 @@ export function WeddingGearPanel({
         <QuickReturnModal
           checkout={returning}
           adminUid={adminUid}
-          onClose={() => setReturning(null)}
+          onClose={() => { setReturning(null); void gear.refetch(); }}
           onToast={onToast}
         />
       )}
@@ -278,13 +250,11 @@ function QuickCheckoutModal({
   const [assetId, setAssetId] = useState(assets[0]?.id ?? '');
   const [conditionOut, setConditionOut] = useState('');
   const [saving, setSaving] = useState(false);
+  const [requestId] = useState(() => crypto.randomUUID());
+  const dialog = useDialog(() => { if (!saving) onClose(); });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminUid) {
-      onToast('Not signed in', 'error');
-      return;
-    }
     const asset = assets.find((a) => a.id === assetId);
     if (!asset) {
       onToast('Select an asset', 'error');
@@ -292,30 +262,7 @@ function QuickCheckoutModal({
     }
     setSaving(true);
     try {
-      const parentId = `${weddingId}__${eventId}`;
-      await addDoc(collection(clientDb, 'gearCheckouts'), {
-        assetId: asset.id,
-        assetName: asset.name,
-        assetKind: asset.kind,
-        parentType: 'weddingEvent',
-        parentId,
-        weddingId,
-        weddingEventId: eventId,
-        bookingId: null,
-        checkedOutByUid: adminUid,
-        checkedOutByName: adminName,
-        checkedOutAt: serverTimestamp(),
-        returnedAt: null,
-        returnedByUid: null,
-        conditionOut: conditionOut.trim() || null,
-        conditionIn: null,
-        notes: null,
-        status: 'out' as GearCheckoutStatus,
-      });
-      await updateDoc(doc(clientDb, 'gearAssets', asset.id), {
-        status: 'checked_out',
-        updatedAt: serverTimestamp(),
-      });
+      await mutateGear({ action: 'checkout', requestId, assetId: asset.id, parentType: 'weddingEvent', weddingId, eventId, conditionOut: conditionOut.trim() });
       onToast(`${asset.name} checked out`, 'success');
       onClose();
     } catch (err) {
@@ -335,7 +282,7 @@ function QuickCheckoutModal({
         onClick={onClose}
       />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-md shadow-2xl">
+        <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Equipment checkout or return" className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#2A2A3A]">
             <h3 className="text-sm font-semibold text-[#F5F2EA]">
               Check out gear
@@ -343,6 +290,7 @@ function QuickCheckoutModal({
             <button
               type="button"
               onClick={onClose}
+              disabled={saving} aria-label="Close equipment editor"
               className="p-1 rounded hover:bg-white/10 text-gray-400"
             >
               <X className="w-4 h-4" />
@@ -416,28 +364,15 @@ function QuickReturnModal({
   const [status, setStatus] =
     useState<Exclude<GearCheckoutStatus, 'out'>>('returned');
   const [saving, setSaving] = useState(false);
+  const [requestId] = useState(() => crypto.randomUUID());
+  const dialog = useDialog(() => { if (!saving) onClose(); });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminUid) {
-      onToast('Not signed in', 'error');
-      return;
-    }
     setSaving(true);
     try {
-      const assetStatus: GearAssetStatus =
-        status === 'damaged' ? 'maintenance' : 'in_studio';
-      await updateDoc(doc(clientDb, 'gearCheckouts', checkout.id), {
-        returnedAt: serverTimestamp(),
-        returnedByUid: adminUid,
-        conditionIn: conditionIn.trim() || null,
-        status,
-      });
-      await updateDoc(doc(clientDb, 'gearAssets', checkout.assetId), {
-        status: assetStatus,
-        updatedAt: serverTimestamp(),
-      });
-      onToast(`${checkout.assetName} returned`, 'success');
+      await mutateGear({ action: 'return', requestId, checkoutId: checkout.id, status, conditionIn: conditionIn.trim() });
+      onToast(status === 'missing' ? `${checkout.assetName} marked missing; equipment remains unavailable` : `${checkout.assetName} returned`, 'success');
       onClose();
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Return failed', 'error');
@@ -453,7 +388,7 @@ function QuickReturnModal({
         onClick={onClose}
       />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-md shadow-2xl">
+        <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Equipment checkout or return" className="bg-[#121214] border border-[#2A2A3A] rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#2A2A3A]">
             <h3 className="text-sm font-semibold text-[#F5F2EA]">
               Return · {checkout.assetName}
@@ -461,6 +396,7 @@ function QuickReturnModal({
             <button
               type="button"
               onClick={onClose}
+              disabled={saving} aria-label="Close equipment editor"
               className="p-1 rounded hover:bg-white/10 text-gray-400"
             >
               <X className="w-4 h-4" />

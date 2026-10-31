@@ -15,7 +15,8 @@ import {
 } from 'firebase/firestore';
 import { clientDb } from '@/lib/firebase-client';
 import { useAdminAuthUid } from '@/hooks/useAdminAuthUid';
-import { Bell, CheckCheck } from 'lucide-react';
+import { useDialog } from '@/hooks/useDialog';
+import { Bell, CheckCheck, X } from 'lucide-react';
 
 interface Notification {
   id: string;
@@ -60,9 +61,15 @@ export default function NotificationBell() {
   const router = useRouter();
   const [items, setItems] = useState<Notification[]>([]);
   const [open, setOpen] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [actionError, setActionError] = useState('');
+  const [marking, setMarking] = useState(false);
+  const dialog = useDialog(() => setOpen(false), open);
 
   useEffect(() => {
     if (!uid) return;
+    setItems([]); setLoadError(false);
     const unsub = onSnapshot(
       query(
         collection(clientDb, 'notifications'),
@@ -75,27 +82,30 @@ export default function NotificationBell() {
           snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Notification),
         );
       },
-      (err) => console.warn('notifications listener', err),
+      () => setLoadError(true),
     );
     return () => unsub();
-  }, [uid]);
+  }, [uid, attempt]);
 
   const unread = useMemo(() => items.filter((i) => !i.read).length, [items]);
 
   async function markRead(id: string) {
-    await updateDoc(doc(clientDb, 'notifications', id), { read: true }).catch(
-      () => undefined,
-    );
+    try { await updateDoc(doc(clientDb, 'notifications', id), { read: true }); }
+    catch { setActionError('Could not mark this alert read. Please try again.'); }
   }
 
   async function markAllRead() {
-    await Promise.all(items.filter((i) => !i.read).map((i) => markRead(i.id)));
+    setMarking(true); setActionError('');
+    try { await Promise.all(items.filter((i) => !i.read).map((i) => markRead(i.id))); }
+    finally { setMarking(false); }
   }
 
   return (
     <div className="relative">
       <button
         type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className="relative w-[32px] h-[32px] rounded-[8px] bg-white/[0.03] border border-white/[0.06] flex items-center justify-center hover:border-gold/30 transition-colors"
         aria-label={
@@ -116,9 +126,10 @@ export default function NotificationBell() {
             aria-hidden
           />
           <div
-            className="absolute right-0 top-[38px] z-50 rounded-[10px] overflow-hidden"
+            ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Notifications"
+            data-notification-panel
+            className="fixed left-3 right-3 top-28 sm:absolute sm:left-auto sm:right-0 sm:top-[46px] sm:w-[340px] z-50 rounded-[10px] overflow-hidden max-h-[calc(100dvh-128px)] overflow-y-auto"
             style={{
-              width: 340,
               background: '#17171B',
               border: '1px solid rgba(255,255,255,0.08)',
               boxShadow: '0 14px 40px rgba(0,0,0,0.55)',
@@ -133,6 +144,7 @@ export default function NotificationBell() {
               </span>
               {unread > 0 && (
                 <button
+                  disabled={marking}
                   onClick={() => void markAllRead()}
                   className="flex items-center gap-1 text-[11px] text-[#A1A1AC] hover:text-[#F5F2EA]"
                 >
@@ -140,10 +152,12 @@ export default function NotificationBell() {
                   Mark all read
                 </button>
               )}
+              <button type="button" aria-label="Close notifications" onClick={() => setOpen(false)} className="p-2 text-gray-400"><X size={18} /></button>
             </div>
 
             <div style={{ maxHeight: 380, overflowY: 'auto' }}>
-              {items.length === 0 ? (
+              {actionError && <p role="alert" className="p-3 text-sm text-red-300">{actionError}</p>}
+              {loadError ? <div role="alert" className="p-4 text-sm text-red-300">Could not load notifications. <button type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>Try again</button></div> : items.length === 0 ? (
                 <p className="px-4 py-6 text-[12px] text-[#A1A1AC] text-center">
                   Nothing yet.
                 </p>

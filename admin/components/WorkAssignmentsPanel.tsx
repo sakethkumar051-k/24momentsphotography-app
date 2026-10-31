@@ -1,5 +1,7 @@
 'use client';
 
+import { useDialog } from '@/hooks/useDialog';
+
 import { useEffect, useState, useMemo, useRef } from 'react';
 import { adminGet, adminSend } from '@/lib/admin-fetch';
 import { callFn } from '@/lib/call-fn';
@@ -300,6 +302,7 @@ function AssignmentEditorModal({
     `${initialDate.getFullYear()}-${String(initialDate.getMonth() + 1).padStart(2, '0')}-${String(initialDate.getDate()).padStart(2, '0')}`,
   );
   const [saving, setSaving] = useState(false);
+  const dialog = useDialog(() => { if (!saving) onClose(); });
 
   const requestId = useRef(crypto.randomUUID());
   const [crewError, setCrewError] = useState(false);
@@ -366,7 +369,7 @@ function AssignmentEditorModal({
         className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
         onClick={onClose}
       />
-      <div role="dialog" aria-modal="true" aria-label={isEdit ? "Edit assignment" : "New assignment"} className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-24px)] max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={isEdit ? "Edit assignment" : "New assignment"} className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-24px)] max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
           <h3 className="text-sm font-semibold text-[#F5F2EA]">
             {isEdit ? 'Edit assignment' : 'New assignment'}

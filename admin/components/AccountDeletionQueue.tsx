@@ -30,7 +30,7 @@ export default function AccountDeletionQueue() {
   if (!data?.length) return null;
   return <section className="rounded-xl border border-amber-500/30 p-5 space-y-3">
     <h2 className="font-semibold text-[#F5F2EA]">Account deletions needing cleanup</h2>
-    <p className="text-sm text-gray-400">These customers confirmed account deletion. Retry to finish any interrupted sign-in, profile and alert cleanup.</p>
+    <p className="text-sm text-gray-400">These customers confirmed deletion. Retry interrupted account, personal-data or media cleanup. Media cleanup stays queued while photo storage is unavailable.</p>
     {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
     {data.map(request => <div className="flex flex-wrap items-center justify-between gap-3 text-sm" key={request.uid}>
       <span className="text-gray-300">Request {request.uid.slice(0, 8)}{request.requestedAt ? ` · ${new Date(request.requestedAt).toLocaleDateString('en-IN')}` : ''}</span>

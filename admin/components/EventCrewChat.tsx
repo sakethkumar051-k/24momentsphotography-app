@@ -40,7 +40,10 @@ export default function EventCrewChat({
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const parentId = `${weddingId}__${eventId}`;
 
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   useEffect(() => {
+    setLoadError(false);
     const q = query(
       collection(
         clientDb,
@@ -60,22 +63,23 @@ export default function EventCrewChat({
         () => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }),
         60,
       );
-    });
+    }, () => setLoadError(true));
     return () => unsub();
-  }, [weddingId, eventId]);
+  }, [weddingId, eventId, loadAttempt]);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!text.trim() || sending) return;
+    const msg = text.trim();
     setSending(true);
     setError(null);
     try {
       await callFn('sendStudioMessage', {
         parentType: 'weddingEvent',
         parentId,
-        text: text.trim(),
+        text: msg,
       });
-      setText('');
+      setText(current => current.trim() === msg ? '' : current);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not send');
     } finally {
@@ -85,6 +89,7 @@ export default function EventCrewChat({
 
   return (
     <div>
+      {loadError && <div role="alert" className="p-3 text-sm text-red-300">Could not load messages. <button type="button" className="underline" onClick={() => setLoadAttempt(value => value + 1)}>Try again</button></div>}
       <p className="text-[11px] uppercase tracking-wider text-gold mb-1">
         Crew chat
       </p>
@@ -127,6 +132,8 @@ export default function EventCrewChat({
       ) : null}
       <form onSubmit={send} className="flex gap-2 mt-2">
         <input
+          aria-label="Message to assigned crew"
+          maxLength={2000}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Message the crew"
@@ -134,6 +141,7 @@ export default function EventCrewChat({
         />
         <button
           type="submit"
+          aria-label={sending ? "Sending crew message" : "Send crew message"}
           disabled={sending || !text.trim()}
           className="btn-gold px-3 disabled:opacity-40"
         >

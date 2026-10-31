@@ -1,3 +1,4 @@
+import LegalLinks from '../../components/auth/LegalLinks';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -271,6 +272,7 @@ export default function LoginScreen() {
                   <Text style={styles.registerText}>New customer? </Text>
                   <Text style={styles.registerAccent}>Create account</Text>
                 </TouchableOpacity>
+                <LegalLinks />
               </View>
             </View>
           </StaggerFadeIn>

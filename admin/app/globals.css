@@ -256,6 +256,10 @@ body { color: var(--text-primary); background: var(--bg-base); font-size: 15px; 
 option { color: #F5F2EA; background: #121214; }
 input:-webkit-autofill { -webkit-text-fill-color: #F5F2EA !important; -webkit-box-shadow: 0 0 0 1000px #121214 inset !important; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; }
+button, a, [role=button] { touch-action: manipulation; }
+button, [role=button] { user-select: none; -webkit-user-select: none; }
+@media (pointer: coarse) { input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; } }
 button:disabled { opacity: .55; cursor: not-allowed; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #D4AF37; outline-offset: 3px; }
 button, select, input:not([type=checkbox]):not([type=radio]) { min-height: 44px; }
@@ -535,6 +539,19 @@ input[type=checkbox], input[type=radio] { accent-color: #C9A84C; width: 18px; he
 .studio-detail-tabs { overflow-x: auto; background: #0D0D0F; padding-top: 4px !important; }
 .studio-detail-tabs>button { flex-shrink: 0; white-space: nowrap; font-weight: 700; }
 .studio-detail-hero>div:first-child { background: #292316 !important; }
+.studio-detail-hero .truncate { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.studio-money-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)) !important; }
+.studio-money-grid > * { min-width: 0; }
+.studio-delivery-stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)) !important; }
+.studio-delivery-stats > * { min-width: 0; overflow-wrap: anywhere; }
+.studio-production-pipeline { container-type: inline-size; }
+@container (max-width: 680px) {
+  .studio-production-header { display: none; }
+  .studio-production-row { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 16px; align-items: start; }
+  .studio-production-row > * { min-width: 0; overflow-wrap: anywhere; }
+  .studio-production-row > :first-child { grid-column: 1/-1; font-weight: 700; }
+  .studio-production-row > [data-label]::before { content: attr(data-label); display: block; width: 100%; margin-bottom: 5px; font-size: 10px; color: #8A8A95; text-transform: uppercase; letter-spacing: .5px; }
+}
 @media(max-width:900px) {
   .studio-detail-hero { flex-wrap: wrap; gap: 14px !important; }
   .studio-detail-hero>div:nth-child(2) { flex-basis: calc(100% - 76px); }

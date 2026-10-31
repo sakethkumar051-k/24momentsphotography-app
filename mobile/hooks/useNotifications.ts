@@ -13,7 +13,7 @@ import { ASYNC_STORAGE_KEYS, MAX_NOTIFICATIONS } from '../constants';
 import { db } from '../lib/firebase';
 import { log } from '../lib/log';
 import { useAuth } from './useAuth';
-import { notificationStorageKey } from '../lib/notification-storage';
+import { notificationStorageKey, serializeNotificationUpdate } from '../lib/notification-storage';
 
 import type { StoredNotification } from '../components/NotificationsList';
 
@@ -28,19 +28,19 @@ interface LocalFlags {
   dismissed: string[];
 }
 
-const EMPTY_FLAGS: LocalFlags = { read: [], dismissed: [] };
+const emptyFlags = (): LocalFlags => ({ read: [], dismissed: [] });
 
 async function loadFlags(uid: string): Promise<LocalFlags> {
   try {
     const raw = await AsyncStorage.getItem(notificationStorageKey(ASYNC_STORAGE_KEYS.notificationFlags, uid));
-    if (!raw) return { ...EMPTY_FLAGS };
+    if (!raw) return emptyFlags();
     const parsed = JSON.parse(raw) as Partial<LocalFlags>;
     return {
       read: Array.isArray(parsed.read) ? parsed.read : [],
       dismissed: Array.isArray(parsed.dismissed) ? parsed.dismissed : [],
     };
   } catch {
-    return { ...EMPTY_FLAGS };
+    return emptyFlags();
   }
 }
 
@@ -204,26 +204,26 @@ export function useNotifications() {
     queryClient.invalidateQueries({ queryKey: ['notifications', uid] });
 
   const markRead = useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async (id: string) => serializeNotificationUpdate(uid!, async () => {
       const flags = await loadFlags(uid!);
       if (!flags.read.includes(id)) flags.read.push(id);
       await saveFlags(uid!, flags);
-    },
+    }),
     onSuccess: invalidate,
   });
 
   const markAllRead = useMutation({
-    mutationFn: async () => {
+    mutationFn: async () => serializeNotificationUpdate(uid!, async () => {
       const flags = await loadFlags(uid!);
       const ids = new Set(flags.read);
       notifications.forEach((n) => ids.add(n.id));
       await saveFlags(uid!, { ...flags, read: [...ids] });
-    },
+    }),
     onSuccess: invalidate,
   });
 
   const deleteNotification = useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async (id: string) => serializeNotificationUpdate(uid!, async () => {
       const flags = await loadFlags(uid!);
       if (!flags.dismissed.includes(id)) flags.dismissed.push(id);
       await saveFlags(uid!, flags);
@@ -235,7 +235,7 @@ export function useNotifications() {
         notificationStorageKey(ASYNC_STORAGE_KEYS.notifications, uid),
         JSON.stringify(local.filter((n) => n.id !== id)),
       );
-    },
+    }),
     onSuccess: invalidate,
   });
 

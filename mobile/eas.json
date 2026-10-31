@@ -31,6 +31,9 @@
         "EXPO_PUBLIC_FIREBASE_APP_ID": "1:273517723986:web:44c4a2f962f1343d3dba8b",
         "EXPO_PUBLIC_REVIEWER_EMAILS": "reviewer@24moments.app",
         "EXPO_NO_DOTENV": "1"
+      },
+      "ios": {
+        "image": "sdk-54"
       }
     },
     "simulator": {
@@ -43,7 +46,8 @@
       "channel": "production",
       "autoIncrement": true,
       "ios": {
-        "credentialsSource": "remote"
+        "credentialsSource": "remote",
+        "image": "sdk-54"
       },
       "android": {
         "credentialsSource": "remote",
@@ -60,7 +64,9 @@
         "EXPO_PUBLIC_FIREBASE_APP_ID": "1:273517723986:web:44c4a2f962f1343d3dba8b",
         "EXPO_PUBLIC_REVIEWER_EMAILS": "reviewer@24moments.app",
         "EXPO_NO_DOTENV": "1"
-      }
+      },
+      "environment": "production",
+      "distribution": "store"
     }
   },
   "submit": {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, RefreshControl, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS, TYPE, timeAgo } from '../constants';
@@ -54,7 +54,7 @@ const NotificationItem = ({ item, onDelete, onPress }: NotificationItemProps) =>
         <View style={styles.rightContainer}>
           {!item.read && <View style={styles.unreadDot} />}
           <TouchableOpacity
-            onPress={() => onDelete(item.id)}
+            onPress={event => { event.stopPropagation(); onDelete(item.id); }}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             accessibilityRole="button"
             accessibilityLabel={`Dismiss notification: ${item.title}`}
@@ -139,7 +139,7 @@ export default function NotificationsList() {
         <Text style={styles.listHeaderLabel}>
           {unreadCount} unread
         </Text>
-        <TouchableOpacity onPress={() => markAllRead.mutate()} activeOpacity={0.7}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mark all notifications read" disabled={markAllRead.isPending} onPress={() => markAllRead.mutate(undefined, { onError: () => Alert.alert('Could not mark alerts read', 'Please try again.') })} activeOpacity={0.7}>
           <Text style={styles.markAllText}>Mark all read</Text>
         </TouchableOpacity>
       </View>
@@ -160,7 +160,7 @@ export default function NotificationsList() {
             <View style={styles.row}>
               <NotificationItem
                 item={row.item}
-                onDelete={(id) => deleteNotification.mutate(id)}
+                onDelete={(id) => deleteNotification.mutate(id, { onError: () => Alert.alert('Could not dismiss alert', 'Please try again.') })}
                 onPress={handlePress}
               />
             </View>

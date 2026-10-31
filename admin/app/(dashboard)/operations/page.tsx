@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { cloneElement, useEffect, useId, useState, type ReactElement } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import AdminTopbar from '@/components/ui/AdminTopbar';
 import { adminGet, adminSend } from '@/lib/admin-fetch';
@@ -13,7 +13,7 @@ type Snapshot = {costs:StudioCost[];bookings:Project[];weddings:Project[];member
 const cash=(n:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n/100);
 const inputClass='w-full rounded-lg border border-white/15 bg-[#17171c] px-3 py-2 text-sm text-white';
 const buttonClass='rounded-lg bg-[#C9A84C] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40';
-function Field({title,children}:{title:string;children:React.ReactNode}){return <label className="block space-y-1 text-xs text-[#aaa]"><span>{title}</span>{children}</label>;}
+function Field({title,children}:{title:string;children:React.ReactNode}){const id=useId();return <div className="block space-y-1 text-xs text-[#aaa]"><label htmlFor={id}>{title}</label>{cloneElement(children as ReactElement<{id?:string}>,{id})}</div>;}
 async function send(json:unknown){const r=await adminSend('/api/admin/studio-operations',{method:'POST',json});const b=await r.json();if(!r.ok)throw new Error(b.error||'Could not save');return b;}
 export default function OperationsPage(){
  const qc=useQueryClient(); const [project,setProject]=useState('');const [tab,setTab]=useState<'costs'|'attendance'>('costs');const [error,setError]=useState('');const [busy,setBusy]=useState(false);

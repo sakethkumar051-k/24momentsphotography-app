@@ -22,6 +22,7 @@ import {
 } from 'firebase/firestore';
 import { callFn } from '../lib/callFn';
 import { db } from '../lib/firebase';
+import { OutlineButton } from './ui';
 import { COLORS, FONTS } from '../constants';
 import type { DeliveryDocument } from '../types';
 
@@ -30,24 +31,33 @@ const THUMB = (SCREEN_WIDTH - 40 - 32 - 6) / 3;
 
 interface Props {
   parentId: string;
+  weddingId: string;
 }
 
-export default function EventDeliveriesView({ parentId }: Props) {
+export default function EventDeliveriesView({ parentId, weddingId }: Props) {
   const [delivery, setDelivery] = useState<DeliveryDocument | null>(null);
   const [viewer, setViewer] = useState<{ index: number } | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [draftSelection, setDraftSelection] = useState<Set<string>>(new Set());
   const [submittingSelection, setSubmittingSelection] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
+    setDelivery(null);
+    setViewer(null);
+    setSelectMode(false);
+    setLoadError(false);
     const q = query(
       collection(db, 'deliveries'),
       where('parentId', '==', parentId),
+      where('weddingId', '==', weddingId),
       where('released', '==', true),
     );
     const unsub = onSnapshot(
       q,
       (snap) => {
+        setLoadError(false);
         if (snap.empty) {
           setDelivery(null);
           return;
@@ -55,18 +65,19 @@ export default function EventDeliveriesView({ parentId }: Props) {
         const d = snap.docs[0];
         const data = { id: d.id, ...d.data() } as DeliveryDocument;
         setDelivery(data);
-        // Sync draft if customer hasn't entered select mode yet.
-        if (!selectMode) {
-          setDraftSelection(new Set(data.selectedPhotoUrls ?? []));
-        }
+        setViewer(null);
+
       },
       () => {
-        // Permission errors fall through quietly.
+        setLoadError(true);
       },
     );
     return () => unsub();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [parentId]);
+  }, [parentId, weddingId, retry]);
+
+  useEffect(() => {
+    if (!selectMode) setDraftSelection(new Set(delivery?.selectedPhotoUrls ?? []));
+  }, [delivery, selectMode]);
 
   // Hooks must run unconditionally: this component mounts with `delivery`
   // still null and the snapshot listener fills it in later, so a memo placed
@@ -77,6 +88,7 @@ export default function EventDeliveriesView({ parentId }: Props) {
     [delivery?.selectedPhotoUrls],
   );
 
+  if (loadError) return <View style={styles.wrap}><Text style={styles.selectingHint}>Could not load your photos and videos.</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>;
   if (!delivery) return null;
 
   const photos = delivery.photoUrls ?? [];
@@ -92,7 +104,7 @@ export default function EventDeliveriesView({ parentId }: Props) {
   }
 
   async function submit() {
-    if (!delivery) return;
+    if (!delivery || submittingSelection || draftSelection.size === 0) return;
     setSubmittingSelection(true);
     try {
       await callFn('submitPhotoSelection', {
@@ -154,6 +166,10 @@ export default function EventDeliveriesView({ parentId }: Props) {
             return (
               <TouchableOpacity
                 key={idx}
+                disabled={submittingSelection}
+                accessibilityRole="button"
+                accessibilityLabel={`${selectMode ? (inDraft ? 'Deselect' : 'Select') : 'View'} photo ${idx + 1}`}
+                accessibilityState={{ selected: selectMode && inDraft, disabled: submittingSelection }}
                 activeOpacity={0.85}
                 onPress={() => {
                   if (selectMode) toggle(url);
@@ -229,7 +245,7 @@ export default function EventDeliveriesView({ parentId }: Props) {
               key={idx}
               style={styles.videoRow}
               activeOpacity={0.85}
-              onPress={() => Linking.openURL(url)}
+              onPress={() => { void Linking.openURL(url).catch(() => Alert.alert('Could not open video', 'Please try again or ask the studio for help.')); }}
             >
               <Ionicons name="play-circle" size={20} color={COLORS.accent} />
               <Text style={styles.videoLabel}>
@@ -264,7 +280,8 @@ export default function EventDeliveriesView({ parentId }: Props) {
             </Text>
             <View style={{ width: 28 }} />
           </SafeAreaView>
-          <FlatList
+          {viewer !== null && <FlatList
+            key={`${delivery.id}:viewer`}
             data={photos}
             horizontal
             pagingEnabled
@@ -289,7 +306,7 @@ export default function EventDeliveriesView({ parentId }: Props) {
               </View>
             )}
             keyExtractor={(_, i) => String(i)}
-          />
+          />}
         </View>
       </Modal>
     </View>

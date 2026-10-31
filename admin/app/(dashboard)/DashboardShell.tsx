@@ -8,6 +8,7 @@ import { LayoutDashboard, CalendarDays, Camera, Users, HardDrive, BarChart3, Hea
 import { useEffect, useRef, useState } from 'react';
 import { CommandPalette } from '@/components/CommandPalette';
 import StudioGuide from '@/components/studio/StudioGuide';
+import { useDialog } from '@/hooks/useDialog';
 
 const groups = [
   { label: 'DAILY WORK', items: [
@@ -30,22 +31,29 @@ export default function DashboardShell({ children, adminEmail }: { children: Rea
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [help, setHelp] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+  const navigation = useDialog<HTMLElement>(() => setOpen(false), open);
   const main = useRef<HTMLElement>(null);
   useEffect(() => { main.current?.scrollTo({ top: 0 }); }, [pathname]);
   async function logout() {
-    const result = await fetch('/api/auth/logout', { method: 'POST' });
-    if (!result.ok) return;
-    await signOut(clientAuth);
-    router.push('/login');
-    router.refresh();
+    setLoggingOut(true); setLogoutError('');
+    try {
+      const result = await fetch('/api/auth/logout', { method: 'POST' });
+      if (!result.ok) throw new Error('Could not sign out. Please try again.');
+      await signOut(clientAuth);
+      router.push('/login');
+      router.refresh();
+    } catch { setLogoutError('Could not sign out. Please try again.'); }
+    finally { setLoggingOut(false); }
   }
-  function search() { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })); }
+  function search() { setOpen(false); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })); }
   return (
     <div className="studio-shell">
       <a href="#studio-content" className="skip-link">Skip to page content</a>
       <CommandPalette />
       {open && <button aria-label="Close navigation" className="studio-scrim lg:hidden" onClick={() => setOpen(false)} />}
-      <aside className={`studio-sidebar ${open ? 'is-open' : ''}`}>
+      <aside ref={navigation} tabIndex={open ? -1 : undefined} role={open ? 'dialog' : undefined} aria-modal={open ? true : undefined} aria-label={open ? 'Studio navigation' : undefined} className={`studio-sidebar ${open ? 'is-open' : ''}`}>
         <Link href="/" className="studio-brand" onClick={() => setOpen(false)}>
           <span className="studio-monogram">24<span>●</span></span>
           <span><strong>Moments</strong><small>YOUR STUDIO DESK</small></span>
@@ -64,7 +72,8 @@ export default function DashboardShell({ children, adminEmail }: { children: Rea
         </nav>
         <div className="studio-sidebar-bottom">
           <button className="studio-help-button" onClick={() => { setHelp(true); setOpen(false); }}><CircleHelp size={21} /><span><strong>Need a little help?</strong><small>See the steps for this page</small></span></button>
-          <div className="studio-account"><span className="studio-avatar">{adminEmail[0]?.toUpperCase() || 'S'}</span><span><strong>Studio owner</strong><small title={adminEmail}>{adminEmail}</small></span><button aria-label="Sign out" title="Sign out" onClick={logout}><LogOut size={18} /></button></div>
+          {logoutError && <p role="alert" className="px-3 text-sm text-red-300">{logoutError}</p>}
+          <div className="studio-account"><span className="studio-avatar">{adminEmail[0]?.toUpperCase() || 'S'}</span><span><strong>Studio owner</strong><small title={adminEmail}>{adminEmail}</small></span><button disabled={loggingOut} aria-label={loggingOut ? 'Signing out' : 'Sign out'} title="Sign out" onClick={logout}><LogOut size={18} /></button></div>
         </div>
       </aside>
       <main ref={main} className="studio-main" id="studio-content">

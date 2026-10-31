@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms of Service" updated="11 September 2026">
+    <LegalPage title="Terms of Service" updated="30 October 2026">
       <p>
         These terms cover the Team24Moments app and the studio admin site. The
         public photography portfolio remains at team24momentsphotography.in.
@@ -25,9 +25,10 @@ export default function TermsPage() {
       <h2 className="font-semibold text-[#F5F2EA] pt-2">Bookings and fees</h2>
       <p>
         A booking is for real-world photography or videography at a studio or
-        venue. Fees are paid in cash to the studio. The app does not sell
+        venue. Fees are settled directly with the studio. A studio UPI ID may be
+        shown as plain text; staff confirm receipt and record payments. The app does not sell
         digital goods, subscriptions, or in-app unlocks, and it does not collect
-        online payments.
+        payments through a gateway or in-app checkout.
       </p>
 
       <h2 className="font-semibold text-[#F5F2EA] pt-2">Accounts</h2>

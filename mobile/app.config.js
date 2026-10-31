@@ -20,8 +20,8 @@ function firstExistingFile(...candidates) {
  *
  * Native Firebase config files are gitignored. Local prebuild uses the paths
  * in app.json. EAS production should supply file secrets:
- *   eas secret:create --scope project --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json
- *   eas secret:create --scope project --name GOOGLE_SERVICES_PLIST --type file --value ./GoogleService-Info.plist
+ *   eas env:create --environment production --name GOOGLE_SERVICES_JSON --type file --visibility secret --value ./google-services.json
+ *   eas env:create --environment production --name GOOGLE_SERVICES_PLIST --type file --visibility secret --value ./GoogleService-Info.plist
  * The env var then contains the path EAS wrote the file to.
  *
  * EAS Update URL is `https://u.expo.dev/<projectId>`. After `eas login`,
@@ -46,7 +46,7 @@ module.exports = ({ config = appJson.expo } = {}) => {
   );
   return {
       ...expo,
-      runtimeVersion: expo.runtimeVersion || { policy: 'appVersion' },
+      runtimeVersion: expo.runtimeVersion || { policy: 'fingerprint' },
       updates: {
         ...(expo.updates || {}),
         enabled: true,

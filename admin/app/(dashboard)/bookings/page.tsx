@@ -1,5 +1,7 @@
 'use client';
 
+import LoadError from '@/components/studio/LoadError';
+import { calendarDaysUntil } from '@/lib/calendar-days';
 import QuotePreview from '@/components/QuotePreview';
 import { StorageRecordPanel } from '@/components/StorageRecordPanel';
 import ShootRequirements from '@/components/ShootRequirements';
@@ -279,6 +281,19 @@ function useBookings() {
   });
 }
 
+function useBookingInstallments(bookingId: string) {
+  return useQuery({
+    queryKey: ['admin-installments'],
+    queryFn: async () => {
+      const response = await adminGet('/api/admin/installments');
+      if (!response.ok) throw new Error('Could not load installments');
+      const body = await response.json();
+      return reviveTimestamps(body.installments ?? []) as Array<{ bookingId?: string; status?: string; amount?: number }>;
+    },
+    select: rows => rows.filter(row => row.bookingId === bookingId),
+  });
+}
+
 function usePhotographers() {
   return useQuery({
     queryKey: ['photographers-list', 'v2'],
@@ -374,7 +389,7 @@ function Toast({
         <AlertCircle className="w-4 h-4 shrink-0" />
       )}
       {message}
-      <button onClick={onClose} className="ml-2 hover:opacity-70">
+      <button aria-label="Dismiss notification" onClick={onClose} className="ml-2 hover:opacity-70">
         <X className="w-3.5 h-3.5" />
       </button>
     </div>
@@ -827,6 +842,7 @@ function BookingDetail({
   onToast: (message: string, type: 'success' | 'error') => void;
 }) {
   const queryClient = useQueryClient();
+  const bookingInstallments = useBookingInstallments(booking.id);
   const { data: photographers } = usePhotographers();
   type WorkspaceTab =
     | 'overview'
@@ -963,17 +979,11 @@ function BookingDetail({
 
   // Compute hero KPIs
   const eventDate = liveBooking.eventDate?.toDate?.() ?? null;
-  const daysToEvent = eventDate
-    ? Math.max(0, Math.ceil((eventDate.getTime() - Date.now()) / 86400000))
-    : null;
-  const totalContract =
-    liveBooking.price ?? liveBooking.quotation?.totalAmount ?? 0;
-  const advancePaid =
-    liveBooking.advance?.status === 'paid'
-      ? (liveBooking.advance?.paidAmount ?? 0)
-      : 0;
-  const paymentPct =
-    totalContract > 0 ? Math.round((advancePaid / totalContract) * 100) : 0;
+  const daysToEvent = eventDate ? Math.max(0, calendarDaysUntil(eventDate) ?? 0) : null;
+  const totalContract = contractTotalPaise(liveBooking);
+  const advancePaid = advancePaidPaise(liveBooking.advance);
+  const received = liveBooking.paymentStatus === 'paid' ? totalContract : bookingInstallments.data ? computeReceived({ advance: liveBooking.advance, installments: bookingInstallments.data }) : null;
+  const paymentPct = received == null ? null : totalContract > 0 ? Math.min(100, Math.round(received / totalContract * 100)) : 0;
   const progressIdx = liveBooking.progress?.stage
     ? PROGRESS_STAGE_ORDER.indexOf(liveBooking.progress.stage as never)
     : -1;
@@ -1123,7 +1133,7 @@ function BookingDetail({
               />
               <HeroKPI
                 label="Payment"
-                value={`${paymentPct}%`}
+                value={paymentPct == null ? '—' : `${paymentPct}%`}
                 color="#65B998"
               />
               <HeroKPI
@@ -2143,9 +2153,8 @@ function PaymentQuickActions({ booking }: { booking: BookingRow }) {
   const queryClient = useQueryClient();
   const [showRecord, setShowRecord] = useState(false);
 
-  const total = booking.price ?? booking.quotation?.totalAmount ?? 0;
-  const advancePaid =
-    booking.advance?.status === 'paid' ? (booking.advance?.paidAmount ?? 0) : 0;
+  const total = contractTotalPaise(booking);
+  const advancePaid = advancePaidPaise(booking.advance);
   const advanceOpen = booking.advance?.status !== 'paid';
   const balanceOpen = booking.paymentStatus !== 'paid';
 
@@ -2247,6 +2256,7 @@ function ActionRow({
 }
 
 function ActivitySidebarPanels({ booking }: { booking: BookingRow }) {
+  const [copyMessage, setCopyMessage] = useState('');
   // Compute participant counts from activity timestamps
   const counts: Record<string, number> = { all: 0, system: 0, customer: 0, studio: 0, crew: 0 };
   if (booking.createdAt) counts.system++;
@@ -2261,7 +2271,7 @@ function ActivitySidebarPanels({ booking }: { booking: BookingRow }) {
 
   return (
     <>
-      <SidePanel title="Filter">
+      <SidePanel title="Activity by person">
         <div className="flex flex-col gap-[8px]">
           {[
             { l: 'All people', v: counts.all, accent: true },
@@ -2310,12 +2320,15 @@ function ActivitySidebarPanels({ booking }: { booking: BookingRow }) {
           />
           <ActionRow
             label="Copy booking reference"
-            onClick={() => {
-              void navigator.clipboard
-                ?.writeText(shortId(booking.id))
-                .catch(() => {});
+            onClick={async () => {
+              try {
+                if (!navigator.clipboard) throw new Error('Unavailable');
+                await navigator.clipboard.writeText(shortId(booking.id));
+                setCopyMessage('Booking reference copied');
+              } catch { setCopyMessage(`Copy this booking reference: ${shortId(booking.id)}`); }
             }}
           />
+          {copyMessage && <p role="status" className="text-xs text-gold">{copyMessage}</p>}
         </div>
       </SidePanel>
     </>
@@ -2370,13 +2383,10 @@ function BalancePaymentSection({
   onToast: (message: string, type: 'success' | 'error') => void;
 }) {
   const queryClient = useQueryClient();
-  const total =
-    booking.price ?? booking.quotation?.totalAmount ?? 0;
-  const advancePaid =
-    booking.advance?.status === 'paid'
-      ? booking.advance.paidAmount ?? 0
-      : 0;
-  const balance = Math.max(0, total - advancePaid);
+  const totals = useBookingInstallments(booking.id);
+  const total = contractTotalPaise(booking);
+  const advancePaid = advancePaidPaise(booking.advance);
+  const balance = booking.paymentStatus === 'paid' ? 0 : totals.data ? Math.max(0, total - computeReceived({ advance: booking.advance, installments: totals.data })) : null;
   const discount = (booking.quotation as Record<string, unknown> | undefined)?.discount as
     | { amountPaise: number; reason: string; appliedAt?: unknown }
     | undefined;
@@ -2431,7 +2441,7 @@ function BalancePaymentSection({
       <div className="space-y-4">
         {/* Summary line */}
         <div
-          className="grid"
+          className="grid studio-money-grid"
           style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}
         >
           <KvBlock
@@ -2446,7 +2456,7 @@ function BalancePaymentSection({
           />
           <KvBlock
             label="Balance due"
-            value={formatRupees(balance)}
+            value={balance == null ? '—' : formatRupees(balance)}
             color="#C9A84C"
           />
         </div>
@@ -2553,7 +2563,7 @@ function BalancePaymentSection({
           </span>
         </div>
 
-        {booking.paymentStatus !== 'paid' && balance > 0 && (
+        {booking.paymentStatus !== 'paid' && balance != null && balance > 0 && (
           <p className="text-[12px]" style={{ color: '#A1A1AC' }}>
             {formatRupees(balance)} remaining. Record cash received from Quick
             actions when the customer pays at the studio.
@@ -2598,7 +2608,7 @@ function DeliverablesStatsRow({ booking }: { booking: BookingRow }) {
 
   return (
     <div
-      className="grid"
+      className="grid studio-delivery-stats"
       style={{ gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}
     >
       <DStat label="Items" value={items.length} sub={`${delivered} delivered · ${inProgress} in progress`} />
@@ -2742,6 +2752,7 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
   };
   return (
     <div
+      className="studio-production-pipeline"
       style={{
         background: '#121214',
         border: '1px solid rgba(255,255,255,0.12)',
@@ -2764,7 +2775,7 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
         </span>
       </div>
       <div
-        className="grid items-center"
+        className="grid items-center studio-production-header"
         style={{
           gridTemplateColumns: '2fr 1.4fr 1fr 1.6fr 100px',
           padding: '10px 18px',
@@ -2785,7 +2796,7 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
       {rows.map((r, i) => (
         <div
           key={r.item}
-          className="grid items-center"
+          className="grid items-center studio-production-row"
           style={{
             gridTemplateColumns: '2fr 1.4fr 1fr 1.6fr 100px',
             padding: '14px 18px',
@@ -2795,10 +2806,10 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
           <div className="text-[12.5px] font-medium" style={{ color: '#F5F2EA' }}>
             {r.item}
           </div>
-          <div className="text-[11px]" style={{ color: '#A1A1AC' }}>
+          <div data-label="Source" className="text-[11px]" style={{ color: '#A1A1AC' }}>
             {r.source}
           </div>
-          <div>
+          <div data-label="Stage">
             <span
               className="text-[10.5px] font-medium"
               style={{
@@ -2811,7 +2822,7 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
               {r.stage}
             </span>
           </div>
-          <div className="flex items-center gap-[10px]">
+          <div data-label="Progress" className="flex flex-wrap items-center gap-[10px]">
             <div
               className="flex-1 h-[5px] rounded overflow-hidden"
               style={{ background: 'rgba(255,255,255,0.12)' }}
@@ -2831,7 +2842,7 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
               {r.progress}%
             </span>
           </div>
-          <div className="text-[11px]" style={{ color: '#A1A1AC' }}>
+          <div data-label="Tracking" className="text-[11px]" style={{ color: '#A1A1AC' }}>
             {r.eta}
           </div>
         </div>
@@ -2842,20 +2853,9 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
 
 // ─── Payments · big 3-number summary row ──────────────
 function PaymentsSummaryRow({ booking }: { booking: BookingRow }) {
-  const { data: installments = [] } = useQuery({
-    queryKey: ['admin-installments'],
-    queryFn: async () => {
-      const res = await adminGet('/api/admin/installments');
-      if (!res.ok) return [] as Array<{ bookingId?: string; status?: string; amount?: number }>;
-      const json = (await res.json()) as {
-        installments?: Array<{ bookingId?: string; status?: string; amount?: number }>;
-      };
-      return json.installments ?? [];
-    },
-    select: (rows) => rows.filter((i) => i.bookingId === booking.id),
-  });
+  const { data: installments = [], isLoading, isError, refetch } = useBookingInstallments(booking.id);
   const total = contractTotalPaise(booking);
-  const received = computeReceived({
+  const received = booking.paymentStatus === 'paid' ? total : computeReceived({
     advance: booking.advance,
     installments,
   });
@@ -2872,6 +2872,8 @@ function PaymentsSummaryRow({ booking }: { booking: BookingRow }) {
         : daysToEvent != null
           ? `Due in ${daysToEvent} days`
           : 'Due TBD';
+  if (isError) return <LoadError subject="payment totals" retry={() => { void refetch(); }} />;
+  if (isLoading) return <p role="status" className="text-sm text-gray-400">Loading payment totals…</p>;
   return (
     <div
       style={{
@@ -2882,7 +2884,7 @@ function PaymentsSummaryRow({ booking }: { booking: BookingRow }) {
       }}
     >
       <div
-        className="grid"
+        className="grid studio-money-grid"
         style={{
           padding: '20px 24px',
           gridTemplateColumns: 'repeat(3, 1fr)',
@@ -3898,7 +3900,10 @@ function ChatSection({
   const [sendError, setSendError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   useEffect(() => {
+    setLoadError(false);
     const q = query(
       collection(clientDb, 'bookings', bookingId, 'messages'),
       orderBy('sentAt', 'asc'),
@@ -3911,9 +3916,9 @@ function ChatSection({
         () => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }),
         100,
       );
-    });
+    }, () => setLoadError(true));
     return () => unsub();
-  }, [bookingId]);
+  }, [bookingId, loadAttempt]);
 
   async function sendMessage(e: React.FormEvent) {
     e.preventDefault();
@@ -3933,7 +3938,7 @@ function ChatSection({
         text: msg,
       });
       // Only clear input on success so users never silently lose typed text.
-      setText('');
+      setText(current => current.trim() === msg ? '' : current);
     } catch {
       setSendError('Could not send — please try again');
     } finally {
@@ -3943,8 +3948,9 @@ function ChatSection({
 
   return (
     <div className="flex flex-col h-full">
+      {loadError && <div role="alert" className="p-3 text-sm text-red-300">Could not load messages. <button type="button" className="underline" onClick={() => setLoadAttempt(value => value + 1)}>Try again</button></div>}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
-        {messages.length === 0 && (
+        {!loadError && messages.length === 0 && (
           <div className="text-center mt-12">
             <MessageSquare className="w-10 h-10 text-gray-600 mx-auto mb-3" />
             <p className="text-sm text-gray-500">No messages yet.</p>
@@ -3994,6 +4000,8 @@ function ChatSection({
       >
         <input
           type="text"
+          aria-label="Message to customer"
+          maxLength={2000}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Type a message…"
@@ -4001,6 +4009,7 @@ function ChatSection({
         />
         <button
           type="submit"
+          aria-label={sending ? 'Sending message' : 'Send message'}
           disabled={sending || !text.trim()}
           className="p-3 rounded-xl bg-gold/20 text-gold hover:bg-gold/30 transition-colors shrink-0 disabled:opacity-40"
         >

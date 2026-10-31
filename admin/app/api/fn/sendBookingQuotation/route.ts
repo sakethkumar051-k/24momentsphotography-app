@@ -23,7 +23,8 @@ export const POST = defineFn(
     );
 
     const ref = adminDb.collection('bookings').doc(input.bookingId);
-    const snap = await ref.get();
+    const outcome = await adminDb.runTransaction(async transaction => {
+    const snap = await transaction.get(ref);
     if (!snap.exists) throw new FnError('Booking not found', 404);
     const booking = snap.data()!;
     const status = booking.quotation?.status ?? 'draft';
@@ -38,7 +39,7 @@ export const POST = defineFn(
 
     const nextVersion = (booking.quotation?.version ?? 0) + 1;
 
-    await ref.update({
+    transaction.update(ref, {
       'quotation.status': 'sent',
       'quotation.totalAmount': totalAmount,
       'quotation.lineItems': input.lineItems,
@@ -50,14 +51,17 @@ export const POST = defineFn(
       updatedAt: FieldValue.serverTimestamp(),
     });
 
+    return { customerId: booking.customerId, nextVersion };
+    });
+
     await sendPushNotification(
-      booking.customerId,
+      outcome.customerId,
       'Quotation ready',
       'Your booking quotation is ready to review',
       { type: 'quotation_sent', bookingId: input.bookingId },
     );
 
-    return { success: true, version: nextVersion, totalAmount };
+    return { success: true, version: outcome.nextVersion, totalAmount };
   },
   { schema: Schema, requireRole: 'admin' },
 );

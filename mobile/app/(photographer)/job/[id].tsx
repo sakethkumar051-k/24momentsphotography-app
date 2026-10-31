@@ -47,6 +47,7 @@ import {
 } from '../../../constants';
 import type { BookingDocument, MessageDocument } from '../../../types';
 import { log } from '@/lib/log';
+import { parseWorkHours } from '../../../lib/workflow';
 
 export default function JobDetailScreen() {
   const rawId = useLocalSearchParams<{ id?: string | string[] }>().id;
@@ -57,6 +58,11 @@ export default function JobDetailScreen() {
 
   const [booking, setBooking] = useState<BookingDocument | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [messagesError, setMessagesError] = useState(false);
+  const [sessionError, setSessionError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const actionBusy = useRef(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [showWorkModal, setShowWorkModal] = useState(false);
   
@@ -72,7 +78,10 @@ export default function JobDetailScreen() {
   const scrollViewRef = useRef<ScrollView>(null);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id) { setLoading(false); setLoadError('Booking unavailable.'); return; }
+    setLoading(true);
+    setLoadError(null);
+    setBooking(null);
     let cancelled = false;
     const unsubscribe = onSnapshot(
       doc(db, 'bookings', id),
@@ -80,12 +89,17 @@ export default function JobDetailScreen() {
         if (cancelled) return;
         if (snap.exists()) {
           setBooking({ id: snap.id, ...snap.data() } as BookingDocument);
+        } else {
+          setBooking(null);
+          setLoadError('Booking not found. Ask the studio to check your assignment.');
         }
         setLoading(false);
       },
       (err) => {
         if (cancelled) return;
         log.warn('job listener error', err);
+        setBooking(null);
+        setLoadError('Could not load your job. Check your connection and try again.');
         setLoading(false);
       },
     );
@@ -93,7 +107,7 @@ export default function JobDetailScreen() {
       cancelled = true;
       unsubscribe();
     };
-  }, [id]);
+  }, [id, retry]);
 
   useEffect(() => {
     if (!id) return;
@@ -109,20 +123,23 @@ export default function JobDetailScreen() {
         const msgs = snap.docs.map(
           (d) => ({ id: d.id, ...d.data() } as MessageDocument),
         );
+        setMessagesError(false);
         setMessages(msgs);
       },
       (err) => {
-        if (!cancelled) log.warn('messages listener error', err);
+        if (!cancelled) { log.warn('messages listener error', err); setMessagesError(true); }
       },
     );
     return () => {
       cancelled = true;
       unsubscribe();
     };
-  }, [id]);
+  }, [id, retry]);
 
   useEffect(() => {
     let cancelled = false;
+    setWorkLogId(null);
+    setSessionError(false);
     (async () => {
       if (!booking || !userDoc || booking.assignedPhotographerId !== userDoc.uid) return;
       const storedLogId = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.activeWorkLogId);
@@ -137,9 +154,9 @@ export default function JobDetailScreen() {
       if (!recovered || cancelled) return;
       await AsyncStorage.multiSet([[ASYNC_STORAGE_KEYS.activeWorkLogId, recovered], [ASYNC_STORAGE_KEYS.activeBookingId, booking.id]]);
       if (!cancelled) { setWorkLogId(recovered); startGpsTracking(recovered); }
-    })().catch(error => { log.warn('Could not restore work session', error); });
+    })().catch(error => { if (!cancelled) { log.warn('Could not restore work session', error); setSessionError(true); } });
     return () => { cancelled = true; stopGpsTracking(); };
-  }, [id, booking?.status, booking?.assignedPhotographerId, userDoc?.uid]);
+  }, [id, booking?.status, booking?.assignedPhotographerId, userDoc?.uid, retry]);
 
   const gpsFailuresRef = useRef(0);
   const MAX_GPS_FAILURES = 5;
@@ -181,7 +198,8 @@ export default function JobDetailScreen() {
   );
 
   const handleStartJob = async () => {
-    if (!booking || !userDoc) return;
+    if (!booking || !userDoc || actionBusy.current) return;
+    actionBusy.current = true;
     setActionLoading(true);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
@@ -206,13 +224,15 @@ export default function JobDetailScreen() {
     } catch {
       Alert.alert('Error', 'Failed to start the job.');
     } finally {
+      actionBusy.current = false;
       setActionLoading(false);
     }
   };
 
   const submitWorkHours = async () => {
-    const hours = parseFloat(hoursWorked);
-    if (isNaN(hours) || hours < 0.5 || hours > 24) {
+    if (actionBusy.current) return;
+    const hours = parseWorkHours(hoursWorked);
+    if (hours === null) {
       Alert.alert('Invalid Hours', 'Please enter hours between 0.5 and 24.');
       return;
     }
@@ -226,6 +246,7 @@ export default function JobDetailScreen() {
       return;
     }
 
+    actionBusy.current = true;
     setActionLoading(true);
     try {
       stopGpsTracking();
@@ -243,18 +264,19 @@ export default function JobDetailScreen() {
       if (workLogId) startGpsTracking(workLogId);
       Alert.alert('Error', 'Failed to submit work hours.');
     } finally {
+      actionBusy.current = false;
       setActionLoading(false);
     }
   };
 
   const adjustHours = (delta: number) => {
     const current = parseFloat(hoursWorked) || 0;
-    const nextVal = Math.max(0, current + delta);
+    const nextVal = Math.max(0, Math.min(24, current + delta));
     setHoursWorked(nextVal.toFixed(1));
   };
 
   const sendMessage = async () => {
-    if (!messageText.trim() || !booking || !userDoc) return;
+    if (!messageText.trim() || !booking || !userDoc || sendingMessage) return;
     const msg = messageText.trim();
     setSendingMessage(true);
     try {
@@ -263,7 +285,7 @@ export default function JobDetailScreen() {
         parentId: booking.id,
         text: msg,
       });
-      setMessageText('');
+      setMessageText(current => current.trim() === msg ? '' : current);
       setTimeout(
         () => scrollViewRef.current?.scrollToEnd({ animated: true }),
         200,
@@ -282,9 +304,9 @@ export default function JobDetailScreen() {
         ios: `maps://app?daddr=${booking.eventLocationCoords.lat},${booking.eventLocationCoords.lng}`,
         android: `google.navigation:q=${booking.eventLocationCoords.lat},${booking.eventLocationCoords.lng}`,
       });
-      if (url) Linking.openURL(url);
+      if (url) void Linking.openURL(url).catch(() => Alert.alert('Could not open maps', booking.eventLocation));
     } else {
-      Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(booking.eventLocation)}`);
+      void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(booking.eventLocation)}`).catch(() => Alert.alert('Could not open maps', booking.eventLocation));
     }
   };
 
@@ -293,9 +315,10 @@ export default function JobDetailScreen() {
       <ActivityIndicator size="large" color={COLORS.accent} />
     </SafeAreaView>
   );
-  if (!booking) return (
+  if (!booking || loadError) return (
     <SafeAreaView style={styles.centerContainer}>
-      <Text style={styles.errorTitle}>Booking not found</Text>
+      <Text style={styles.errorTitle}>{loadError || 'Booking unavailable.'}</Text>
+      <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} style={{ marginTop: 20 }} />
       <OutlineButton title="Go Back" onPress={() => router.back()} style={{ marginTop: 20 }} />
     </SafeAreaView>
   );
@@ -316,7 +339,8 @@ export default function JobDetailScreen() {
           </View>
         )}
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent} ref={scrollViewRef}>
+        {(sessionError || messagesError) && <View style={{ padding: 16 }}><Text style={{ color: COLORS.error }}>{sessionError ? 'Could not restore your work session. ' : ''}{messagesError ? 'Could not load messages.' : ''}</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent} ref={scrollViewRef}>
           <View style={styles.section}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <Text style={styles.jobType}>
@@ -332,7 +356,7 @@ export default function JobDetailScreen() {
                  <Text style={styles.infoLabel}>CUSTOMER</Text>
                  <Text style={styles.infoValue}>{booking.customerName}</Text>
                </View>
-               <TouchableOpacity onPress={() => Linking.openURL(`tel:${booking.customerPhone}`)} style={styles.callCircle}>
+               <TouchableOpacity onPress={() => { void Linking.openURL(`tel:${booking.customerPhone}`).catch(() => Alert.alert('Could not open phone', booking.customerPhone)); }} style={styles.callCircle}>
                  <Ionicons name="call" size={18} color="#10B981" />
                </TouchableOpacity>
             </View>
@@ -421,6 +445,7 @@ export default function JobDetailScreen() {
                 placeholder="Type a message..."
                 placeholderTextColor="#8A8A9A"
                 value={messageText}
+                maxLength={2000}
                 onChangeText={setMessageText}
                 multiline
               />

@@ -8,6 +8,7 @@ import { callFn } from '@/lib/call-fn';
 import { nameError, phoneError } from '@/lib/validators';
 import AdminTopbar from '@/components/ui/AdminTopbar';
 import NotificationDeliveryStatus from '@/components/NotificationDeliveryStatus';
+import LoadError from '@/components/studio/LoadError';
 import { Panel, PanelHeader } from '@/components/ui/AdminPanel';
 import { Loader2, Check, Phone, MessageCircle, Building2 } from 'lucide-react';
 
@@ -55,7 +56,7 @@ function useStudioSettings() {
 }
 
 export default function SettingsPage() {
-  const { data, isLoading, refetch } = useStudioSettings();
+  const { data, isLoading, isError, refetch } = useStudioSettings();
   const [form, setForm] = useState<StudioSettings>(DEFAULTS);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -71,10 +72,11 @@ export default function SettingsPage() {
   }
 
   async function handleSave() {
+    if (saving || isLoading || isError) return;
     const nameErr = nameError(form.name);
     const phoneErr = phoneError(form.phone, { optional: true });
     const waErr = phoneError(form.whatsapp, { optional: true });
-    const first = nameErr || phoneErr || waErr;
+    const first = nameErr || phoneErr || waErr || (!Number.isInteger(form.defaultAdvancePct) || form.defaultAdvancePct < 5 || form.defaultAdvancePct > 80 ? 'Enter an advance percentage from 5 to 80.' : null);
     if (first) {
       setError(first);
       return;
@@ -94,7 +96,7 @@ export default function SettingsPage() {
         gstin: form.gstin,
         state: form.state,
         stateCode: form.stateCode,
-        defaultAdvancePct: Number(form.defaultAdvancePct) || 30,
+        defaultAdvancePct: form.defaultAdvancePct,
         invoicePrefix: form.invoicePrefix,
       });
       setSaved(true);
@@ -117,7 +119,8 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving || isLoading}
+            disabled={saving || isLoading || isError}
+            aria-live="polite"
             className="btn-primary h-[32px] px-[14px] text-[12px] disabled:opacity-50 inline-flex items-center gap-2"
           >
             {saving ? (
@@ -132,12 +135,14 @@ export default function SettingsPage() {
 
       <div className="p-[28px] space-y-[18px] max-w-[900px]">
         <NotificationDeliveryStatus />
+        {isError && <LoadError subject="your saved studio settings" retry={() => { void refetch(); }} />}
         {error && (
-          <div className="panel p-[14px] border-error/30 text-[12.5px] text-error">
+          <div role="alert" className="panel p-[14px] border-error/30 text-[12.5px] text-error">
             {error}
           </div>
         )}
 
+        <fieldset disabled={saving || isLoading || isError} className="space-y-[18px] min-w-0">
         <Panel>
           <PanelHeader
             title="Support contact"
@@ -228,10 +233,11 @@ export default function SettingsPage() {
           />
           <div className="p-[18px] grid gap-[14px] sm:grid-cols-2">
             <div>
-              <label className="eyebrow block mb-[6px]">
+              <label htmlFor="studio-advance-percentage" className="eyebrow block mb-[6px]">
                 Default advance percentage
               </label>
               <input
+                id="studio-advance-percentage"
                 type="number"
                 min={5}
                 max={80}
@@ -248,6 +254,7 @@ export default function SettingsPage() {
             </div>
           </div>
         </Panel>
+        </fieldset>
       </div>
     </>
   );

@@ -6,11 +6,11 @@ import {
   query,
   where,
   onSnapshot,
-  addDoc,
-  updateDoc,
+  runTransaction,
   doc,
   serverTimestamp,
 } from 'firebase/firestore';
+import { useDialog } from '@/hooks/useDialog';
 import { clientDb } from '@/lib/firebase-client';
 import { useAdminAuthUid } from '@/hooks/useAdminAuthUid';
 import MediaUploader from '@/components/MediaUploader';
@@ -36,9 +36,12 @@ export function EventDeliveryPanel({ weddingId, eventId, onToast }: Props) {
   const [delivery, setDelivery] = useState<DeliveryDocument | null>(null);
   const [loading, setLoading] = useState(true);
   const [showEditor, setShowEditor] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const parentId = `${weddingId}__${eventId}`;
 
   useEffect(() => {
+    setLoading(true); setLoadError(false);
     const q = query(
       collection(clientDb, 'deliveries'),
       where('parentId', '==', parentId),
@@ -56,11 +59,12 @@ export function EventDeliveryPanel({ weddingId, eventId, onToast }: Props) {
       },
       (err) => {
         console.warn('event delivery listener', err);
+        setLoadError(true);
         setLoading(false);
       },
     );
     return () => unsub();
-  }, [parentId]);
+  }, [parentId, attempt]);
 
   async function release() {
     if (!delivery) return;
@@ -95,6 +99,8 @@ export function EventDeliveryPanel({ weddingId, eventId, onToast }: Props) {
       onToast(msg, 'error');
     }
   }
+
+  if (loadError) return <div role="alert" className="text-sm text-red-300">Could not load deliverables. <button type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>Try again</button></div>;
 
   return (
     <div className="space-y-3">
@@ -234,6 +240,11 @@ function DeliveryEditor({
     delivery?.totalSizeBytes ?? 0,
   );
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [deliveryRef] = useState(() => doc(clientDb, 'deliveries', delivery?.id ?? crypto.randomUUID()));
+  function close() { if (!saving && !uploading) onClose(); }
+  const dialog = useDialog(close);
 
   function parseUrls(text: string): string[] {
     return text
@@ -247,41 +258,25 @@ function DeliveryEditor({
       onError('Not signed in');
       return;
     }
-    setSaving(true);
+    if (saving || uploading) return;
+    setSaving(true); setSaveError('');
     try {
       const photoUrls = parseUrls(photoUrlsText);
       const videoUrls = parseUrls(videoUrlsText);
-      if (delivery) {
-        await updateDoc(doc(clientDb, 'deliveries', delivery.id), {
-          photoUrls,
-          thumbnailUrls: photoUrls,
-          videoUrls,
-          r2Keys,
-          photoCount: photoUrls.length,
-          totalSizeBytes: uploadedBytes,
-        });
-      } else {
-        await addDoc(collection(clientDb, 'deliveries'), {
-          weddingId,
-          weddingEventId: eventId,
-          parentType: 'weddingEvent',
-          parentId,
-          photoUrls,
-          thumbnailUrls: photoUrls,
-          videoUrls,
-          r2Keys,
-          photoCount: photoUrls.length,
-          totalSizeBytes: uploadedBytes,
-          released: false,
-          uploadedAt: serverTimestamp(),
-          releasedAt: null,
-          uploadedByAdminId: adminUid,
-        });
-      }
+      if ([...photoUrls, ...videoUrls].some(url => { try { return new URL(url).protocol !== 'https:'; } catch { return true; } })) throw new Error('Use a complete HTTPS link for each photo or video.');
+      await runTransaction(clientDb, async tx => {
+        const [current, wedding] = await Promise.all([tx.get(deliveryRef), tx.get(doc(clientDb, 'weddings', weddingId))]);
+        if (!wedding.exists() || wedding.data().personalDataDeletedAt || wedding.data().status === 'cancelled') throw new Error('This wedding is no longer available for delivery changes.');
+        tx.set(deliveryRef, {
+          weddingId, weddingEventId: eventId, parentType: 'weddingEvent', parentId,
+          photoUrls, thumbnailUrls: photoUrls, videoUrls, r2Keys, photoCount: photoUrls.length, totalSizeBytes: uploadedBytes,
+          ...(current.exists() ? { selectedPhotoUrls: (current.data().selectedPhotoUrls ?? []).filter((url: string) => photoUrls.includes(url)) } : { released: false, uploadedAt: serverTimestamp(), releasedAt: null, uploadedByAdminId: adminUid }),
+        }, { merge: true });
+      });
       onSaved();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Save failed';
-      onError(msg);
+      setSaveError(msg); onError(msg);
     } finally {
       setSaving(false);
     }
@@ -291,23 +286,26 @@ function DeliveryEditor({
     <>
       <div
         className="fixed inset-0 bg-black/60 z-50 animate-fade-in"
-        onClick={onClose}
+        onClick={close}
       />
-      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-full max-w-md bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
+      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={delivery ? "Edit deliverables" : "Add deliverables"} className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-24px)] max-h-[90dvh] overflow-y-auto max-w-md bg-[#121214] border border-[#2A2A3A] rounded-2xl shadow-2xl">
         <div className="flex items-center justify-between px-5 h-14 border-b border-[#2A2A3A]">
           <h3 className="text-sm font-semibold text-[#F5F2EA]">
             {delivery ? 'Edit deliverables' : 'Add deliverables'}
           </h3>
           <button
-            onClick={onClose}
+            onClick={close}
+            aria-label="Close deliverables editor" disabled={saving || uploading}
             className="p-1.5 rounded hover:bg-white/10 text-gray-400 hover:text-[#F5F2EA]"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
         <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+          {saveError && <p role="alert" className="text-sm text-red-300">{saveError}</p>}
           <MediaUploader
             keyPrefix={`deliveries/${weddingId}/${eventId}`}
+            onBusyChange={setUploading}
             onUploaded={({ photoUrls, videoUrls, keys, totalBytes }) => {
               setR2Keys((prev) => [...prev, ...keys]);
               setUploadedBytes((prev) => prev + totalBytes);
@@ -365,12 +363,12 @@ function DeliveryEditor({
           </details>
         </div>
         <div className="flex justify-end gap-2 px-5 py-4 border-t border-[#2A2A3A]">
-          <button onClick={onClose} className="btn-ghost py-2 px-4 text-sm">
+          <button onClick={close} disabled={saving || uploading} className="btn-ghost py-2 px-4 text-sm disabled:opacity-40">
             Cancel
           </button>
           <button
             onClick={save}
-            disabled={saving}
+            disabled={saving || uploading}
             className="btn-gold py-2 px-4 text-sm flex items-center gap-2 disabled:opacity-40"
           >
             {saving ? (

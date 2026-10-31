@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -16,11 +16,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
-  addDoc,
+  doc,
   collection,
   getDocs,
   query,
-  serverTimestamp,
   where,
 } from 'firebase/firestore';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -42,7 +41,6 @@ import type {
   StorageRecordDocument,
 } from '../../types';
 import { log } from '@/lib/log';
-import { checkOutGear, returnGear } from '../../lib/gear';
 import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
 import { WEDDING_EVENT_LABELS } from '../../types';
 
@@ -72,6 +70,10 @@ export default function AdminStorageScreen() {
   const [assetName, setAssetName] = useState('');
   const [assetKind, setAssetKind] = useState<GearAssetKind>('camera');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const addRequest = useRef(doc(collection(db, 'gearRequests')).id);
+  const checkoutRequest = useRef(doc(collection(db, 'gearRequests')).id);
+  const returnRequests = useRef<Record<string, string>>({});
   const [checkoutNote, setCheckoutNote] = useState('');
   const [selectedAsset, setSelectedAsset] = useState<GearAssetDocument | null>(
     null,
@@ -120,7 +122,7 @@ export default function AdminStorageScreen() {
         const snap = await getDocs(
           query(
             collection(db, 'gearCheckouts'),
-            where('status', '==', 'out'),
+            where('status', 'in', ['out', 'missing']),
           ),
         );
         return snap.docs.map(
@@ -165,17 +167,12 @@ export default function AdminStorageScreen() {
       Alert.alert('Name required', 'Enter a name for the gear asset.');
       return;
     }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
-      await addDoc(collection(db, 'gearAssets'), {
-        name: assetName.trim(),
-        kind: assetKind,
-        status: 'in_studio',
-        notes: '',
-        createdByAdminId: user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await callFn('manageGear', { action: 'createAsset', requestId: addRequest.current, name: assetName.trim(), kind: assetKind });
+      addRequest.current = doc(collection(db, 'gearRequests')).id;
       setAddOpen(false);
       setAssetName('');
       setAssetKind('camera');
@@ -184,6 +181,7 @@ export default function AdminStorageScreen() {
       const msg = err instanceof Error ? err.message : 'Could not add asset';
       Alert.alert('Error', msg);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -197,14 +195,12 @@ export default function AdminStorageScreen() {
       );
       return;
     }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
-      await checkOutGear(db, asset.id, {
-        checkedOutByUid: user.uid,
-        checkedOutByName: userDoc?.name || 'Admin',
-        notes: checkoutNote.trim(),
-        parentType: jobType, parentId: jobId, weddingId: jobType === 'weddingEvent' ? weddingId : undefined,
-      });
+      await callFn('manageGear', { action: 'checkout', requestId: checkoutRequest.current, assetId: asset.id, parentType: jobType, ...(jobType === 'booking' ? { bookingId: jobId } : { weddingId, eventId: jobId }), notes: checkoutNote.trim() });
+      checkoutRequest.current = doc(collection(db, 'gearRequests')).id;
       setSelectedAsset(null);
       setCheckoutNote('');
       queryClient.invalidateQueries({ queryKey: ['admin-gear-assets'] });
@@ -214,6 +210,7 @@ export default function AdminStorageScreen() {
       const msg = err instanceof Error ? err.message : 'Checkout failed';
       Alert.alert('Error', msg);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -227,16 +224,21 @@ export default function AdminStorageScreen() {
         {
           text: 'Return',
           onPress: async () => {
+            if (savingRef.current) return;
+            savingRef.current = true; setSaving(true);
             try {
               if (!user) return;
-              await returnGear(db, asset.id, user.uid);
+              const checkout = checkouts.find(row => row.assetId === asset.id && (row.status === 'out' || row.status === 'missing'));
+              if (!checkout) throw new Error('No open checkout was found. Refresh and try again.');
+              const requestId = returnRequests.current[checkout.id] ||= doc(collection(db, 'gearRequests')).id;
+              await callFn('manageGear', { action: 'return', requestId, checkoutId: checkout.id, status: 'returned' });
               queryClient.invalidateQueries({ queryKey: ['admin-gear-assets'] });
               queryClient.invalidateQueries({ queryKey: ['admin-gear-checkouts-out'] });
             } catch (err) {
               const msg =
                 err instanceof Error ? err.message : 'Could not update';
               Alert.alert('Error', msg);
-            }
+            } finally { savingRef.current = false; setSaving(false); }
           },
         },
       ],

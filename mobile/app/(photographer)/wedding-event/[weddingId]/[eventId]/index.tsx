@@ -9,6 +9,9 @@ import {
   Alert,
   Linking,
   Platform,
+  Modal,
+  TextInput,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -16,9 +19,10 @@ import {
   doc,
   updateDoc,
   onSnapshot,
-  addDoc,
+  query,
+  where,
+  getDocs,
   collection,
-  serverTimestamp,
   Timestamp,
   arrayUnion,
 } from 'firebase/firestore';
@@ -48,6 +52,8 @@ import type {
   WeddingEventDocument,
 } from '../../../../../types';
 import { log } from '@/lib/log';
+import { parseWorkHours } from '../../../../../lib/workflow';
+import { startWeddingWorkSession, completeWeddingWorkSession } from '../../../../../lib/wedding-work-session';
 
 export default function WeddingEventJobScreen() {
   const params = useLocalSearchParams<{
@@ -67,6 +73,14 @@ export default function WeddingEventJobScreen() {
   const [loading, setLoading] = useState(true);
   const [workLogId, setWorkLogId] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [restoringSession, setRestoringSession] = useState(true);
+  const [showWorkModal, setShowWorkModal] = useState(false);
+  const [hoursWorked, setHoursWorked] = useState('');
+  const [workNotes, setWorkNotes] = useState('');
+  const actionBusy = useRef(false);
 
   const gpsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const gpsFailuresRef = useRef(0);
@@ -74,7 +88,10 @@ export default function WeddingEventJobScreen() {
 
   // Realtime event listener
   useEffect(() => {
-    if (!weddingId || !eventId) return;
+    if (!weddingId || !eventId) { setLoading(false); setLoadError('Event unavailable.'); return; }
+    setLoading(true);
+    setLoadError(null);
+    setEvent(null);
     let cancelled = false;
     const unsub = onSnapshot(
       doc(db, 'weddings', weddingId, 'events', eventId),
@@ -85,12 +102,17 @@ export default function WeddingEventJobScreen() {
             ...(snap.data() as WeddingEventDocument),
             id: snap.id,
           });
+        } else {
+          setEvent(null);
+          setLoadError('Event not found. Ask the studio to check your assignment.');
         }
         setLoading(false);
       },
       (err) => {
         if (cancelled) return;
         log.warn('event listener error', err);
+        setEvent(null);
+        setLoadError('Could not load the event. Check your connection and assignment with the studio.');
         setLoading(false);
       },
     );
@@ -98,26 +120,43 @@ export default function WeddingEventJobScreen() {
       cancelled = true;
       unsub();
     };
-  }, [weddingId, eventId]);
+  }, [weddingId, eventId, retry]);
 
-  // Resume GPS if there's a stored active work log for this event
+  // Reconcile with durable own logs rather than trusting device-local keys.
   useEffect(() => {
-    if (!eventId) return;
-    (async () => {
-      const storedLogId = await AsyncStorage.getItem(
-        ASYNC_STORAGE_KEYS.activeWorkLogId,
-      );
-      const storedBookingId = await AsyncStorage.getItem(
-        ASYNC_STORAGE_KEYS.activeBookingId,
-      );
-      if (storedLogId && storedBookingId === `${weddingId}:${eventId}`) {
-        setWorkLogId(storedLogId);
-        startGps(storedLogId);
+    if (!event || !userDoc?.uid || !weddingId || !eventId) return;
+    let cancelled = false;
+    const key = `${weddingId}:${eventId}`;
+    setRestoringSession(true);
+    setSessionError(null);
+    setWorkLogId(null);
+    void (async () => {
+      const [storedId, storedJob] = await AsyncStorage.multiGet([
+        ASYNC_STORAGE_KEYS.activeWorkLogId, ASYNC_STORAGE_KEYS.activeBookingId,
+      ]);
+      const records = await getDocs(query(collection(db, 'workLogs'),
+        where('photographerId', '==', userDoc.uid), where('parentId', '==', `${weddingId}__${eventId}`)));
+      if (cancelled) return;
+      const active = records.docs.filter(record => !record.data().submittedAt);
+      const restored = active.find(record => record.id === storedId[1]) ?? active[0];
+      if (String(event.status) === 'cancelled' || !restored) {
+        if (storedJob[1] === key) await AsyncStorage.multiRemove([
+          ASYNC_STORAGE_KEYS.activeWorkLogId, ASYNC_STORAGE_KEYS.activeBookingId,
+        ]);
+        return;
       }
-    })();
-    return () => stopGps();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventId, weddingId]);
+      setWorkLogId(restored.id);
+      if (event.status === 'in_progress' && (!storedId[1] || storedJob[1] === key)) {
+        await AsyncStorage.multiSet([[ASYNC_STORAGE_KEYS.activeWorkLogId, restored.id], [ASYNC_STORAGE_KEYS.activeBookingId, key]]);
+        if (!cancelled) startGps(restored.id);
+      } else if (['completed', 'delivered'].includes(event.status) && storedJob[1] === key) {
+        await AsyncStorage.multiRemove([ASYNC_STORAGE_KEYS.activeWorkLogId, ASYNC_STORAGE_KEYS.activeBookingId]);
+      }
+    })().catch(error => {
+      if (!cancelled) { log.warn('Could not restore event session', error); setSessionError('Could not restore your work session. Try again before starting or completing work.'); }
+    }).finally(() => { if (!cancelled) setRestoringSession(false); });
+    return () => { cancelled = true; stopGps(); };
+  }, [event?.id, event?.status, userDoc?.uid, weddingId, eventId, retry]);
 
   const stopGps = useCallback(() => {
     if (gpsIntervalRef.current) {
@@ -156,104 +195,72 @@ export default function WeddingEventJobScreen() {
   );
 
   async function startJob() {
-    if (!event || !userDoc) return;
+    if (!event || !userDoc || !weddingId || !eventId || actionBusy.current || restoringSession || sessionError) return;
+    actionBusy.current = true;
     setActionLoading(true);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert(
-          'Location required',
-          'Enable location to start this event',
-        );
-        setActionLoading(false);
+        Alert.alert('Location required', 'Enable location in phone settings to start this event.', [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Open settings', onPress: () => { void Linking.openSettings().catch(() => Alert.alert('Could not open settings', 'Open Settings on your phone and find 24 Moments.')); } },
+        ]);
         return;
       }
-      // The active-log keys are singletons — starting a second job would
-      // overwrite this one's pointer and orphan its work log.
-      const existingLogId = await AsyncStorage.getItem(
-        ASYNC_STORAGE_KEYS.activeWorkLogId,
-      );
-      if (existingLogId) {
-        Alert.alert(
-          'Active Job In Progress',
-          'You have another job running. Complete it before starting this one.',
-        );
-        setActionLoading(false);
+      const [[, existingLogId], [, existingJobId]] = await AsyncStorage.multiGet([
+        ASYNC_STORAGE_KEYS.activeWorkLogId, ASYNC_STORAGE_KEYS.activeBookingId,
+      ]);
+      if (existingLogId && existingJobId !== `${weddingId}:${eventId}`) {
+        Alert.alert('Active Job In Progress', 'Complete your active job before starting this one.');
         return;
       }
-      const logRef = await addDoc(collection(db, 'workLogs'), {
-        // Canonical wedding-event attribution (mirrors upsertWorkAssignment);
-        // never stuff the event id into bookingId.
-        parentType: 'weddingEvent',
-        parentId: `${weddingId}__${eventId}`,
-        weddingId,
-        weddingEventId: eventId,
-        photographerId: userDoc.uid,
-        hoursWorked: 0,
-        gpsLog: [],
-        notes: '',
-        submittedAt: null,
-      });
-      await AsyncStorage.setItem(
-        ASYNC_STORAGE_KEYS.activeWorkLogId,
-        logRef.id,
-      );
-      await AsyncStorage.setItem(
-        ASYNC_STORAGE_KEYS.activeBookingId,
-        `${weddingId}:${eventId}`,
-      );
-      setWorkLogId(logRef.id);
-      await updateDoc(doc(db, 'weddings', weddingId!, 'events', eventId!), {
-        status: 'in_progress',
-        updatedAt: serverTimestamp(),
-      });
-      startGps(logRef.id);
+      const id = await startWeddingWorkSession({ weddingId, eventId, uid: userDoc.uid, workLogId: workLogId ?? undefined });
+      await AsyncStorage.multiSet([[ASYNC_STORAGE_KEYS.activeWorkLogId, id], [ASYNC_STORAGE_KEYS.activeBookingId, `${weddingId}:${eventId}`]]);
+      setWorkLogId(id);
+      startGps(id);
     } catch (err) {
       log.warn('start job failed', err);
-      Alert.alert('Error', 'Could not start the event.');
-    } finally {
-      setActionLoading(false);
-    }
+      Alert.alert('Could not start the event', err instanceof Error ? err.message : 'Please try again.');
+    } finally { actionBusy.current = false; setActionLoading(false); }
   }
 
   async function completeJob() {
-    if (!event) return;
-    if (!workLogId) {
-      Alert.alert(
-        'No Active Session',
-        'No work session was found for this event on this device. Please contact the studio to reconcile your hours.',
-      );
-      return;
-    }
+    if (!event || !weddingId || !eventId || !userDoc || actionBusy.current) return;
+    const hours = parseWorkHours(hoursWorked);
+    if (hours === null) { Alert.alert('Invalid hours', 'Enter hours between 0.5 and 24.'); return; }
+    if (!workLogId) { Alert.alert('No active session', 'Restore or start your work session before recording your hours.'); return; }
+    actionBusy.current = true;
     setActionLoading(true);
     try {
       stopGps();
-      await updateDoc(doc(db, 'workLogs', workLogId), {
-        submittedAt: serverTimestamp(),
-      });
-      await updateDoc(doc(db, 'weddings', weddingId!, 'events', eventId!), {
-        status: 'completed',
-        updatedAt: serverTimestamp(),
-      });
-      await AsyncStorage.removeItem(ASYNC_STORAGE_KEYS.activeWorkLogId);
-      await AsyncStorage.removeItem(ASYNC_STORAGE_KEYS.activeBookingId);
+      await completeWeddingWorkSession({ weddingId, eventId, uid: userDoc.uid, workLogId, hoursWorked: hours, notes: workNotes });
+      const storedJob = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.activeBookingId);
+      if (storedJob === `${weddingId}:${eventId}`) await AsyncStorage.multiRemove([ASYNC_STORAGE_KEYS.activeWorkLogId, ASYNC_STORAGE_KEYS.activeBookingId]);
       setWorkLogId(null);
-      Alert.alert('Completed', 'Job marked complete. Thank you!');
+      setShowWorkModal(false);
+      setHoursWorked('');
+      setWorkNotes('');
+      Alert.alert('Work recorded', 'Your hours are saved. Thank you!');
     } catch (err) {
+      if (event.status === 'in_progress') startGps(workLogId);
       log.warn('complete job failed', err);
-      Alert.alert('Error', 'Could not complete the event.');
-    } finally {
-      setActionLoading(false);
-    }
+      Alert.alert('Could not complete the event', err instanceof Error ? err.message : 'Please try again.');
+    } finally { actionBusy.current = false; setActionLoading(false); }
   }
 
-  if (loading || !event) {
+  if (loading) {
     return (
       <SafeAreaView style={styles.center}>
         <ActivityIndicator color={COLORS.accent} size="large" />
       </SafeAreaView>
     );
   }
+
+  if (!event || loadError) return <SafeAreaView style={styles.center}>
+    <Text style={{ color: COLORS.textPrimary, textAlign: 'center', padding: 24 }}>{loadError || 'Event unavailable.'}</Text>
+    <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} />
+    <OutlineButton title="Go back" onPress={() => router.back()} style={{ marginTop: 12 }} />
+  </SafeAreaView>;
 
   const eventDate = event.eventDate?.toDate?.() ?? new Date();
 
@@ -300,7 +307,7 @@ export default function WeddingEventJobScreen() {
       event.locationCoords
         ? `${event.locationCoords.lat},${event.locationCoords.lng}`
         : encodeURIComponent(event.location);
-    Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${q}`);
+    void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${q}`).catch(() => Alert.alert('Could not open maps', event.location));
   }
 
   const iconName =
@@ -430,12 +437,13 @@ export default function WeddingEventJobScreen() {
 
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>ACTIONS</Text>
-          {event.status === 'team_assigned' && (
+          {(event.status === 'team_assigned' || (event.status === 'in_progress' && !workLogId)) && (
             <>
               <GoldButton
-                title={isToday ? 'Start Event' : 'Start Event (event is not today)'}
+                title={event.status === 'in_progress' ? 'Start my work' : isToday ? 'Start Event' : 'Start Event (event is not today)'}
                 onPress={startJob}
-                loading={actionLoading}
+                loading={actionLoading || restoringSession}
+                disabled={!!sessionError}
                 icon="play"
               />
               {!isToday && (
@@ -446,12 +454,13 @@ export default function WeddingEventJobScreen() {
               )}
             </>
           )}
-          {event.status === 'in_progress' && (
+          {sessionError && <View><Text style={styles.helpText}>{sessionError}</Text><OutlineButton title="Restore session" onPress={() => setRetry(value => value + 1)} /></View>}
+          {workLogId && ['in_progress', 'completed', 'delivered'].includes(event.status) && (
             <OutlineButton
-              title="Mark Event Complete"
-              onPress={completeJob}
+              title={event.status === 'in_progress' ? "Complete event & log hours" : "Log my hours"}
+              onPress={() => setShowWorkModal(true)}
               icon="checkmark"
-              disabled={actionLoading}
+              disabled={actionLoading || restoringSession || !!sessionError}
               style={{ borderColor: '#10B981' }}
               textStyle={{ color: '#10B981' }}
               iconColor="#10B981"
@@ -483,7 +492,7 @@ export default function WeddingEventJobScreen() {
           )}
           {customerPhone && (
             <TouchableOpacity
-              onPress={() => Linking.openURL(`tel:${customerPhone}`)}
+              onPress={() => { void Linking.openURL(`tel:${customerPhone}`).catch(() => Alert.alert('Could not open phone', customerPhone)); }}
               style={[styles.row, { marginTop: 6 }]}
             >
               <Ionicons name="call" size={14} color={COLORS.accent} />
@@ -494,6 +503,18 @@ export default function WeddingEventJobScreen() {
           )}
         </View>
       </ScrollView>
+      <Modal visible={showWorkModal} transparent animationType="slide" onRequestClose={() => { if (!actionBusy.current) setShowWorkModal(false); }}>
+        <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.65)' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <SafeAreaView style={{ backgroundColor: COLORS.bgCard, padding: 24, borderTopLeftRadius: 24, borderTopRightRadius: 24 }}>
+            <Text style={styles.eventName}>Record your work</Text>
+            <Text style={styles.helpText}>Enter your hours before completing the event. Other crew members can still record their own hours.</Text>
+            <TextInput accessibilityLabel="Hours worked" placeholder="Hours (0.5 to 24)" placeholderTextColor={COLORS.textSecondary} value={hoursWorked} onChangeText={setHoursWorked} keyboardType="decimal-pad" editable={!actionLoading} style={{ color: COLORS.textPrimary, padding: 14, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, marginVertical: 12 }} />
+            <TextInput accessibilityLabel="Work notes" placeholder="Work notes (optional)" placeholderTextColor={COLORS.textSecondary} value={workNotes} onChangeText={setWorkNotes} maxLength={2000} editable={!actionLoading} multiline style={{ color: COLORS.textPrimary, padding: 14, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, minHeight: 80, marginBottom: 16 }} />
+            <GoldButton title="Save hours & complete" onPress={completeJob} loading={actionLoading} />
+            <OutlineButton title="Cancel" onPress={() => setShowWorkModal(false)} disabled={actionLoading} style={{ marginTop: 12 }} />
+          </SafeAreaView>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }

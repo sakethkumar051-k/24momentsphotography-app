@@ -12,7 +12,8 @@ const Schema = z.object({
 export const POST = defineFn(
   async (_ctx, input) => {
     const ref = adminDb.collection('weddings').doc(input.weddingId);
-    const snap = await ref.get();
+    const customerId = await adminDb.runTransaction(async transaction => {
+    const snap = await transaction.get(ref);
     if (!snap.exists) throw new FnError('Wedding not found', 404);
     const wedding = snap.data()!;
     if (wedding.status !== 'quotation_accepted') {
@@ -23,7 +24,7 @@ export const POST = defineFn(
       throw new FnError('Advance cannot exceed the quotation total');
     }
 
-    await ref.update({
+    transaction.update(ref,{
       status: 'advance_pending',
       'advance.status': 'requested',
       'advance.amount': input.advanceAmount,
@@ -32,9 +33,12 @@ export const POST = defineFn(
       updatedAt: FieldValue.serverTimestamp(),
     });
 
+    return wedding.customerId as string;
+    });
+
     const rupees = (input.advanceAmount / 100).toLocaleString('en-IN');
     await sendPushNotification(
-      wedding.customerId,
+      customerId,
       'Cash advance due',
       `Please pay ₹${rupees} in cash at the studio to confirm your wedding.`,
       { type: 'advance_requested', weddingId: input.weddingId },
