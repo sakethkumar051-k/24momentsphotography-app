@@ -24,7 +24,7 @@ The HTTP financial lifecycle settled exactly **500025 paise** across three payme
 - Shared mobile money display and the admin dashboard, bookings, weddings and reports formatters retain up to two decimal places. Whole-rupee values remain compact. Five regression cases verify exact paise and whole-rupee output.
 - The eight focused cases failed on the relevant old behavior and passed after the fixes.
 - Full baseline regression run with the new precision tests: admin **246 passed, 5 emulator cases skipped**; mobile **64 passed, 2 emulator cases skipped**. The mobile emulator cases and server transaction case were then executed separately as recorded above. The accepted zero-quote edge case was added afterward and passed in the eight-case focused run.
-- Mobile TypeScript passed. The optimized admin build passed before the final zero-quote edge-case refinement; release validation must also cover the integrated revision.
+- Mobile TypeScript and all eight focused cases passed again after integration into main. The final optimized admin build passed, generating all 53 routes in a separate build directory. A first build in the dev servers' shared default output directory failed during page collection; an isolated output directory avoided that collision. Read-only independent review found no critical or important issues in the product diff. Android/iOS native runtime fingerprints remain unchanged, so the currency change is compatible with the existing native binaries.
 
 ## Native status and limits
 

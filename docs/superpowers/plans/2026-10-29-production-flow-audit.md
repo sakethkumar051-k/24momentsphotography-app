@@ -61,3 +61,15 @@
 See `docs/qa/2026-10-31-production-flow-audit.md` for executed coverage. The source inventory is complete; all 537 source actions are not individually runtime-verified. Broad mutation/native acceptance tasks stay open where evidence is incomplete. Native store credentials, physical devices and photo-cloud configuration remain external gates. Release/build results are recorded separately.
 
 Native simulator build succeeded, compiled configuration inspected, and simctl install/launch succeeded. The owner unlocked the Mac and selected unauthenticated native checks; launch/auth validation/navigation/legal links and the compatible accessibility update were verified, as recorded in `2026-10-31-native-smoke.md`. Authenticated/physical-device acceptance remains separate. Signed iOS production is blocked by absent Apple distribution credentials. See `docs/qa/2026-10-31-release.md`.
+
+## Authenticated native sample-user follow-up
+
+The user now requests sample-user authentication and testing. Execute inline using the existing guarded emulator setup and a separate `qa-simulator` EAS profile. This supersedes the earlier choice to limit native checks to unauthenticated screens.
+
+- [x] Add and regression-test QA build isolation: a visibly named QA binary, a dedicated QA channel, demo-only Firebase project, loopback-only API/emulators and disabled OTA. Production configuration stays unchanged.
+- [x] Start dedicated Auth/API QA services and install rules/fixtures only in `demo-auth-20261031`; preserve the existing Firestore emulator's other projects.
+- [x] Seed sample customers and all crew/admin roles; verify actual sign-in and role permissions through the client SDK.
+- [ ] Build/install the QA simulator app and sign in through native UI. Exercise customer quotation/payments/gallery/chat/profile, crew assignments/work logs/editor status, and admin views where exposed, recording executed actions separately from source coverage.
+- [ ] Reproduce/fix any failures, rerun meaningful regressions, record evidence and push any changes. Keep local QA configuration off production OTA channels and do not create live studio test records.
+
+See `docs/qa/2026-10-31-authenticated-samples.md`: all 51 sample accounts passed SDK sign-in and role data reads; 12 real HTTP lifecycle groups passed. Two reproduced monetary display bugs have regression coverage. The isolated QA simulator build finished and was installed/launched, but native authenticated UI checks are pending because the Mac locked before interaction.
