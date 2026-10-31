@@ -10,6 +10,7 @@ interface NextStepHeroProps {
   eyebrow?: string;
   title: string;
   body?: string;
+  amount?: string;
   ctaLabel?: string;
   onCtaPress?: () => void;
   ctaLoading?: boolean;
@@ -54,6 +55,7 @@ export default function NextStepHero({
   eyebrow,
   title,
   body,
+  amount,
   ctaLabel,
   onCtaPress,
   ctaLoading,
@@ -81,6 +83,7 @@ export default function NextStepHero({
           <Text style={[styles.eyebrow, { color: t.eyebrow }]}>{eyebrow}</Text>
         )}
         <Text style={styles.title}>{title}</Text>
+        {!!amount && <Text style={styles.amount}>{amount}</Text>}
         {!!body && <Text style={styles.body}>{body}</Text>}
 
         {!!ctaLabel && (
@@ -134,6 +137,14 @@ const styles = StyleSheet.create({
     fontSize: TYPE.title,
     lineHeight: 29,
     color: COLORS.textPrimary,
+  },
+  amount: {
+    fontFamily: FONTS.headingMedium,
+    fontSize: 28,
+    lineHeight: 36,
+    color: COLORS.accent,
+    marginTop: 9,
+    fontVariant: ['tabular-nums'],
   },
   body: {
     fontFamily: FONTS.body,

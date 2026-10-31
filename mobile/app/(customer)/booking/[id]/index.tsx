@@ -393,6 +393,7 @@ export default function BookingDetailsScreen() {
             eyebrow={nextStep.eyebrow}
             title={nextStep.title}
             body={nextStep.body}
+            amount={nextStep.action === 'pay_studio_cash' && nextStep.amountPaise != null ? formatPrice(nextStep.amountPaise) : undefined}
             tone={nextStep.tone}
             ctaLabel={heroCtaLabel}
             onCtaPress={runHeroAction}
