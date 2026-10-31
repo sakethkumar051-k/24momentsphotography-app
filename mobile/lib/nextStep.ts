@@ -114,10 +114,10 @@ export function bookingNextStep(
   const usesV2 = !!quotation;
   const qStatus = quotation?.status;
   const advanceStatus: AdvanceStatus = booking.advance?.status ?? 'not_requested';
-  const unlocked = !usesV2 || advanceStatus === 'paid';
+  const unlocked = !usesV2 || advanceStatus === 'paid' || booking.paymentStatus === 'paid';
 
   // ── V2 flow: quotation → advance → lifecycle ─────────────────
-  if (usesV2 && !unlocked) {
+  if (usesV2 && !unlocked && qStatus !== 'accepted') {
     if (qStatus === 'sent') {
       return {
         key: 'quote_sent',
@@ -149,7 +149,7 @@ export function bookingNextStep(
     };
   }
 
-  if (usesV2 && advanceStatus !== 'paid' && qStatus === 'accepted') {
+  if (usesV2 && !unlocked && qStatus === 'accepted') {
     if (advanceStatus === 'requested') {
       return {
         key: 'advance_requested',
