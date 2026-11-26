@@ -75,6 +75,7 @@
         "track": "internal"
       },
       "ios": {
+        "ascAppId": "6839755072",
         "metadataPath": "./store.config.js"
       }
     }

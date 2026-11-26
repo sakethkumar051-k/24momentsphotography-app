@@ -59,6 +59,7 @@ Your account, your data: you can delete your account at any time from Profile.`;
 module.exports = {
   configVersion: 0,
   apple: {
+    version: '1.0.0',
     copyright: `${new Date().getFullYear()} Team24Moments Photography`,
     categories: ['PHOTO_AND_VIDEO', 'LIFESTYLE'],
     info: {
@@ -75,34 +76,6 @@ module.exports = {
         supportUrl: `${SITE}/help`,
         privacyPolicyUrl: `${SITE}/privacy`,
       },
-    },
-    advisory: {
-      alcoholTobaccoOrDrugUseOrReferences: 'NONE',
-      contests: 'NONE',
-      gamblingSimulated: 'NONE',
-      gunsOrOtherWeapons: 'NONE',
-      horrorOrFearThemes: 'NONE',
-      matureOrSuggestiveThemes: 'NONE',
-      medicalOrTreatmentInformation: 'NONE',
-      profanityOrCrudeHumor: 'NONE',
-      sexualContentGraphicAndNudity: 'NONE',
-      sexualContentOrNudity: 'NONE',
-      violenceCartoonOrFantasy: 'NONE',
-      violenceRealistic: 'NONE',
-      violenceRealisticProlongedGraphicOrSadistic: 'NONE',
-      gambling: false,
-      lootBox: false,
-      unrestrictedWebAccess: false,
-      advertising: false,
-      ageAssurance: false,
-      healthOrWellnessTopics: false,
-      // Customers can message the studio about their own booking.
-      messagingAndChat: true,
-      parentalControls: false,
-      userGeneratedContent: false,
-      kidsAgeBand: null,
-      ageRatingOverride: 'NONE',
-      koreaAgeRatingOverride: 'NONE',
     },
     release: { phasedRelease: false },
     review: {
