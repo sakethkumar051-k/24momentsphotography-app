@@ -4,7 +4,7 @@ import type { StyleProp, TextStyle } from 'react-native';
 import { COLORS } from '../../constants';
 import type { ServiceType } from '../../types';
 
-/** Ionicons glyphs — semantic match for each photography service, tinted with brand gold by default. */
+/** Ionicons glyphs — semantic match for each photography service. Ivory by default (gold is for actions only). */
 const GLYPHS: Record<
   ServiceType,
   React.ComponentProps<typeof Ionicons>['name']
@@ -29,7 +29,7 @@ type Props = {
 export default function ServiceTypeIcon({
   type,
   size = 24,
-  color = COLORS.accent,
+  color = COLORS.textPrimary,
   style,
 }: Props) {
   return (

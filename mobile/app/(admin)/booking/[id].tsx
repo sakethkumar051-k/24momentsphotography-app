@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { doc, getDoc } from 'firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
+import { Ionicons } from '@expo/vector-icons';
 
 import { db } from '../../../lib/firebase';
 import ProgressStageControl from '../../../components/ProgressStageControl';
@@ -24,6 +25,8 @@ import {
 import {
   COLORS,
   FONTS,
+  MAX_FONT_SCALE,
+  RADIUS,
   formatDate,
   formatTime,
   formatPrice,
@@ -42,6 +45,15 @@ function humanize(value: string | null | undefined): string {
   if (!value) return '—';
   const text = String(value).replace(/_/g, ' ');
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function DetailRow({ label, value, first }: { label: string; value: string; first?: boolean }) {
+  return (
+    <View style={[styles.row, !first && styles.rowDivider]} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Text style={styles.key} maxFontSizeMultiplier={MAX_FONT_SCALE}>{label}</Text>
+      <Text style={styles.val} maxFontSizeMultiplier={MAX_FONT_SCALE}>{value}</Text>
+    </View>
+  );
 }
 
 export default function AdminBookingDetailScreen() {
@@ -68,7 +80,7 @@ export default function AdminBookingDetailScreen() {
   const eventDate = booking?.eventDate?.toDate?.();
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <ScreenHeader title="Booking" onBack={() => router.back()} />
 
       {isLoading ? (
@@ -84,6 +96,7 @@ export default function AdminBookingDetailScreen() {
           icon="alert-circle-outline"
         />
       ) : (
+        <View style={{ flex: 1 }}>
         <ScrollView
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}
@@ -97,49 +110,62 @@ export default function AdminBookingDetailScreen() {
         >
           <View style={styles.hero}>
             <View style={styles.heroTop}>
-              <Text style={styles.title}>
+              <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
                 {serviceTypeLabel(booking.serviceType)}
               </Text>
               <StatusBadge status={booking.status} size="md" />
             </View>
-            <Text style={styles.customer}>{booking.customerName}</Text>
-            <Text style={styles.meta}>
-              {eventDate
-                ? `${formatDate(eventDate)} · ${formatTime(eventDate)}`
-                : 'Date not set'}
-            </Text>
-            <Text style={styles.meta}>{booking.eventLocation}</Text>
-          </View>
-
-          <View style={styles.card}>
-            <Text style={styles.sectionLabel}>PAYMENT</Text>
-            <View style={styles.row}>
-              <Text style={styles.key}>Balance</Text>
-              <Text style={styles.val}>{PAYMENT_STATUS_LABELS[booking.paymentStatus] ?? humanize(booking.paymentStatus)}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.key}>Quoted</Text>
-              <Text style={styles.val}>
-                {formatPrice(booking.quotation?.totalAmount ?? booking.price)}
+            <Text style={styles.customer} maxFontSizeMultiplier={MAX_FONT_SCALE}>{booking.customerName}</Text>
+            <View style={styles.metaRow}>
+              <Ionicons name="calendar-outline" size={16} color={COLORS.textTertiary} />
+              <Text style={styles.meta} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                {eventDate
+                  ? `${formatDate(eventDate)} · ${formatTime(eventDate)}`
+                  : 'Date not set'}
               </Text>
             </View>
-            <View style={[styles.row, { borderBottomWidth: 0 }]}>
-              <Text style={styles.key}>Advance</Text>
-              <Text style={styles.val}>
-                {formatPrice(
-                  booking.advance?.paidAmount ?? booking.advance?.amount ?? null,
-                )}{' '}
-                · {booking.advance?.status ? ADVANCE_LABELS[booking.advance.status] ?? humanize(booking.advance.status) : '—'}
-              </Text>
-            </View>
+            {booking.eventLocation ? (
+              <View style={styles.metaRow}>
+                <Ionicons name="location-outline" size={16} color={COLORS.textTertiary} />
+                <Text style={styles.meta} maxFontSizeMultiplier={MAX_FONT_SCALE}>{booking.eventLocation}</Text>
+              </View>
+            ) : null}
           </View>
 
+          <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            Payment
+          </Text>
           <View style={styles.card}>
-            <Text style={styles.sectionLabel}>ASSIGNED PHOTOGRAPHER</Text>
-            <Text style={styles.photographer}>
-              {booking.assignedPhotographerName || 'Not assigned yet'}
-            </Text>
-            <Text style={styles.note}>
+            <DetailRow
+              first
+              label="Balance"
+              value={PAYMENT_STATUS_LABELS[booking.paymentStatus] ?? humanize(booking.paymentStatus)}
+            />
+            <DetailRow
+              label="Quoted"
+              value={formatPrice(booking.quotation?.totalAmount ?? booking.price)}
+            />
+            <DetailRow
+              label="Advance"
+              value={`${formatPrice(
+                booking.advance?.paidAmount ?? booking.advance?.amount ?? null,
+              )} · ${booking.advance?.status ? ADVANCE_LABELS[booking.advance.status] ?? humanize(booking.advance.status) : '—'}`}
+            />
+          </View>
+
+          <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            Assigned photographer
+          </Text>
+          <View style={[styles.card, styles.cardPadded]}>
+            <View style={styles.personRow}>
+              <View style={styles.avatar}>
+                <Ionicons name="camera-outline" size={20} color={COLORS.textPrimary} />
+              </View>
+              <Text style={styles.photographer} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                {booking.assignedPhotographerName || 'Not assigned yet'}
+              </Text>
+            </View>
+            <Text style={styles.note} maxFontSizeMultiplier={MAX_FONT_SCALE}>
               Detailed wedding crew planning is on the studio website.
             </Text>
           </View>
@@ -149,6 +175,8 @@ export default function AdminBookingDetailScreen() {
             target={{ kind: 'booking', bookingId: booking.id }}
           />
 
+        </ScrollView>
+        <View style={styles.footer}>
           <GoldButton
             title="Assign work"
             onPress={() =>
@@ -161,9 +189,10 @@ export default function AdminBookingDetailScreen() {
                 },
               })
             }
-            style={{ marginTop: 16 }}
+            size="lg"
           />
-        </ScrollView>
+        </View>
+        </View>
       )}
     </SafeAreaView>
   );
@@ -172,85 +201,108 @@ export default function AdminBookingDetailScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  scroll: { paddingHorizontal: 16, paddingBottom: 110 },
+  scroll: { paddingHorizontal: 20, paddingBottom: 32 },
   hero: {
     backgroundColor: COLORS.bgCard,
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    padding: 16,
-    marginBottom: 14,
-    gap: 6,
+    padding: 20,
+    gap: 8,
   },
   heroTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
+    alignItems: 'flex-start',
+    gap: 12,
+    marginBottom: 2,
   },
   title: {
     flex: 1,
-    fontSize: 20,
+    fontSize: 24,
     fontFamily: FONTS.heading,
     color: COLORS.textPrimary,
+    letterSpacing: -0.4,
   },
   customer: {
-    fontSize: 16,
+    fontSize: 16.5,
     fontFamily: FONTS.bodyMedium,
     color: COLORS.textPrimary,
   },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   meta: {
-    fontSize: 14,
+    flex: 1,
+    fontSize: 15,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
+  sectionTitle: {
+    fontSize: 18,
+    fontFamily: FONTS.headingMedium,
+    color: COLORS.textPrimary,
+    marginTop: 28,
+    marginBottom: 12,
+  },
   card: {
     backgroundColor: COLORS.bgCard,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    padding: 14,
-    marginBottom: 14,
+    paddingHorizontal: 18,
+    marginBottom: 12,
   },
-  sectionLabel: {
-    fontSize: 11,
-    letterSpacing: 1.4,
-    fontFamily: FONTS.bodySemiBold,
-    color: COLORS.textSecondary,
-    marginBottom: 8,
-  },
+  cardPadded: { paddingVertical: 18, marginBottom: 28 },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    alignItems: 'center',
+    minHeight: 52,
+    paddingVertical: 14,
     gap: 12,
   },
+  rowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
+  },
   key: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
   val: {
     flex: 1,
     textAlign: 'right',
-    fontSize: 13,
+    fontSize: 15,
     fontFamily: FONTS.bodyMedium,
     color: COLORS.textPrimary,
-    textTransform: 'capitalize',
+  },
+  personRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   photographer: {
+    flex: 1,
     fontSize: 16,
-    fontFamily: FONTS.headingMedium,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
-    marginBottom: 8,
   },
   note: {
-    fontSize: 12,
+    fontSize: 14,
     fontFamily: FONTS.body,
-    color: COLORS.textTertiary,
-    lineHeight: 18,
+    color: COLORS.textSecondary,
+    lineHeight: 20,
+  },
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 12,
+    backgroundColor: COLORS.bg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
 });

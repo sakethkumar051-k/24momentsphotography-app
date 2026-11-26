@@ -105,13 +105,14 @@ export default function OutlineButton({
 }
 
 const styles = StyleSheet.create({
+  // Secondary action: a quiet tonal button that sits beside the gold one.
   button: {
-    backgroundColor: 'rgba(201,168,76,0.08)',
-    borderColor: 'rgba(201,168,76,0.38)',
-    borderWidth: 1,
+    backgroundColor: COLORS.bgElevated,
+    borderColor: 'rgba(255,255,255,0.06)',
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADIUS.md,
     minHeight: 52,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -127,10 +128,10 @@ const styles = StyleSheet.create({
     marginRight: 2,
   },
   text: {
-    color: COLORS.accent,
+    color: COLORS.textPrimary,
     fontSize: 16,
-    fontFamily: FONTS.headingMedium,
-    letterSpacing: 0.3,
+    fontFamily: FONTS.bodySemiBold,
+    letterSpacing: 0,
     flexShrink: 1,
     textAlign: 'center',
   },

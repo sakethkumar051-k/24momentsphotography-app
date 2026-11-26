@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { STATUS_COLORS, STATUS_LABELS, PAYMENT_STATUS_COLORS, PAYMENT_STATUS_LABELS } from '../constants';
+import { STATUS_COLORS, STATUS_LABELS, PAYMENT_STATUS_COLORS, PAYMENT_STATUS_LABELS, FONTS, MAX_FONT_SCALE } from '../constants';
 import type { BookingStatus, PaymentStatus } from '../types';
 
 interface StatusBadgeProps {
@@ -15,9 +15,8 @@ interface PaymentBadgeProps {
 export function StatusBadge({ status }: StatusBadgeProps) {
   const color = STATUS_COLORS[status];
   return (
-    <View style={[styles.badge, { backgroundColor: `${color}15` }]}>
-      <View style={[styles.dot, { backgroundColor: color }]} />
-      <Text style={[styles.label, { color }]}>{STATUS_LABELS[status]}</Text>
+    <View style={[styles.badge, { backgroundColor: `${color}24` }]}>
+      <Text style={[styles.label, { color }]} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>{STATUS_LABELS[status]}</Text>
     </View>
   );
 }
@@ -32,9 +31,8 @@ export function PaymentBadge({ status, amount }: PaymentBadgeProps) {
   }
 
   return (
-    <View style={[styles.badge, { backgroundColor: `${color}15` }]}>
-      <View style={[styles.dot, { backgroundColor: color }]} />
-      <Text style={[styles.label, { color }]} numberOfLines={1}>{label}</Text>
+    <View style={[styles.badge, { backgroundColor: `${color}24` }]}>
+      <Text style={[styles.label, { color }]} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>{label}</Text>
     </View>
   );
 }
@@ -43,20 +41,13 @@ const styles = StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 5,
-    borderRadius: 20,
+    borderRadius: 9999,
     alignSelf: 'flex-start',
   },
-  dot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    marginRight: 6,
-  },
   label: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.3,
+    fontSize: 12.5,
+    fontFamily: FONTS.bodySemiBold,
   },
 });

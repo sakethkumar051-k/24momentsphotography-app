@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../hooks/useAuth';
 import { StatusBadge } from '../../components/StatusBadge';
 import { SkeletonList } from '../../components/SkeletonCard';
-import { COLORS, formatDate } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, formatDate } from '../../constants';
+import { OutlineButton } from '../../components/ui';
 import { useScreenLayout } from '../../lib/layout';
 
 import { fetchCrewHistory, type HistoryItem } from '../../lib/crew-history';
@@ -26,26 +27,64 @@ export default function HistoryScreen() {
   return (
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <Text style={styles.headerTitle}>History</Text>
-        <Text style={styles.headerSubtitle}>{isLoading ? 'Loading your completed work…' : isError ? 'Completed shoots and tasks' : `${jobs.length} completed ${jobs.length === 1 ? 'item' : 'items'}`}</Text>
+        <Text style={styles.headerTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>History</Text>
+        <Text style={styles.headerSubtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{isLoading ? 'Loading your completed work…' : isError ? 'Completed shoots and tasks' : `${jobs.length} completed ${jobs.length === 1 ? 'item' : 'items'}`}</Text>
       </View>
-      {isLoading ? <SkeletonList count={3} /> : isError ? <View style={styles.centerContent}>
-        <Ionicons name="cloud-offline-outline" size={48} color={COLORS.textSecondary} />
-        <Text style={styles.errorTitle}>Could not load history</Text>
-        <TouchableOpacity style={styles.retryButton} onPress={() => void refetch()}><Text style={styles.retryButtonText}>Try again</Text></TouchableOpacity>
-      </View> : <FlatList data={jobs} keyExtractor={item => item.id}
-        contentContainerStyle={[styles.listContent, { paddingBottom: layout.tabClear + 24 }, jobs.length === 0 && styles.emptyContainer]}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={COLORS.accent} />}
-        renderItem={({ item }) => <TouchableOpacity style={styles.card} activeOpacity={0.85} onPress={() => router.push(item.href as never)} accessibilityRole="button" accessibilityLabel={`Open ${item.title}, ${item.subtitle}`}>
-          <View style={styles.cardHeader}><Text style={styles.cardTitle}>{item.title}</Text><StatusBadge status={item.status} /></View>
-          <View style={styles.cardDetails}>
-            <View style={styles.detailRow}><Ionicons name="person-outline" size={16} color={COLORS.accent} /><Text style={styles.detailText}>{item.subtitle}</Text></View>
-            <View style={styles.detailRow}><Ionicons name="calendar-outline" size={16} color={COLORS.accent} /><Text style={styles.detailText}>{item.date ? formatDate(item.date) : 'Date not set'}</Text></View>
-            {!!item.location && <View style={styles.detailRow}><Ionicons name="location-outline" size={16} color={COLORS.accent} /><Text style={styles.detailText}>{item.location}</Text></View>}
+      {isLoading ? <SkeletonList count={3} /> : isError ? (
+        <View style={styles.centerContent}>
+          <View style={styles.emptyIcon}>
+            <Ionicons name="cloud-offline-outline" size={26} color={COLORS.textSecondary} />
           </View>
-        </TouchableOpacity>}
-        ListEmptyComponent={<View style={styles.emptyState}><Ionicons name="time-outline" size={56} color={COLORS.accent} /><Text style={styles.emptyTitle}>No completed jobs yet</Text><Text style={styles.emptySubtitle}>Finished shoots and edits will appear here.</Text></View>}
-      />}
+          <Text style={styles.emptyTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>Could not load history</Text>
+          <Text style={styles.emptySubtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>Check your connection and try again.</Text>
+          <OutlineButton title="Try again" onPress={() => void refetch()} style={styles.retryButton} />
+        </View>
+      ) : (
+        <FlatList
+          data={jobs}
+          keyExtractor={item => item.id}
+          contentContainerStyle={[styles.listContent, { paddingBottom: layout.tabClear + 24 }, jobs.length === 0 && styles.emptyContainer]}
+          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={COLORS.accent} />}
+          renderItem={({ item }) => {
+            const meta = [item.date ? formatDate(item.date) : 'Date not set', item.location].filter(Boolean).join(' · ');
+            return (
+              <TouchableOpacity
+                style={styles.card}
+                activeOpacity={0.85}
+                onPress={() => router.push(item.href as never)}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${item.title}, ${item.subtitle}`}
+              >
+                <View style={styles.iconTile}>
+                  <Ionicons
+                    name={item.id.startsWith('edit-') ? 'color-wand-outline' : 'camera-outline'}
+                    size={20}
+                    color={COLORS.textPrimary}
+                  />
+                </View>
+                <View style={styles.cardBody}>
+                  <Text style={styles.cardTitle} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>{item.title}</Text>
+                  <Text style={styles.cardSubtitle} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>{item.subtitle}</Text>
+                  <View style={styles.metaRow}>
+                    <Text style={styles.metaText} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>{meta}</Text>
+                    <StatusBadge status={item.status} />
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} style={styles.chevron} />
+              </TouchableOpacity>
+            );
+          }}
+          ListEmptyComponent={
+            <View style={styles.emptyState}>
+              <View style={styles.emptyIcon}>
+                <Ionicons name="time-outline" size={26} color={COLORS.textPrimary} />
+              </View>
+              <Text style={styles.emptyTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>No completed jobs yet</Text>
+              <Text style={styles.emptySubtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>Finished shoots and edits will appear here.</Text>
+            </View>
+          }
+        />
+      )}
     </View>
   );
 }
@@ -53,84 +92,96 @@ export default function HistoryScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.bg,
   },
   header: {
     paddingHorizontal: 20,
-    paddingTop: 60,
     paddingBottom: 16,
   },
   headerTitle: {
-    fontSize: 28,
-    fontWeight: '700',
+    fontSize: 30,
+    fontFamily: FONTS.heading,
+    letterSpacing: -0.6,
     color: COLORS.textPrimary,
   },
   headerSubtitle: {
-    fontSize: 14,
+    fontSize: 15,
+    fontFamily: FONTS.body,
     color: COLORS.textSecondary,
     marginTop: 4,
   },
   listContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 100,
+    paddingHorizontal: 20,
+    paddingTop: 4,
   },
   card: {
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
-  },
-  cardHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 14,
+    minHeight: 72,
+    backgroundColor: COLORS.bgCard,
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+  },
+  iconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
     alignItems: 'center',
-    marginBottom: 14,
+    justifyContent: 'center',
+  },
+  cardBody: {
+    flex: 1,
   },
   cardTitle: {
-    fontSize: 17,
-    fontWeight: '600',
+    fontSize: 16,
+    lineHeight: 22,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
-    flex: 1,
-    marginRight: 12,
   },
-  cardDetails: {
-    gap: 8,
+  cardSubtitle: {
+    marginTop: 2,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
   },
-  detailRow: {
+  metaRow: {
+    marginTop: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
-  detailText: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
+  metaText: {
     flex: 1,
+    fontSize: 13.5,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.textSecondary,
+  },
+  chevron: {
+    alignSelf: 'center',
   },
   centerContent: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 40,
+    padding: 32,
   },
-  errorTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginTop: 16,
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   retryButton: {
-    backgroundColor: COLORS.gold,
-    borderRadius: 10,
-    paddingHorizontal: 28,
-    paddingVertical: 12,
     marginTop: 20,
-  },
-  retryButtonText: {
-    color: COLORS.primary,
-    fontWeight: '600',
-    fontSize: 14,
+    alignSelf: 'stretch',
   },
   emptyContainer: {
     flex: 1,
@@ -138,18 +189,21 @@ const styles = StyleSheet.create({
   },
   emptyState: {
     alignItems: 'center',
-    padding: 40,
+    padding: 32,
   },
   emptyTitle: {
     fontSize: 18,
-    fontWeight: '600',
+    fontFamily: FONTS.headingMedium,
     color: COLORS.textPrimary,
     marginTop: 16,
+    textAlign: 'center',
   },
   emptySubtitle: {
-    fontSize: 14,
+    fontSize: 15,
+    lineHeight: 22,
+    fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-    marginTop: 8,
+    marginTop: 6,
     textAlign: 'center',
   },
 });

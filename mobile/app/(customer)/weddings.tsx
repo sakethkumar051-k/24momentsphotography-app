@@ -22,12 +22,16 @@ import {
 import {
   COLORS,
   FONTS,
-  TAP_MIN,
+  MAX_FONT_SCALE,
+  RADIUS,
   TYPE,
   formatDate,
+  WEDDING_STATUS_COLORS,
   WEDDING_STATUS_LABELS,
 } from '../../constants';
-import { HelpCard } from '../../components/ui';
+import { GoldButton, HelpCard } from '../../components/ui';
+import ProgressBar from '../../components/ui/ProgressBar';
+import SectionTitle from '../../components/ui/SectionTitle';
 import { useScreenLayout } from '../../lib/layout';
 import { customerWeddingStatusLabel } from '../../lib/nextStep';
 import type { WeddingDocument, WeddingStatus } from '../../types';
@@ -35,6 +39,21 @@ import type { WeddingDocument, WeddingStatus } from '../../types';
 /** Only fully delivered weddings are finished; "completed" still owes photos. */
 function isPast(w: WeddingDocument): boolean {
   return w.status === 'delivered';
+}
+
+/** Where the wedding sits on the 5-step journey shown on the detail screen. */
+const JOURNEY: { label: string; statuses: WeddingStatus[] }[] = [
+  { label: 'Enquiry', statuses: ['inquiry'] },
+  { label: 'Price quote', statuses: ['quotation_sent', 'quotation_accepted'] },
+  { label: 'Booking amount', statuses: ['advance_pending'] },
+  { label: 'Confirmed', statuses: ['active', 'completed'] },
+  { label: 'Delivered', statuses: ['delivered'] },
+];
+
+function journeyStep(status: WeddingStatus): { step: number; label: string } {
+  const index = JOURNEY.findIndex((j) => j.statuses.includes(status));
+  const i = index < 0 ? 0 : index;
+  return { step: i + 1, label: JOURNEY[i].label };
 }
 
 export default function WeddingsScreen() {
@@ -95,8 +114,10 @@ export default function WeddingsScreen() {
         }
       >
         <View style={styles.headerBlock}>
-          <Text style={styles.serifHero}>Weddings</Text>
-          <Text style={styles.lede}>
+          <Text style={styles.screenTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            Weddings
+          </Text>
+          <Text style={styles.lede} maxFontSizeMultiplier={MAX_FONT_SCALE}>
             {active.length === 1
               ? `${active[0].wedding.brideName} & ${active[0].wedding.groomName}`
               : active.length > 1
@@ -106,7 +127,10 @@ export default function WeddingsScreen() {
         </View>
 
         {loadError ? (
-          <Text style={styles.error}>{loadError}</Text>
+          <View style={styles.errorBox}>
+            <Ionicons name="cloud-offline-outline" size={18} color={COLORS.error} />
+            <Text style={styles.error} maxFontSizeMultiplier={MAX_FONT_SCALE}>{loadError}</Text>
+          </View>
         ) : null}
 
         {active.length === 0 ? (
@@ -114,19 +138,39 @@ export default function WeddingsScreen() {
             onCreate={() => router.push('/(customer)/wedding-inquiry')}
           />
         ) : (
-          <View style={[styles.cardsBlock, { gap: 12 }]}>
-            {[{label:'Enquiries · awaiting confirmation',items:enquiries},{label:'Confirmed bookings',items:confirmed},{label:'Functions done · photos on the way',items:photosPending}].filter(group=>group.items.length>0).map(group=><View key={group.label} style={{gap:12}}><Text style={styles.sectionEyebrow}>{group.label}</Text>{group.items.map(w=><WeddingCard key={w.wedding.id} summary={w} onPress={()=>router.push(`/(customer)/wedding/${w.wedding.id}` as never)}/>)}</View>)}
+          <View style={styles.cardsBlock}>
+            {[
+              { label: 'Enquiries', hint: 'Awaiting confirmation', items: enquiries },
+              { label: 'Confirmed', hint: undefined, items: confirmed },
+              { label: 'Photos on the way', hint: 'Functions are done', items: photosPending },
+            ]
+              .filter((group) => group.items.length > 0)
+              .map((group, index) => (
+                <View key={group.label} style={index > 0 ? styles.groupGap : undefined}>
+                  <SectionTitle title={group.label} subtitle={group.hint} />
+                  <View style={{ gap: 12 }}>
+                    {group.items.map((w) => (
+                      <WeddingCard
+                        key={w.wedding.id}
+                        summary={w}
+                        onPress={() => router.push(`/(customer)/wedding/${w.wedding.id}` as never)}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ))}
           </View>
         )}
 
         {past.length > 0 ? (
-          <View style={[styles.cardsBlock, { marginTop: 22 }]}>
-            <Text style={styles.sectionEyebrow}>Finished</Text>
-            <View style={{ marginTop: 10, gap: 10 }}>
-              {past.map((w) => (
+          <View style={[styles.cardsBlock, styles.groupGap]}>
+            <SectionTitle title="Finished" />
+            <View style={styles.pastList}>
+              {past.map((w, index) => (
                 <PastWeddingRow
                   key={w.wedding.id}
                   wedding={w.wedding}
+                  first={index === 0}
                   onPress={() =>
                     router.push(`/(customer)/wedding/${w.wedding.id}` as never)
                   }
@@ -147,33 +191,36 @@ export default function WeddingsScreen() {
 function EmptyWeddings({ onCreate }: { onCreate: () => void }) {
   return (
     <View style={styles.cardsBlock}>
-      <TouchableOpacity
-        activeOpacity={0.92}
-        onPress={() => {
-          try {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
-              () => {},
-            );
-          } catch {
-            /* noop */
-          }
-          onCreate();
-        }}
-        style={styles.emptyCard}
-      >
-        <View style={styles.emptyHeart}>
-          <Ionicons name="heart" size={22} color={COLORS.accent} />
+      <View style={styles.emptyCard}>
+        <View style={styles.emptyIcon}>
+          <Ionicons name="heart-outline" size={26} color={COLORS.textPrimary} />
         </View>
-        <Text style={styles.emptyTitle}>Tell us about your wedding</Text>
-        <Text style={styles.emptySub}>
+        <Text style={styles.emptyTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          Tell us about your wedding
+        </Text>
+        <Text style={styles.emptySub} maxFontSizeMultiplier={MAX_FONT_SCALE}>
           Share your dates and which events you want covered. We will send you a
           price within one day. You do not pay anything now.
         </Text>
-        <View style={styles.emptyCta}>
-          <Text style={styles.emptyCtaText}>Start</Text>
-          <Ionicons name="arrow-forward" size={18} color="#1a1408" />
-        </View>
-      </TouchableOpacity>
+        <GoldButton
+          title="Start"
+          icon="arrow-forward"
+          onPress={onCreate}
+          style={styles.emptyCta}
+        />
+      </View>
+    </View>
+  );
+}
+
+function StatusChip({ status }: { status: WeddingStatus }) {
+  const color = WEDDING_STATUS_COLORS[status] ?? COLORS.textSecondary;
+  const label = customerWeddingStatusLabel(status, WEDDING_STATUS_LABELS[status]);
+  return (
+    <View style={[styles.chip, { backgroundColor: `${color}24` }]}>
+      <Text style={[styles.chipText, { color }]} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -188,39 +235,54 @@ function WeddingCard({
   const { wedding, money, eventsTotal, eventsDone, step } = summary;
   const date = wedding.weddingDate?.toDate?.() ?? null;
   const days = calendarDaysUntil(date);
-  const statusLabel = customerWeddingStatusLabel(wedding.status, WEDDING_STATUS_LABELS[wedding.status as WeddingStatus]);
+  const journey = journeyStep(wedding.status as WeddingStatus);
 
   return (
     <TouchableOpacity
-      activeOpacity={0.92}
-      onPress={onPress}
+      activeOpacity={0.85}
+      onPress={() => {
+        try {
+          Haptics.selectionAsync().catch(() => {});
+        } catch {
+          /* noop */
+        }
+        onPress();
+      }}
       style={styles.card}
       accessibilityRole="button"
       accessibilityLabel={`${wedding.brideName} and ${wedding.groomName}. ${step.title}`}
+      accessibilityHint="Opens your wedding"
     >
-      <View pointerEvents="none" style={styles.cardRadial} />
+      <View style={styles.cardTop}>
+        <StatusChip status={wedding.status as WeddingStatus} />
+        {days != null && days >= 0 ? (
+          <Text style={styles.daysText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            {days === 0 ? 'Today' : `${days} ${days === 1 ? 'day' : 'days'} to go`}
+          </Text>
+        ) : null}
+      </View>
 
       <View style={styles.cardHead}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.eyebrow}>{statusLabel}</Text>
-          <Text style={styles.couple}>
-            {wedding.brideName}{' '}
-            <Text style={styles.serifAccent}>&</Text>{' '}
-            {wedding.groomName}
+          <Text style={styles.couple} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            {wedding.brideName} & {wedding.groomName}
           </Text>
-          <Text style={styles.cardMeta}>
+          <Text style={styles.cardMeta} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>
             {date ? formatDate(date) : 'Date not fixed yet'}
-            {days != null && days > 0 ? ` · ${days} ${days === 1 ? 'day' : 'days'} to go` : ''}
-          </Text>
-          <Text style={styles.sharedHint}>
-            Shared login · Bride and Groom tabs inside
+            {wedding.primaryLocation ? ` · ${wedding.primaryLocation}` : ''}
           </Text>
         </View>
+        <Ionicons name="chevron-forward" size={20} color={COLORS.textTertiary} />
       </View>
 
-      <Text style={styles.cardStep} numberOfLines={2}>
-        {step.title}
-      </Text>
+      <View style={styles.nextRow}>
+        <Ionicons name="arrow-forward-circle" size={18} color={COLORS.accent} />
+        <Text style={styles.cardStep} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          {step.title}
+        </Text>
+      </View>
+
+      <ProgressBar step={journey.step} total={JOURNEY.length} label={journey.label} style={styles.progress} />
 
       <View style={styles.statsRow}>
         <Stat
@@ -228,15 +290,13 @@ function WeddingCard({
           value={money.totalPaise > 0 ? `${money.paidPct}%` : '—'}
         />
         <Stat
-          label="Events done"
+          label="Functions done"
           value={eventsTotal != null ? `${eventsDone}/${eventsTotal}` : '—'}
         />
       </View>
-
-      <View style={styles.openBtn}>
-        <Text style={styles.openBtnText}>Open my wedding</Text>
-        <Ionicons name="arrow-forward" size={18} color="#1a1408" />
-      </View>
+      <Text style={styles.sharedHint} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        Shared login · Bride and Groom tabs inside
+      </Text>
     </TouchableOpacity>
   );
 }
@@ -244,34 +304,38 @@ function WeddingCard({
 function PastWeddingRow({
   wedding,
   onPress,
+  first,
 }: {
   wedding: WeddingDocument;
   onPress: () => void;
+  first?: boolean;
 }) {
   const date = wedding.weddingDate?.toDate?.() ?? null;
+  const statusLabel = customerWeddingStatusLabel(wedding.status, WEDDING_STATUS_LABELS[wedding.status as WeddingStatus]);
   return (
     <TouchableOpacity
       activeOpacity={0.85}
       onPress={onPress}
-      style={styles.pastRow}
+      style={[styles.pastRow, !first && styles.pastDivider]}
+      accessibilityRole="button"
+      accessibilityLabel={`${wedding.brideName} and ${wedding.groomName}, ${statusLabel}`}
     >
       <View style={styles.pastIconWrap}>
         <Ionicons
-          name="archive-outline"
-          size={14}
-          color={COLORS.textSecondary}
+          name={wedding.status === 'cancelled' ? 'close-circle-outline' : 'checkmark-done-outline'}
+          size={19}
+          color={COLORS.textPrimary}
         />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={styles.pastRowTitle} numberOfLines={1}>
+        <Text style={styles.pastRowTitle} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
           {wedding.brideName} & {wedding.groomName}
         </Text>
-        <Text style={styles.pastSub}>
-          {date ? formatDate(date) : 'Date —'} ·{' '}
-          {customerWeddingStatusLabel(wedding.status, WEDDING_STATUS_LABELS[wedding.status as WeddingStatus])}
+        <Text style={styles.pastSub} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          {date ? formatDate(date) : 'Date —'} · {statusLabel}
         </Text>
       </View>
-      <Ionicons name="chevron-forward" size={14} color={COLORS.textTertiary} />
+      <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
     </TouchableOpacity>
   );
 }
@@ -279,8 +343,8 @@ function PastWeddingRow({
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <View style={{ flex: 1 }}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue} maxFontSizeMultiplier={MAX_FONT_SCALE}>{value}</Text>
+      <Text style={styles.statLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>{label}</Text>
     </View>
   );
 }
@@ -296,89 +360,112 @@ const styles = StyleSheet.create({
   },
 
   headerBlock: {
-    paddingHorizontal: 22,
+    paddingHorizontal: 20,
   },
-  eyebrow: {
-    fontSize: TYPE.label,
-    fontFamily: FONTS.bodySemiBold,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    color: COLORS.textSecondary,
-  },
-  serifHero: {
+  screenTitle: {
     fontFamily: FONTS.heading,
     fontSize: TYPE.hero,
     color: COLORS.textPrimary,
-    letterSpacing: -0.4,
-  },
-  serifAccent: {
-    color: COLORS.accent,
-    fontFamily: FONTS.serifItalic,
+    letterSpacing: -0.6,
   },
   lede: {
-    marginTop: 10,
+    marginTop: 6,
     fontSize: TYPE.body,
     color: COLORS.textSecondary,
-    lineHeight: 23,
+    lineHeight: 22,
     fontFamily: FONTS.body,
   },
-  error: {
-    marginHorizontal: 22,
+  errorBox: {
+    marginHorizontal: 20,
     marginTop: 16,
-    color: COLORS.error,
+    padding: 14,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.errorBg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  error: {
+    flex: 1,
+    color: COLORS.textPrimary,
     fontSize: TYPE.bodySm,
+    fontFamily: FONTS.body,
   },
 
   cardsBlock: {
     paddingHorizontal: 20,
-    marginTop: 20,
+    marginTop: 24,
   },
+  groupGap: { marginTop: 28 },
 
   card: {
-    padding: 16,
-    borderRadius: 18,
+    padding: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    overflow: 'hidden',
-    position: 'relative',
   },
-  cardRadial: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    width: 200,
-    height: 140,
-    backgroundColor: 'rgba(201,168,76,0.08)',
-    transform: [{ skewX: '-12deg' }, { translateX: 30 }],
+  cardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 12,
+  },
+  chip: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  chipText: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 12.5,
+  },
+  daysText: {
+    fontFamily: FONTS.bodyMedium,
+    fontSize: 13.5,
+    color: COLORS.textSecondary,
   },
   cardHead: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
   },
   couple: {
-    fontFamily: FONTS.serif,
-    fontSize: 25,
+    fontFamily: FONTS.heading,
+    fontSize: 21,
+    lineHeight: 27,
+    letterSpacing: -0.3,
     color: COLORS.textPrimary,
-    marginTop: 6,
-    fontWeight: '500',
   },
   cardMeta: {
     fontSize: TYPE.bodySm,
+    lineHeight: 20,
     color: COLORS.textSecondary,
-    marginTop: 5,
+    marginTop: 4,
     fontFamily: FONTS.body,
   },
-  cardStep: {
+  nextRow: {
     marginTop: 14,
-    fontSize: TYPE.body,
-    lineHeight: 22,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
   },
+  cardStep: {
+    flex: 1,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.textPrimary,
+  },
+  progress: { marginTop: 16 },
   sharedHint: {
-    marginTop: 8,
+    marginTop: 12,
     fontSize: TYPE.caption,
     color: COLORS.textTertiary,
     fontFamily: FONTS.body,
@@ -388,55 +475,37 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginTop: 14,
     paddingTop: 14,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: COLORS.border,
   },
   statValue: {
     fontFamily: FONTS.headingMedium,
-    fontSize: TYPE.title,
+    fontSize: 19,
     color: COLORS.textPrimary,
   },
   statLabel: {
-    fontSize: TYPE.caption,
+    fontSize: 13,
     color: COLORS.textSecondary,
     fontFamily: FONTS.body,
-    marginTop: 3,
-  },
-
-  openBtn: {
-    marginTop: 16,
-    backgroundColor: COLORS.accent,
-    borderRadius: 12,
-    minHeight: TAP_MIN,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 9,
-  },
-  openBtnText: {
-    color: '#1a1408',
-    fontFamily: FONTS.headingMedium,
-    fontSize: TYPE.button,
+    marginTop: 2,
   },
 
   emptyCard: {
-    padding: 22,
-    borderRadius: 20,
+    padding: 24,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
     alignItems: 'center',
   },
-  emptyHeart: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: 'rgba(201,168,76,0.10)',
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.28)',
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: COLORS.bgElevated,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 14,
+    marginBottom: 16,
   },
   emptyTitle: {
     fontFamily: FONTS.headingMedium,
@@ -445,80 +514,53 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   emptySub: {
-    marginTop: 10,
+    marginTop: 8,
     fontSize: TYPE.body,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 23,
+    lineHeight: 22,
     fontFamily: FONTS.body,
   },
   emptyCta: {
     marginTop: 20,
     alignSelf: 'stretch',
-    minHeight: TAP_MIN,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 9,
-    backgroundColor: COLORS.accent,
-    borderRadius: 12,
-  },
-  emptyCtaText: {
-    color: '#1a1408',
-    fontFamily: FONTS.headingMedium,
-    fontSize: TYPE.button,
   },
 
-  sectionEyebrow: {
-    fontSize: TYPE.label,
-    fontFamily: FONTS.bodySemiBold,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    color: COLORS.textTertiary,
+  pastList: {
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.bgCard,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    paddingHorizontal: 16,
   },
   pastRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderRadius: 14,
-    backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    gap: 14,
+    minHeight: 68,
+    paddingVertical: 12,
+  },
+  pastDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
   pastRowTitle: {
-    fontSize: TYPE.bodyLg,
-    fontFamily: FONTS.bodyMedium,
+    fontSize: 16,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
   },
-
-  pastPlaceholder: {
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: COLORS.borderStrong,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
   pastIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     backgroundColor: COLORS.bgElevated,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pastTitle: {
-    fontSize: TYPE.body,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.textPrimary,
-  },
   pastSub: {
-    fontSize: TYPE.caption,
+    fontSize: 14,
     color: COLORS.textSecondary,
-    marginTop: 3,
+    marginTop: 2,
     fontFamily: FONTS.body,
   },
   helpBlock: {

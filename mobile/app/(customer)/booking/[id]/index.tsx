@@ -27,7 +27,10 @@ import {
   OutlineButton,
   GoldButton,
   HelpCard,
+  StatusBadge,
 } from '../../../../components/ui';
+import SectionTitle from '../../../../components/ui/SectionTitle';
+import DetailRow from '../../../../components/ui/DetailRow';
 import BookingTimeline from '../../../../components/BookingTimeline';
 import LiveProgressTimeline from '../../../../components/LiveProgressTimeline';
 import CrewContactReveal from '../../../../components/CrewContactReveal';
@@ -40,6 +43,8 @@ import { serviceTypeLabel } from '../../../../lib/serviceTypeLabel';
 import {
   COLORS,
   FONTS,
+  MAX_FONT_SCALE,
+  RADIUS,
   SERVICE_TYPE_LABELS,
   TYPE,
   formatDate,
@@ -185,9 +190,14 @@ export default function BookingDetailsScreen() {
 
   if (!booking || loadError) return (
     <SafeAreaView style={styles.loadingContainer}>
-      <Text style={{ color: COLORS.textPrimary, textAlign: 'center', padding: 24 }}>{loadError || 'Booking unavailable.'}</Text>
-      <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} />
-      <OutlineButton title="Go back" onPress={() => router.back()} style={{ marginTop: 12 }} />
+      <View style={styles.errorIcon}>
+        <Ionicons name="cloud-offline-outline" size={26} color={COLORS.textPrimary} />
+      </View>
+      <Text style={styles.errorText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        {loadError || 'Booking unavailable.'}
+      </Text>
+      <GoldButton title="Try again" onPress={() => setRetry(value => value + 1)} style={styles.errorButton} />
+      <OutlineButton title="Go back" onPress={() => router.back()} style={styles.errorButtonSpaced} />
     </SafeAreaView>
   );
 
@@ -229,9 +239,9 @@ export default function BookingDetailsScreen() {
   const heroCtaLabel = (() => {
     switch (nextStep.action) {
       case 'accept_quote':
-        return 'Review & Accept Quotation';
+        return 'Review the price';
       case 'rate':
-        return 'Share Your Feedback';
+        return 'Share your feedback';
       default:
         return undefined;
     }
@@ -244,39 +254,65 @@ export default function BookingDetailsScreen() {
     booking.advance?.status === 'paid' ||
     installments.some((inst) => inst.status === 'paid');
 
+  const serviceName = booking.customLabel || serviceTypeLabel(booking.serviceType);
+  const reference = booking.id.substring(0, 8).toUpperCase();
+
+  // Hero: what is this booking, when, where, and its status.
+  const hero = (
+    <View style={styles.hero}>
+      <View style={styles.heroTop}>
+        <View style={styles.heroIcon}>
+          <Ionicons name="camera-outline" size={22} color={COLORS.textPrimary} />
+        </View>
+        <StatusBadge status={booking.status} />
+      </View>
+      <Text style={styles.heroTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        {serviceName}
+      </Text>
+      <View style={styles.heroMeta}>
+        <Ionicons name="calendar-outline" size={16} color={COLORS.textSecondary} />
+        <Text style={styles.heroMetaText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          {formatDate(eventDateObj)} · {formatTime(eventDateObj)}
+        </Text>
+      </View>
+      <View style={styles.heroMeta}>
+        <Ionicons name="location-outline" size={16} color={COLORS.textSecondary} />
+        <Text style={styles.heroMetaText} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          {booking.eventLocation || 'Location to be confirmed'}
+        </Text>
+      </View>
+      {booking.status !== 'cancelled' && booking.status !== 'declined' && (
+        <BookingTimeline status={booking.status} style={styles.heroProgress} />
+      )}
+    </View>
+  );
+
   // A declined request is closed: explain why, offer rebooking, hide everything else.
   if (booking.status === 'declined') {
     return (
       <SafeAreaView style={styles.container}>
         <ScreenHeader
-          title={serviceTypeLabel(booking.serviceType)}
+          title="Your booking"
           onBack={() => router.back()}
         />
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          <View style={[styles.sectionCard, { borderColor: 'rgba(201,90,79,0.35)' }]}>
-            <View style={styles.lockedRow}>
-              <Ionicons name="close-circle" size={20} color="#C95A4F" />
-              <Text style={[styles.lockedTitle, { color: '#C95A4F' }]}>
-                Request declined
-              </Text>
-            </View>
-            <Text style={styles.lockedSubtitle}>
-              {booking.declineReason
-                ? `The studio can't take this booking: ${booking.declineReason}`
-                : "Unfortunately the studio can't take this booking on this date. Try another date or service."}
-            </Text>
-          </View>
+          {hero}
+          <NextStepHero
+            tone="danger"
+            eyebrow="Request declined"
+            title="The studio can't take this booking"
+            body={booking.declineReason
+              ? `Reason: ${booking.declineReason}`
+              : 'Unfortunately the studio can’t take this booking on this date. Try another date or service.'}
+            style={styles.heroCard}
+          />
 
-          <View style={styles.rebookSection}>
-            <Text style={styles.rebookTitle}>BOOK SOMETHING ELSE</Text>
-            <Text style={styles.rebookSubtitle}>
-              Pick another date or service — we&apos;d love to capture your moments
-            </Text>
+          <Section title="Book something else" subtitle="Pick another date or service. We'd love to capture your moments.">
             <OutlineButton
-              title="Explore Services"
+              title="Explore services"
               onPress={() => router.push('/(customer)/book')}
             />
-          </View>
+          </Section>
         </ScrollView>
       </SafeAreaView>
     );
@@ -285,21 +321,22 @@ export default function BookingDetailsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScreenHeader
-        title={serviceTypeLabel(booking.serviceType)}
+        title="Your booking"
         onBack={() => router.back()}
         rightAction={
           <TouchableOpacity
             onPress={() =>
               router.push(`/(customer)/booking/${booking.id}/chat` as never)
             }
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            style={styles.chatButton}
             accessibilityRole="button"
             accessibilityLabel="Open studio chat"
           >
             <Ionicons
               name="chatbubble-ellipses-outline"
-              size={22}
-              color={COLORS.accent}
+              size={20}
+              color={COLORS.textPrimary}
             />
           </TouchableOpacity>
         }
@@ -313,11 +350,7 @@ export default function BookingDetailsScreen() {
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
       >
-        {booking.status !== 'cancelled' && (
-          <View style={styles.timelineWrapper}>
-            <BookingTimeline status={booking.status} />
-          </View>
-        )}
+        {hero}
 
         {nextStep.tone === 'gold' || nextStep.action === 'accept_quote' || nextStep.action === 'rate' ? (
           <NextStepHero
@@ -333,53 +366,39 @@ export default function BookingDetailsScreen() {
           />
         ) : (
           <View style={styles.quietNext}>
-            <Text style={styles.quietNextTitle}>{nextStep.title}</Text>
+            <Text style={styles.quietNextEyebrow} maxFontSizeMultiplier={MAX_FONT_SCALE}>What's happening</Text>
+            <Text style={styles.quietNextTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{nextStep.title}</Text>
             {!!nextStep.body && (
               <Text style={styles.quietNextBody}>{nextStep.body}</Text>
             )}
           </View>
         )}
 
-        {nextStep.action === 'pay_studio_cash' && !dashboardUnlocked && <StudioUpiDetails />}
+        {nextStep.action === 'pay_studio_cash' && !dashboardUnlocked && (
+          <View style={styles.upiWrap}><StudioUpiDetails /></View>
+        )}
 
-        <Card style={styles.sectionCard}>
-          <Text style={styles.sectionLabel}>EVENT DETAILS</Text>
-          <View style={styles.detailRow}>
-            <Ionicons name="camera" size={16} color={COLORS.accent} />
-            <Text style={styles.detailTitle}>Service</Text>
-            <Text style={styles.detailValue}>{booking.customLabel || serviceTypeLabel(booking.serviceType)}</Text>
-          </View>
-          <Text style={styles.quotationNotes}>{requirementsSummary(booking.serviceRequirements)}{booking.coverageSide ? ` · ${booking.coverageSide} side` : ''}</Text>
-          {booking.cameraCount ? (
-            <View style={styles.detailRow}>
-              <Ionicons name="videocam" size={16} color={COLORS.accent} />
-              <Text style={styles.detailTitle}>Cameras</Text>
-              <Text style={styles.detailValue}>
-                {booking.cameraCount} {booking.cameraCount === 1 ? 'camera' : 'cameras'}
-              </Text>
-            </View>
-          ) : null}
-          <View style={styles.detailRow}>
-            <Ionicons name="calendar" size={16} color={COLORS.accent} />
-            <Text style={styles.detailTitle}>Date & Time</Text>
-            <Text style={styles.detailValue}>
-              {formatDate(eventDateObj)} at {formatTime(eventDateObj)}
-            </Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Ionicons name="location" size={16} color={COLORS.accent} />
-            <Text style={styles.detailTitle}>Location</Text>
-            <Text style={styles.detailValue} numberOfLines={2}>{booking.eventLocation}</Text>
-          </View>
-
-          {dashboardUnlocked && booking.assignedPhotographerName && (
-            <View style={[styles.detailRow, { marginTop: 12, borderTopWidth: 1, borderTopColor: '#2A2A3A', paddingTop: 12 }]}>
-              <Ionicons name="person-circle" size={16} color={COLORS.accent} />
-              <Text style={styles.detailTitle}>Photographer</Text>
-              <Text style={[styles.detailValue, { color: COLORS.accent }]}>{booking.assignedPhotographerName}</Text>
-            </View>
-          )}
-        </Card>
+        <Section title="Details">
+          <Card style={styles.sectionCard}>
+            <DetailRow label="Service" value={serviceName} divider={false} />
+            <DetailRow
+              label="Coverage"
+              value={`${requirementsSummary(booking.serviceRequirements)}${booking.coverageSide ? ` · ${booking.coverageSide} side` : ''}`}
+            />
+            {booking.cameraCount ? (
+              <DetailRow
+                label="Cameras"
+                value={`${booking.cameraCount} ${booking.cameraCount === 1 ? 'camera' : 'cameras'}`}
+              />
+            ) : null}
+            <DetailRow label="Date" value={formatDate(eventDateObj)} />
+            <DetailRow label="Time" value={formatTime(eventDateObj)} />
+            <DetailRow label="Location" value={booking.eventLocation || 'To be confirmed'} />
+            {dashboardUnlocked && booking.assignedPhotographerName ? (
+              <DetailRow label="Photographer" value={booking.assignedPhotographerName} />
+            ) : null}
+          </Card>
+        </Section>
 
         {(quotationStatus === 'sent' || quotationStatus === 'accepted') && quotation && (
           <View
@@ -392,40 +411,50 @@ export default function BookingDetailsScreen() {
         )}
 
         {dashboardUnlocked && booking.progress && (
-          <Card style={styles.sectionCard}>
-            <Text style={styles.sectionLabel}>LIVE TRACKING</Text>
-            <LiveProgressTimeline progress={booking.progress} />
-          </Card>
+          <Section title="Live progress">
+            <Card style={styles.sectionCard}>
+              <LiveProgressTimeline progress={booking.progress} />
+            </Card>
+          </Section>
         )}
 
         {dashboardUnlocked && booking.assignedPhotographerId && (
-          <Card style={styles.sectionCard}>
-            <Text style={styles.sectionLabel}>YOUR CREW</Text>
-            <CrewContactReveal
-              target={{ kind: 'booking', bookingId: booking.id }}
-            />
-          </Card>
+          <Section title="Your crew">
+            <Card style={styles.sectionCard}>
+              <CrewContactReveal
+                target={{ kind: 'booking', bookingId: booking.id }}
+              />
+            </Card>
+          </Section>
         )}
 
         {dashboardUnlocked && (booking.album || booking.diskDelivery) && (
-          <Card style={styles.sectionCard}>
-            <Text style={styles.sectionLabel}>POST-EVENT TRACKING</Text>
-            {booking.diskDelivery && (
-              <LifecycleIndicator
-                track="diskDelivery"
-                lifecycle={booking.diskDelivery}
-              />
-            )}
-            {booking.album && booking.diskDelivery && (
-              <View style={styles.lifecycleSpacer} />
-            )}
-            {booking.album && (
-              <LifecycleIndicator track="album" lifecycle={booking.album} />
-            )}
-          </Card>
+          <Section title="After the shoot">
+            <Card style={styles.sectionCard}>
+              {booking.diskDelivery && (
+                <LifecycleIndicator
+                  track="diskDelivery"
+                  lifecycle={booking.diskDelivery}
+                />
+              )}
+              {booking.album && booking.diskDelivery && (
+                <View style={styles.lifecycleSpacer} />
+              )}
+              {booking.album && (
+                <LifecycleIndicator track="album" lifecycle={booking.album} />
+              )}
+            </Card>
+          </Section>
         )}
 
-        {dashboardUnlocked && installmentsError && <Card style={styles.sectionCard}><Text style={{ color: COLORS.error }}>Could not load payment details.</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></Card>}
+        {dashboardUnlocked && installmentsError && (
+          <Section title="Payments">
+            <Card style={styles.sectionCard}>
+              <Text style={styles.inlineError} maxFontSizeMultiplier={MAX_FONT_SCALE}>Could not load payment details.</Text>
+              <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} />
+            </Card>
+          </Section>
+        )}
         {dashboardUnlocked && !installmentsError && (
           <PaymentsSummary
             booking={booking}
@@ -434,16 +463,20 @@ export default function BookingDetailsScreen() {
         )}
 
         {dashboardUnlocked && booking.deliveryStatus === 'released' && (
-          <Card style={styles.sectionCard}>
-            <Text style={styles.sectionLabel}>YOUR PHOTOS</Text>
-            <Text style={styles.photosSubtitle}>{photos.length} photos delivered</Text>
-            
-            <PhotoGallery urls={photos.map(photo => photo.url)} />
-            {photosError && <View><Text style={{ color: COLORS.error }}>Could not load your photos.</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>}
-            {photos.length === 0 && !photosError && (
-              <Text style={{ color: '#888', marginTop: 10 }}>Preparing your digital album...</Text>
-            )}
-          </Card>
+          <Section title="Your photos" subtitle={`${photos.length} photos delivered`}>
+            <Card style={styles.sectionCard}>
+              <PhotoGallery urls={photos.map(photo => photo.url)} />
+              {photosError && (
+                <View>
+                  <Text style={styles.inlineError} maxFontSizeMultiplier={MAX_FONT_SCALE}>Could not load your photos.</Text>
+                  <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} />
+                </View>
+              )}
+              {photos.length === 0 && !photosError && (
+                <Text style={styles.mutedText} maxFontSizeMultiplier={MAX_FONT_SCALE}>Preparing your digital album…</Text>
+              )}
+            </Card>
+          </Section>
         )}
 
         {dashboardUnlocked && booking.deliveryStatus === 'released' && !hasRated && (
@@ -452,106 +485,103 @@ export default function BookingDetailsScreen() {
               ratingYRef.current = e.nativeEvent.layout.y;
             }}
           >
-            <Card style={styles.sectionCard}>
-              <Text style={styles.sectionLabel}>RATE YOUR EXPERIENCE</Text>
-              <Text style={styles.ratingTitle}>
-                How was your session with{' '}
-                {booking.assignedPhotographerName || 'our team'}?
-              </Text>
-              <FeedbackForm
-                target={{
-                  kind: 'booking',
-                  bookingId: booking.id,
-                  photographerId: booking.assignedPhotographerId,
-                }}
-                customerId={booking.customerId}
-                showAlbum={booking.album?.stage === 'delivered'}
-                showDelivery={
-                  booking.diskDelivery?.stage === 'delivered_to_customer'
-                }
-                onSubmitted={() => setHasSubmittedRating(true)}
-              />
-            </Card>
+            <Section
+              title="Rate your experience"
+              subtitle={`How was your session with ${booking.assignedPhotographerName || 'our team'}?`}
+            >
+              <Card style={styles.sectionCard}>
+                <FeedbackForm
+                  target={{
+                    kind: 'booking',
+                    bookingId: booking.id,
+                    photographerId: booking.assignedPhotographerId,
+                  }}
+                  customerId={booking.customerId}
+                  showAlbum={booking.album?.stage === 'delivered'}
+                  showDelivery={
+                    booking.diskDelivery?.stage === 'delivered_to_customer'
+                  }
+                  onSubmitted={() => setHasSubmittedRating(true)}
+                />
+              </Card>
+            </Section>
           </View>
         )}
 
         {dashboardUnlocked && hasRated && (
-          <Card style={styles.sectionCard}>
-            <Text style={styles.sectionLabel}>RATE YOUR EXPERIENCE</Text>
-            <Text style={styles.ratedText}>
-              You rated this session{' '}
-              {Array(Math.max(1, Math.min(5, Math.round(displayedRatingScore)))).fill('★').join('')}
-            </Text>
-          </Card>
+          <Section title="Your rating">
+            <Card style={styles.ratedCard}>
+              <Text style={styles.ratedStars} accessibilityLabel={`You rated this session ${Math.max(1, Math.min(5, Math.round(displayedRatingScore)))} out of 5`}>
+                {Array(Math.max(1, Math.min(5, Math.round(displayedRatingScore)))).fill('★').join('')}
+              </Text>
+              <Text style={styles.ratedText} maxFontSizeMultiplier={MAX_FONT_SCALE}>Thanks for rating this session.</Text>
+            </Card>
+          </Section>
         )}
 
         {(booking.status === 'delivered' || booking.status === 'completed') && (
-          <View style={styles.rebookSection}>
-            <Text style={styles.rebookTitle}>BOOK AGAIN</Text>
-            <Text style={styles.rebookSubtitle}>Loved your experience? Book another session</Text>
+          <Section title="Book again" subtitle="Loved your experience? Book another session.">
             <OutlineButton
-              title="Book Same Service"
+              title="Book the same service"
+              icon="refresh-outline"
               onPress={() => router.push({ pathname: '/(customer)/book', params: { serviceType: booking.serviceType } })}
             />
-          </View>
+          </Section>
         )}
 
-        <ChangeRequestCard
-          parentType="booking"
-          parentId={booking.id}
-          visible={
-            !(['delivered', 'declined', 'cancelled'] as string[]).includes(
-              booking.status,
-            )
-          }
-        />
-
-        {somethingPaid && <Card style={styles.sectionCard}>
-          <Text style={styles.sectionLabel}>RECEIPTS</Text>
-          <Text style={styles.paymentInfoText}>
-            Payment receipts for this photography session.
-          </Text>
-          <OutlineButton
-            title="Download receipts PDF"
-            icon="download-outline"
-            loading={receiptLoading}
-            onPress={async () => {
-              setReceiptLoading(true);
-              try {
-                await openStudioPdf('receipt', {
-                  parentType: 'booking',
-                  parentId: booking.id,
-                });
-              } finally {
-                setReceiptLoading(false);
-              }
-            }}
-            style={{ marginTop: 10 }}
-          />
-        </Card>}
-
-        <Card style={styles.sectionCard}>
-          <Text style={styles.sectionLabel}>MESSAGE THE STUDIO</Text>
-          <Text style={styles.paymentInfoText}>
-            Questions about your session — we&apos;re one message away.
-          </Text>
-          <OutlineButton
-            title="Open Chat"
-            onPress={() =>
-              router.push(`/(customer)/booking/${booking.id}/chat` as never)
+        <View style={styles.changeWrap}>
+          <ChangeRequestCard
+            parentType="booking"
+            parentId={booking.id}
+            visible={
+              !(['delivered', 'declined', 'cancelled'] as string[]).includes(
+                booking.status,
+              )
             }
-            icon="chatbubbles-outline"
-            style={{ marginTop: 10 }}
           />
-        </Card>
+        </View>
+
+        <Section title="Help and documents">
+          <Card style={styles.listCard}>
+            <ListRow
+              icon="chatbubbles-outline"
+              title="Message the studio"
+              subtitle="Questions about your session? We're one message away."
+              onPress={() =>
+                router.push(`/(customer)/booking/${booking.id}/chat` as never)
+              }
+            />
+            {somethingPaid && (
+              <ListRow
+                icon="download-outline"
+                title="Download receipts"
+                subtitle="PDF of payments for this session"
+                loading={receiptLoading}
+                divider
+                onPress={async () => {
+                  if (receiptLoading) return;
+                  setReceiptLoading(true);
+                  try {
+                    await openStudioPdf('receipt', {
+                      parentType: 'booking',
+                      parentId: booking.id,
+                    });
+                  } finally {
+                    setReceiptLoading(false);
+                  }
+                }}
+              />
+            )}
+          </Card>
+        </Section>
 
         <HelpCard
-          context={`quotation help for my ${serviceTypeLabel(booking.serviceType)} booking #${booking.id.substring(0, 8).toUpperCase()}`}
+          context={`quotation help for my ${serviceTypeLabel(booking.serviceType)} booking #${reference}`}
           style={styles.helpBlock}
         />
 
-        <Text style={styles.footerMeta}>
-          #{booking.id.substring(0, 8).toUpperCase()}
+        <Text style={styles.footerMeta} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          Booking #{reference}
           {booking.createdAt?.toDate
             ? ` · Booked ${formatDate(booking.createdAt.toDate())}`
             : ''}
@@ -559,6 +589,67 @@ export default function BookingDetailsScreen() {
       </ScrollView>
 
     </SafeAreaView>
+  );
+}
+
+/** A titled group: sentence-case heading, then its card(s). */
+function Section({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={styles.section}>
+      <SectionTitle title={title} subtitle={subtitle} />
+      {children}
+    </View>
+  );
+}
+
+/** Settings-style row: icon tile, title, subtitle, chevron. */
+function ListRow({
+  icon,
+  title,
+  subtitle,
+  onPress,
+  loading,
+  divider,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  subtitle?: string;
+  onPress: () => void;
+  loading?: boolean;
+  divider?: boolean;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ busy: !!loading }}
+      style={[styles.listRow, divider && styles.listRowDivider]}
+    >
+      <View style={styles.listIcon}>
+        <Ionicons name={icon} size={20} color={COLORS.textPrimary} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.listTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{title}</Text>
+        {!!subtitle && (
+          <Text style={styles.listSubtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{subtitle}</Text>
+        )}
+      </View>
+      {loading ? (
+        <ActivityIndicator color={COLORS.textSecondary} />
+      ) : (
+        <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
+      )}
+    </TouchableOpacity>
   );
 }
 
@@ -628,65 +719,63 @@ function QuotationBreakdown({ booking }: { booking: BookingDocument }) {
   };
 
   return (
-    <Card style={styles.sectionCard}>
-      <Text style={styles.sectionLabel}>QUOTATION</Text>
-      {quotation.sentAt?.toDate ? (
-        <Text style={styles.quotationNotes}>Sent on {formatDate(quotation.sentAt.toDate())}</Text>
-      ) : null}
+    <View style={styles.section}>
+      <SectionTitle
+        title="Your price"
+        subtitle={quotation.sentAt?.toDate ? `Sent on ${formatDate(quotation.sentAt.toDate())}` : undefined}
+      />
+      <Card style={styles.sectionCard}>
+        {(quotation.lineItems ?? []).map((li, i) => (
+          <DetailRow key={i} label={li.label} value={formatPrice(li.amount)} divider={i > 0} />
+        ))}
 
-      {(quotation.lineItems ?? []).map((li, i) => (
-        <View key={i} style={styles.lineItemRow}>
-          <Text style={styles.lineItemLabel}>{li.label}</Text>
-          <Text style={styles.lineItemAmount}>
-            {formatPrice(li.amount)}
-          </Text>
-        </View>
-      ))}
+        <DetailRow
+          label="Total"
+          value={formatPrice(quotation.totalAmount ?? 0)}
+          strong
+          divider={(quotation.lineItems ?? []).length > 0}
+        />
 
-      <View style={styles.lineItemDivider} />
-      <View style={styles.lineItemRow}>
-        <Text style={[styles.lineItemLabel, { fontFamily: FONTS.headingMedium }]}>
-          Total
-        </Text>
-        <Text style={[styles.lineItemAmount, styles.lineItemTotal]}>
-          {formatPrice(quotation.totalAmount ?? 0)}
-        </Text>
-      </View>
+        {!!quotation.notes && (
+          <Text style={styles.quotationNotes} maxFontSizeMultiplier={MAX_FONT_SCALE}>{quotation.notes}</Text>
+        )}
 
-      {!!quotation.notes && (
-        <Text style={styles.quotationNotes}>{quotation.notes}</Text>
-      )}
+        {status === 'accepted' && (
+          <View style={styles.acceptedRow}>
+            <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
+            <Text style={styles.acceptedText} maxFontSizeMultiplier={MAX_FONT_SCALE}>You accepted this price</Text>
+          </View>
+        )}
 
-      {status === 'accepted' && (
-        <Text style={styles.acceptedText}>✓ Quotation accepted</Text>
-      )}
-
-      {status === 'sent' && (
-        <>
-          <Text style={styles.quotationHelp}>
-            Accepting does not charge you anything. We will ask for the booking
-            amount after this.
-          </Text>
-          <GoldButton
-            title="Accept this price"
-            onPress={confirmAccept}
-            loading={accepting}
-            disabled={declining}
-            style={{ marginTop: 14 }}
-          />
-          <TouchableOpacity
-            onPress={confirmDecline}
-            disabled={declining || accepting}
-            style={styles.declineQuoteBtn}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.declineQuoteText}>
-              {declining ? 'Sending…' : 'Price is too high — ask for a new one'}
+        {status === 'sent' && (
+          <>
+            <Text style={styles.quotationHelp} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              Accepting does not charge you anything. We will ask for the booking
+              amount after this.
             </Text>
-          </TouchableOpacity>
-        </>
-      )}
-    </Card>
+            <GoldButton
+              title="Accept this price"
+              onPress={confirmAccept}
+              loading={accepting}
+              disabled={declining}
+              style={{ marginTop: 16 }}
+            />
+            <TouchableOpacity
+              onPress={confirmDecline}
+              disabled={declining || accepting}
+              style={styles.declineQuoteBtn}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Price is too high, ask for a new one"
+            >
+              <Text style={styles.declineQuoteText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                {declining ? 'Sending…' : 'Price is too high — ask for a new one'}
+              </Text>
+            </TouchableOpacity>
+          </>
+        )}
+      </Card>
+    </View>
   );
 }
 
@@ -727,128 +816,119 @@ function PaymentsSummary({
       installments.some((inst) => inst.status === 'requested') ||
       (remaining != null && remaining > 0));
 
+  const advanceLabel = `Advance${advance?.percentage != null ? ` (${advance.percentage}%)` : ''}`;
+
   return (
-    <Card style={styles.sectionCard}>
-      <Text style={styles.sectionLabel}>PAYMENTS</Text>
-      {paymentDue && <StudioUpiDetails />}
-      {noCharge ? (
-        <Text style={styles.paymentSuccessText}>No payment due</Text>
-      ) : fullyPaid ? (
-        <Text style={styles.paymentSuccessText}>✓ Paid in full — received by the studio</Text>
-      ) : null}
-
-      {total != null && (
-        <>
-          <View style={styles.payStatusRow}>
-            <Text style={styles.payStatusTitle}>Total</Text>
-            <Text style={styles.amountText}>{formatPrice(total)}</Text>
+    <View style={styles.section}>
+      <SectionTitle title="Payments" />
+      <Card style={styles.sectionCard}>
+        {noCharge ? (
+          <View style={styles.paidBanner}>
+            <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
+            <Text style={styles.paidBannerText} maxFontSizeMultiplier={MAX_FONT_SCALE}>No payment due</Text>
           </View>
-          <View style={styles.lineItemDivider} />
-        </>
-      )}
-
-      {advancePaid && advance && (
-        <>
-          <View style={styles.payStatusRow}>
-            <Text style={styles.payStatusTitle}>
-              Advance{advance.percentage != null ? ` (${advance.percentage}%)` : ''} — paid
-            </Text>
-            <Text style={styles.amountPaidText}>
-              {formatPrice(advance.paidAmount ?? advance.amount ?? 0)}
-            </Text>
+        ) : fullyPaid ? (
+          <View style={styles.paidBanner}>
+            <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
+            <Text style={styles.paidBannerText} maxFontSizeMultiplier={MAX_FONT_SCALE}>Paid in full — received by the studio</Text>
           </View>
-        </>
-      )}
+        ) : null}
 
-      {!noCharge && !advancePaid && usesV2 && advance && (
-        <View style={styles.payStatusRow}>
-          <Text style={styles.payStatusTitle}>
-            Advance{advance.percentage != null ? ` (${advance.percentage}%)` : ''}
-          </Text>
-          <Text style={styles.payStatusTitle}>
-            {advance.status === 'requested'
+        {total != null && (
+          <DetailRow label="Total" value={formatPrice(total)} strong divider={false} />
+        )}
+
+        {advancePaid && advance && (
+          <DetailRow
+            label={`${advanceLabel} · paid`}
+            value={formatPrice(advance.paidAmount ?? advance.amount ?? 0)}
+            valueColor={COLORS.success}
+          />
+        )}
+
+        {!noCharge && !advancePaid && usesV2 && advance && (
+          <DetailRow
+            label={advanceLabel}
+            value={advance.status === 'requested'
               ? `${formatPrice(advance.amount ?? 0)} — due now`
               : 'Not requested yet'}
+            valueColor={advance.status === 'requested' ? COLORS.accent : COLORS.textSecondary}
+          />
+        )}
+
+        {!usesV2 && booking.paymentStatus === 'unpaid' && (
+          <Text style={styles.paymentInfoText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            The studio will tell you the amount. We&apos;ll mark it here once received.
           </Text>
-        </View>
-      )}
+        )}
 
-      {!usesV2 && booking.paymentStatus === 'unpaid' && (
-        <Text style={styles.paymentInfoText}>
-          The studio will tell you the amount. We&apos;ll mark it here once received.
-        </Text>
-      )}
+        {!usesV2 && booking.paymentStatus === 'requested' && (
+          <DetailRow label="Amount due" value={formatPrice(booking.price || 0)} strong valueColor={COLORS.accent} />
+        )}
 
-      {!usesV2 && booking.paymentStatus === 'requested' && (
-        <>
-          <View style={styles.payStatusRow}>
-            <Text style={styles.payStatusTitle}>Amount due</Text>
-            <Text style={styles.amountText}>{formatPrice(booking.price || 0)}</Text>
-          </View>
-          <Text style={styles.paymentInfoText}>
-            Pay the studio directly by UPI or cash — we&apos;ll mark it here once received.
-          </Text>
-        </>
-      )}
+        {!usesV2 && booking.paymentStatus === 'paid' && (
+          <DetailRow label="Amount paid" value={formatPrice(booking.price || 0)} valueColor={COLORS.success} />
+        )}
 
-      {!usesV2 && booking.paymentStatus === 'paid' && (
-        <>
-          <View style={styles.payStatusRow}>
-            <Text style={styles.payStatusTitle}>Amount paid</Text>
-            <Text style={styles.amountPaidText}>{formatPrice(booking.price || 0)}</Text>
-          </View>
-          <Text style={styles.paymentSuccessText}>✓ Payment received</Text>
-        </>
-      )}
-
-      {!noCharge && installments.length > 0 && (
-        <View style={{ marginTop: 6 }}>
-          {installments.map((inst) => (
-            <View key={inst.id} style={styles.installmentRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.installmentTitle}>
-                  Installment {inst.installmentNumber}
-                </Text>
-                <Text style={styles.installmentSub}>
-                  {formatPrice(inst.amount)}
-                  {inst.dueDate?.toDate
-                    ? ` • due ${formatDate(inst.dueDate.toDate())}`
-                    : ''}
-                </Text>
+        {!noCharge && installments.map((inst) => (
+          <DetailRow
+            key={inst.id}
+            label={`Installment ${inst.installmentNumber}${inst.dueDate?.toDate ? ` · due ${formatDate(inst.dueDate.toDate())}` : ''}`}
+            value={
+              <View style={styles.installmentValue}>
+                <Text style={styles.installmentAmount} maxFontSizeMultiplier={MAX_FONT_SCALE}>{formatPrice(inst.amount)}</Text>
+                <View
+                  style={[
+                    styles.miniChip,
+                    {
+                      backgroundColor:
+                        inst.status === 'paid'
+                          ? 'rgba(62,157,124,0.16)'
+                          : inst.status === 'requested'
+                            ? COLORS.accentBg
+                            : COLORS.bgElevated,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.miniChipText,
+                      {
+                        color:
+                          inst.status === 'paid'
+                            ? COLORS.success
+                            : inst.status === 'requested'
+                              ? COLORS.accent
+                              : COLORS.textSecondary,
+                      },
+                    ]}
+                    maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  >
+                    {inst.status === 'paid' ? 'Paid' : inst.status === 'requested' ? 'Due now' : 'Pending'}
+                  </Text>
+                </View>
               </View>
-              {inst.status === 'paid' ? (
-                <Text style={[styles.installmentStatus, { color: '#10B981' }]}>
-                  Paid
-                </Text>
-              ) : inst.status === 'requested' ? (
-                <Text style={styles.installmentStatus}>Due now</Text>
-              ) : (
-                <Text style={styles.installmentStatus}>Pending</Text>
-              )}
+            }
+          />
+        ))}
+
+        {remaining != null && remaining > 0 && (
+          <DetailRow label="Remaining" value={formatPrice(remaining)} strong />
+        )}
+
+        {paymentDue && (
+          <>
+            <View style={styles.upiInCard}><StudioUpiDetails /></View>
+            <View style={styles.cashInfo}>
+              <Ionicons name="wallet-outline" size={16} color={COLORS.textSecondary} />
+              <Text style={styles.cashInfoText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                Pay the studio directly by UPI or cash — we&apos;ll mark it here once received.
+              </Text>
             </View>
-          ))}
-        </View>
-      )}
-
-      {remaining != null && remaining > 0 && (
-        <>
-          <View style={styles.lineItemDivider} />
-          <View style={styles.payStatusRow}>
-            <Text style={styles.payStatusTitle}>Remaining</Text>
-            <Text style={styles.amountText}>{formatPrice(remaining)}</Text>
-          </View>
-        </>
-      )}
-
-      {paymentDue && (
-        <View style={styles.cashInfo}>
-          <Ionicons name="wallet-outline" size={12} color="#8A8A9A" />
-          <Text style={styles.cashInfoText}>
-            Pay the studio directly by UPI or cash — we&apos;ll mark it here once received.
-          </Text>
-        </View>
-      )}
-    </Card>
+          </>
+        )}
+      </Card>
+    </View>
   );
 }
 
@@ -862,21 +942,115 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: COLORS.bg,
+    paddingHorizontal: 24,
+  },
+  errorIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  errorText: {
+    color: COLORS.textPrimary,
+    textAlign: 'center',
+    fontFamily: FONTS.body,
+    fontSize: TYPE.body,
+    lineHeight: 22,
+    marginBottom: 20,
+    maxWidth: 320,
+  },
+  errorButton: {
+    alignSelf: 'stretch',
+  },
+  errorButtonSpaced: {
+    alignSelf: 'stretch',
+    marginTop: 12,
+  },
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 4,
+    paddingBottom: 60,
+  },
+  chatButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Hero
+  hero: {
+    backgroundColor: COLORS.bgCard,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    padding: 20,
+    marginBottom: 12,
+  },
+  heroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  heroIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroTitle: {
+    fontFamily: FONTS.heading,
+    fontSize: 26,
+    lineHeight: 32,
+    letterSpacing: -0.5,
+    color: COLORS.textPrimary,
+    marginBottom: 10,
+  },
+  heroMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  heroMetaText: {
+    flex: 1,
+    fontFamily: FONTS.body,
+    fontSize: TYPE.body,
+    lineHeight: 22,
+    color: COLORS.textSecondary,
+  },
+  heroProgress: {
+    marginTop: 18,
   },
   heroCard: {
-    marginBottom: 20,
+    marginBottom: 0,
   },
+
   quietNext: {
-    marginBottom: 20,
-    padding: 16,
-    borderRadius: 16,
+    padding: 20,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
+  },
+  quietNextEyebrow: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 13.5,
+    color: COLORS.textSecondary,
+    marginBottom: 6,
   },
   quietNextTitle: {
     fontFamily: FONTS.headingMedium,
     fontSize: TYPE.section,
+    lineHeight: 24,
     color: COLORS.textPrimary,
   },
   quietNextBody: {
@@ -886,156 +1060,161 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: COLORS.textSecondary,
   },
-  footerMeta: {
+  upiWrap: {
+    marginTop: 12,
+  },
+
+  section: {
     marginTop: 28,
-    textAlign: 'center',
-    fontSize: 11,
-    fontFamily: FONTS.body,
-    color: COLORS.textTertiary,
-    letterSpacing: 0.6,
-  },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 60,
-  },
-  timelineWrapper: {
-    marginBottom: 24,
   },
   sectionCard: {
-    padding: 16,
-    marginBottom: 12,
-    backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
-    borderRadius: 16,
+    paddingVertical: 6,
+    paddingHorizontal: 18,
   },
-  sectionLabel: {
-    fontSize: 11,
-    fontFamily: FONTS.bodyMedium,
-    color: '#8A8A9A',
-    letterSpacing: 1,
-    marginBottom: 16,
+  listCard: {
+    paddingVertical: 4,
+    paddingHorizontal: 16,
   },
-  detailRow: {
+  listRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 10,
+    gap: 14,
+    minHeight: 64,
+    paddingVertical: 12,
   },
-  detailTitle: {
-    fontSize: 14,
-    fontFamily: FONTS.body,
-    color: '#8A8A9A',
-    width: 100,
-    marginLeft: 10,
+  listRowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
-  detailValue: {
-    flex: 1,
-    fontSize: 14,
-    fontFamily: FONTS.bodyMedium,
+  listIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  listTitle: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 16,
     color: COLORS.textPrimary,
   },
-  payStatusRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  payStatusTitle: {
-    fontSize: 14,
+  listSubtitle: {
+    marginTop: 2,
     fontFamily: FONTS.body,
-    color: '#8A8A9A',
+    fontSize: 14,
+    lineHeight: 19,
+    color: COLORS.textSecondary,
   },
-  amountText: {
-    fontSize: 20,
-    fontFamily: FONTS.heading,
-    color: COLORS.accent,
+  changeWrap: {
+    marginTop: 28,
   },
-  amountPaidText: {
-    fontSize: 20,
-    fontFamily: FONTS.heading,
-    color: '#10B981',
+  footerMeta: {
+    marginTop: 24,
+    textAlign: 'center',
+    fontSize: 13,
+    fontFamily: FONTS.body,
+    color: COLORS.textTertiary,
+  },
+  inlineError: {
+    color: COLORS.error,
+    fontFamily: FONTS.bodyMedium,
+    fontSize: TYPE.body,
+    lineHeight: 22,
+    paddingVertical: 12,
+  },
+  mutedText: {
+    color: COLORS.textSecondary,
+    fontFamily: FONTS.body,
+    fontSize: TYPE.body,
+    paddingVertical: 12,
   },
   paymentInfoText: {
-    fontSize: 13,
+    fontSize: TYPE.bodySm,
+    lineHeight: 20,
     fontFamily: FONTS.body,
-    color: '#8A8A9A',
-    fontStyle: 'italic',
+    color: COLORS.textSecondary,
+    paddingVertical: 12,
   },
-  paymentSuccessText: {
-    fontSize: 12,
-    fontFamily: FONTS.headingMedium,
-    color: '#10B981',
+  paidBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    marginBottom: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(62,157,124,0.12)',
+  },
+  paidBannerText: {
+    flex: 1,
+    fontSize: 14.5,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.success,
+  },
+  installmentValue: {
+    alignItems: 'flex-end',
+    gap: 6,
+  },
+  installmentAmount: {
+    fontFamily: FONTS.bodyMedium,
+    fontSize: 15,
+    color: COLORS.textPrimary,
+  },
+  miniChip: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  miniChipText: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 12.5,
+  },
+  upiInCard: {
     marginTop: 8,
   },
-  lockedRow: {
+  cashInfo: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 8,
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingVertical: 14,
   },
-  lockedTitle: {
-    fontSize: 14,
-    fontFamily: FONTS.headingMedium,
-    color: COLORS.accent,
-    letterSpacing: 1,
-  },
-  lockedSubtitle: {
-    fontSize: 13,
+  cashInfoText: {
+    flex: 1,
+    fontSize: TYPE.bodySm,
+    lineHeight: 20,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-    lineHeight: 18,
-  },
-  lineItemRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  lineItemLabel: {
-    fontSize: 14,
-    fontFamily: FONTS.body,
-    color: COLORS.textPrimary,
-    flex: 1,
-  },
-  lineItemAmount: {
-    fontSize: 14,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.accent,
-    tabularNumber: true,
-  } as any,
-  lineItemTotal: {
-    fontSize: 18,
-    fontFamily: FONTS.heading,
-  },
-  lineItemDivider: {
-    height: 1,
-    backgroundColor: '#2A2A3A',
-    marginVertical: 6,
   },
   quotationNotes: {
-    marginTop: 12,
-    padding: 12,
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    borderRadius: 8,
-    fontSize: 13,
+    marginTop: 4,
+    marginBottom: 8,
+    padding: 14,
+    backgroundColor: COLORS.bgElevated,
+    borderRadius: 12,
+    fontSize: TYPE.bodySm,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-    lineHeight: 18,
+    lineHeight: 20,
+  },
+  acceptedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
   acceptedText: {
-    fontSize: 13,
-    fontFamily: FONTS.headingMedium,
-    color: '#10B981',
-    marginTop: 12,
-  },
-  helpBlock: {
-    marginHorizontal: 16,
-    marginTop: 20,
+    fontSize: 15,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.success,
   },
   quotationHelp: {
-    marginTop: 14,
+    marginTop: 8,
     fontSize: TYPE.bodySm,
-    lineHeight: 21,
+    lineHeight: 20,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
@@ -1043,97 +1222,36 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 48,
-    marginTop: 6,
-  },
-  declineQuoteText: {
-    fontSize: TYPE.bodySm,
-    fontFamily: FONTS.bodyMedium,
-    color: '#C95A4F',
-  },
-  lifecycleSpacer: {
-    height: 1,
-    backgroundColor: '#2A2A3A',
-    marginVertical: 14,
-  },
-  installmentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#2A2A3A',
-  },
-  installmentTitle: {
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.textPrimary,
-    fontSize: 13,
-  },
-  installmentSub: {
-    fontFamily: FONTS.body,
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  installmentStatus: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 12,
-    color: COLORS.textSecondary,
-  },
-  installmentPayBtn: {
-    backgroundColor: COLORS.accent,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  installmentPayText: {
-    color: '#0A0A0F',
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 12,
-  },
-  cashInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 12,
-    gap: 4,
-  },
-  cashInfoText: {
-    fontSize: 12,
-    fontFamily: FONTS.body,
-    color: '#8A8A9A',
-  },
-  photosSubtitle: {
-    fontSize: 13,
-    fontFamily: FONTS.body,
-    color: COLORS.textPrimary,
-    marginBottom: 12,
-    marginTop: -8,
-  },
-  ratingTitle: {
-    fontSize: 15,
-    fontFamily: FONTS.headingMedium,
-    color: COLORS.textPrimary,
-    marginBottom: 16,
-  },
-  ratedText: {
-    fontSize: 18,
-    color: COLORS.accent,
-    textAlign: 'center',
-  },
-  rebookSection: {
-    marginTop: 24,
-    alignItems: 'center',
-  },
-  rebookTitle: {
-    fontSize: 18,
-    fontFamily: FONTS.headingMedium,
-    color: COLORS.textPrimary,
+    marginTop: 4,
     marginBottom: 8,
   },
-  rebookSubtitle: {
-    fontSize: 14,
+  declineQuoteText: {
+    fontSize: 15,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.textSecondary,
+  },
+  lifecycleSpacer: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: COLORS.border,
+    marginVertical: 14,
+  },
+  ratedCard: {
+    paddingVertical: 20,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+  },
+  ratedStars: {
+    fontSize: 24,
+    letterSpacing: 4,
+    color: COLORS.accent,
+  },
+  ratedText: {
+    marginTop: 6,
+    fontSize: TYPE.body,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-    marginBottom: 16,
-    textAlign: 'center',
+  },
+  helpBlock: {
+    marginTop: 28,
   },
 });

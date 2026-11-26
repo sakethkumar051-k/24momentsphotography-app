@@ -20,11 +20,13 @@ export function StarRating({ rating, onRate, size = 32, readonly = false }: Star
           onPress={() => onRate?.(star)}
           activeOpacity={readonly ? 1 : 0.6}
           style={styles.starButton}
+          accessibilityRole={readonly ? undefined : 'button'}
+          accessibilityLabel={`${star} star${star === 1 ? '' : 's'}`}
         >
           <Ionicons
             name={star <= rating ? 'star' : 'star-outline'}
             size={size}
-            color={star <= rating ? '#F59E0B' : COLORS.textMuted}
+            color={star <= rating ? COLORS.accent : COLORS.textTertiary}
           />
         </TouchableOpacity>
       ))}
@@ -36,9 +38,13 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 2,
   },
   starButton: {
-    padding: 2,
+    padding: 4,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

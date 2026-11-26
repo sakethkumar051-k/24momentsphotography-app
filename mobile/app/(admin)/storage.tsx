@@ -13,7 +13,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
   doc,
@@ -23,6 +23,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Ionicons } from '@expo/vector-icons';
 
 import { db } from '../../lib/firebase';
 import { callFn } from '../../lib/callFn';
@@ -33,7 +34,7 @@ import {
   OutlineButton,
   EmptyState,
 } from '../../components/ui';
-import { COLORS, FONTS } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS } from '../../constants';
 import type {
   GearAssetDocument,
   GearAssetKind,
@@ -54,6 +55,12 @@ const GEAR_KINDS: GearAssetKind[] = [
   'disk',
   'other',
 ];
+
+/** "in_studio" -> "In studio" */
+function sentence(value: string | null | undefined): string {
+  const text = String(value ?? '').replace(/_/g, ' ');
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
+}
 
 export default function AdminStorageScreen() {
   const router = useRouter();
@@ -252,7 +259,7 @@ export default function AdminStorageScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScreenHeader
-        title="Storage & Gear"
+        title="Storage and gear"
         onBack={() => router.back()}
       />
 
@@ -261,13 +268,16 @@ export default function AdminStorageScreen() {
           {(['equipment', 'disks'] as const).map(item => (
             <TouchableOpacity key={item} accessibilityRole="tab" accessibilityState={{ selected: section === item }}
               style={[styles.tab, section === item && styles.tabActive]} onPress={() => { setSection(item); setSearch(''); }}>
-              <Text style={[styles.tabText, section === item && styles.tabTextActive]}>{item === 'equipment' ? 'Equipment' : 'Disks'}</Text>
+              <Text style={[styles.tabText, section === item && styles.tabTextActive]} maxFontSizeMultiplier={MAX_FONT_SCALE}>{item === 'equipment' ? 'Equipment' : 'Disks'}</Text>
             </TouchableOpacity>
           ))}
         </View>
-        <TextInput accessibilityLabel={section === 'equipment' ? 'Search equipment' : 'Search disks'} style={styles.input}
-          placeholder={section === 'equipment' ? 'Search equipment or serial number' : 'Search disk, drive or location'}
-          placeholderTextColor={COLORS.textTertiary} value={search} onChangeText={setSearch} autoCorrect={false} />
+        <View style={styles.searchWrap}>
+          <Ionicons name="search" size={18} color={COLORS.textTertiary} />
+          <TextInput accessibilityLabel={section === 'equipment' ? 'Search equipment' : 'Search disks'} style={styles.searchInput}
+            placeholder={section === 'equipment' ? 'Search equipment or serial number' : 'Search disk, drive or location'}
+            placeholderTextColor={COLORS.textTertiary} value={search} onChangeText={setSearch} autoCorrect={false} maxFontSizeMultiplier={MAX_FONT_SCALE} />
+        </View>
       </View>
       {loading ? (
         <View style={styles.center}>
@@ -292,7 +302,10 @@ export default function AdminStorageScreen() {
           }
         >
           {section === 'disks' ? <>
-          <Text style={styles.sectionLabel}>DISKS · {visibleDisks.length}</Text>
+          <View style={styles.sectionRow}>
+            <Text style={styles.sectionLabel} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>Disks</Text>
+            <Text style={styles.sectionCount} maxFontSizeMultiplier={MAX_FONT_SCALE}>{visibleDisks.length}</Text>
+          </View>
           {visibleDisks.length === 0 ? (
             <EmptyState
               title={needle ? "No matching disks" : "No disk records"}
@@ -301,21 +314,29 @@ export default function AdminStorageScreen() {
             />
           ) : (
             visibleDisks.map((d) => (
-              <View key={d.id} style={styles.card}>
-                <Text style={styles.cardTitle}>{d.diskName || 'Disk'}</Text>
-                <Text style={styles.meta}>
-                  Drive {d.driveNumber || '—'} · {d.physicalLocation || '—'}
-                </Text>
-                <Text style={styles.meta}>
-                  {d.folderPath || d.bookingRef || '—'}
-                </Text>
+              <View key={d.id} style={[styles.card, styles.cardRow]}>
+                <View style={styles.iconTile}>
+                  <Ionicons name="server-outline" size={20} color={COLORS.textPrimary} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.cardTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{d.diskName || 'Disk'}</Text>
+                  <Text style={styles.meta} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                    Drive {d.driveNumber || '—'} · {d.physicalLocation || '—'}
+                  </Text>
+                  <Text style={styles.meta} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                    {d.folderPath || d.bookingRef || '—'}
+                  </Text>
+                </View>
               </View>
             ))
           )}
 
           </> : <>
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionLabel}>EQUIPMENT · {visibleAssets.length}</Text>
+            <View style={styles.sectionRow}>
+              <Text style={styles.sectionLabel} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>Equipment</Text>
+              <Text style={styles.sectionCount} maxFontSizeMultiplier={MAX_FONT_SCALE}>{visibleAssets.length}</Text>
+            </View>
             <GoldButton
               title="Add equipment"
               onPress={() => setAddOpen(true)}
@@ -331,13 +352,18 @@ export default function AdminStorageScreen() {
             visibleAssets.map((a) => (
               <View key={a.id} style={styles.card}>
                 <View style={styles.cardTop}>
-                  <Text style={styles.cardTitle}>{a.name}</Text>
-                  <Text style={styles.statusPill}>
-                    {(a.status || 'in_studio').replace('_', ' ')}
-                  </Text>
+                  <Text style={styles.cardTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{a.name}</Text>
+                  <View style={[styles.statusPill, a.status && a.status !== 'in_studio' ? styles.statusPillOut : null]}>
+                    <Text
+                      style={[styles.statusPillText, a.status && a.status !== 'in_studio' ? styles.statusPillTextOut : null]}
+                      maxFontSizeMultiplier={MAX_FONT_SCALE}
+                    >
+                      {sentence(a.status || 'in_studio')}
+                    </Text>
+                  </View>
                 </View>
-                <Text style={styles.meta}>
-                  {a.kind}
+                <Text style={styles.meta} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                  {sentence(a.kind)}
                   {a.serialNumber ? ` · ${a.serialNumber}` : ''}
                 </Text>
                 <View style={styles.actions}>
@@ -359,19 +385,22 @@ export default function AdminStorageScreen() {
             ))
           )}
 
-          <Text style={[styles.sectionLabel, { marginTop: 8 }]}>
-            CHECKED OUT
-          </Text>
+          <View style={[styles.sectionRow, { marginTop: 16 }]}>
+            <Text style={styles.sectionLabel} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              Checked out
+            </Text>
+            <Text style={styles.sectionCount} maxFontSizeMultiplier={MAX_FONT_SCALE}>{visibleCheckouts.length}</Text>
+          </View>
           {visibleCheckouts.length === 0 ? (
-            <Text style={styles.emptyLine}>{needle ? "No matching checkouts" : "No open checkouts"}</Text>
+            <Text style={styles.emptyLine} maxFontSizeMultiplier={MAX_FONT_SCALE}>{needle ? "No matching checkouts" : "No open checkouts"}</Text>
           ) : (
             visibleCheckouts.map((c) => (
               <View key={c.id} style={styles.card}>
-                <Text style={styles.cardTitle}>{c.assetName}</Text>
-                <Text style={styles.meta}>
-                  {c.assetKind} · {c.checkedOutByName}
+                <Text style={styles.cardTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{c.assetName}</Text>
+                <Text style={styles.meta} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                  {sentence(c.assetKind)} · {c.checkedOutByName}
                 </Text>
-                <Text style={styles.meta}>
+                <Text style={styles.meta} maxFontSizeMultiplier={MAX_FONT_SCALE}>
                   {c.parentType === 'weddingEvent' ? 'Wedding function' : 'Booking'}
                   {c.notes ? ` · ${c.notes}` : ''}
                 </Text>
@@ -383,12 +412,13 @@ export default function AdminStorageScreen() {
       )}
 
       <Modal visible={addOpen} transparent animationType="fade" onRequestClose={() => { if (!saving) { setAddOpen(false); setSelectedAsset(null); } }}>
+        <SafeAreaProvider>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalWrap}
         >
           <ScrollView style={styles.modalCard} contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
-            <Text style={styles.modalTitle}>Add equipment</Text>
+            <Text style={styles.modalTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>Add equipment</Text>
             <TextInput
               style={styles.input}
               accessibilityLabel="Equipment name"
@@ -396,8 +426,9 @@ export default function AdminStorageScreen() {
               placeholderTextColor={COLORS.textTertiary}
               value={assetName}
               onChangeText={setAssetName}
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
             />
-            <Text style={styles.kindLabel}>Equipment type</Text>
+            <Text style={styles.kindLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>Equipment type</Text>
             <View style={styles.kindRow}>
               {GEAR_KINDS.map((k) => (
                 <TouchableOpacity
@@ -413,8 +444,9 @@ export default function AdminStorageScreen() {
                       styles.kindChipText,
                       assetKind === k && styles.kindChipTextActive,
                     ]}
+                    maxFontSizeMultiplier={MAX_FONT_SCALE}
                   >
-                    {k}
+                    {sentence(k)}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -427,29 +459,34 @@ export default function AdminStorageScreen() {
             />
           </ScrollView>
         </KeyboardAvoidingView>
+        </SafeAreaProvider>
       </Modal>
 
       <Modal visible={!!selectedAsset} transparent animationType="fade" onRequestClose={() => { if (!saving) { setAddOpen(false); setSelectedAsset(null); } }}>
+        <SafeAreaProvider>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalWrap}
         >
           <ScrollView style={styles.modalCard} contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
-            <Text style={styles.modalTitle}>
+            <Text style={styles.modalTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
               Check out {selectedAsset?.name}
             </Text>
-            <Text style={styles.hint}>Choose the job that needs this equipment.</Text>
+            <Text style={styles.hint} maxFontSizeMultiplier={MAX_FONT_SCALE}>Choose the job that needs this equipment.</Text>
             <View style={styles.tabs}>
               {(['booking', 'weddingEvent'] as const).map(type => (
                 <TouchableOpacity key={type} accessibilityRole="tab" accessibilityState={{ selected: jobType === type }}
                   style={[styles.tab, jobType === type && styles.tabActive]}
                   onPress={() => { setJobType(type); setJobId(''); setWeddingId(''); setJobSearch(''); }}>
-                  <Text style={[styles.tabText, jobType === type && styles.tabTextActive]}>{type === 'booking' ? 'Booking' : 'Wedding'}</Text>
+                  <Text style={[styles.tabText, jobType === type && styles.tabTextActive]} maxFontSizeMultiplier={MAX_FONT_SCALE}>{type === 'booking' ? 'Booking' : 'Wedding'}</Text>
                 </TouchableOpacity>
               ))}
             </View>
-            <TextInput accessibilityLabel="Search jobs" style={styles.input} placeholder="Search by customer or couple"
-              placeholderTextColor={COLORS.textTertiary} value={jobSearch} onChangeText={setJobSearch} autoCorrect={false} />
+            <View style={styles.searchWrap}>
+              <Ionicons name="search" size={18} color={COLORS.textTertiary} />
+              <TextInput accessibilityLabel="Search jobs" style={styles.searchInput} placeholder="Search by customer or couple"
+                placeholderTextColor={COLORS.textTertiary} value={jobSearch} onChangeText={setJobSearch} autoCorrect={false} maxFontSizeMultiplier={MAX_FONT_SCALE} />
+            </View>
             {projects.isLoading ? <ActivityIndicator color={COLORS.accent} /> : projects.error ? (
               <OutlineButton title="Try loading jobs again" onPress={() => { void projects.refetch(); }} />
             ) : (
@@ -459,26 +496,28 @@ export default function AdminStorageScreen() {
                   return <TouchableOpacity key={j.id} accessibilityRole="radio" accessibilityState={{ selected }}
                     style={[styles.choice, selected && styles.choiceActive]}
                     onPress={() => { if (jobType === 'booking') setJobId(j.id); else { setWeddingId(j.id); setJobId(''); } }}>
-                    <Text style={styles.choiceText}>{selected ? '✓  ' : ''}{j.label}</Text>
+                    <Text style={styles.choiceText} maxFontSizeMultiplier={MAX_FONT_SCALE}>{j.label}</Text>
+                    {selected ? <Ionicons name="checkmark-circle" size={20} color={COLORS.accent} /> : null}
                   </TouchableOpacity>;
                 })}
-                {!visibleJobChoices.length && <Text style={styles.hint}>No matching jobs. Try another name.</Text>}
+                {!visibleJobChoices.length && <Text style={styles.hint} maxFontSizeMultiplier={MAX_FONT_SCALE}>No matching jobs. Try another name.</Text>}
               </ScrollView>
             )}
             {jobType === 'weddingEvent' && !!weddingId && <>
-              <Text style={styles.kindLabel}>Choose the function</Text>
+              <Text style={styles.kindLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>Choose the function</Text>
               {functions.isLoading ? <ActivityIndicator color={COLORS.accent} /> : functions.error ? (
                 <OutlineButton title="Try loading functions again" onPress={() => { void functions.refetch(); }} />
               ) : <ScrollView style={styles.choices} nestedScrollEnabled keyboardShouldPersistTaps="handled">
                 {(functions.data || []).map(f => <TouchableOpacity key={f.id} accessibilityRole="radio" accessibilityState={{ selected: jobId === f.id }}
                   style={[styles.choice, jobId === f.id && styles.choiceActive]} onPress={() => setJobId(f.id)}>
-                  <Text style={styles.choiceText}>{jobId === f.id ? '✓  ' : ''}{f.label}</Text>
+                  <Text style={styles.choiceText} maxFontSizeMultiplier={MAX_FONT_SCALE}>{f.label}</Text>
+                  {jobId === f.id ? <Ionicons name="checkmark-circle" size={20} color={COLORS.accent} /> : null}
                 </TouchableOpacity>)}
-                {!functions.data?.length && <Text style={styles.hint}>No functions have been added to this wedding.</Text>}
+                {!functions.data?.length && <Text style={styles.hint} maxFontSizeMultiplier={MAX_FONT_SCALE}>No functions have been added to this wedding.</Text>}
               </ScrollView>}
             </>}
             <TextInput accessibilityLabel="Checkout notes" style={styles.input} placeholder="Notes (optional)" multiline
-              placeholderTextColor={COLORS.textTertiary} value={checkoutNote} onChangeText={setCheckoutNote} />
+              placeholderTextColor={COLORS.textTertiary} value={checkoutNote} onChangeText={setCheckoutNote} maxFontSizeMultiplier={MAX_FONT_SCALE} />
             <GoldButton
               title="Check out equipment"
               disabled={!jobId || !!projects.error || (jobType === 'weddingEvent' && !!functions.error)}
@@ -495,6 +534,7 @@ export default function AdminStorageScreen() {
             />
           </ScrollView>
         </KeyboardAvoidingView>
+        </SafeAreaProvider>
       </Modal>
     </SafeAreaView>
   );
@@ -503,38 +543,58 @@ export default function AdminStorageScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  toolbar: { paddingHorizontal: 16 },
-  tabs: { flexDirection: 'row', backgroundColor: COLORS.bgCard, borderRadius: 14, padding: 4, gap: 4, marginBottom: 12 },
-  tab: { flex: 1, minHeight: 48, paddingVertical: 12, paddingHorizontal: 8, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  tabActive: { backgroundColor: COLORS.accent },
-  tabText: { color: COLORS.textSecondary, fontFamily: FONTS.bodySemiBold, fontSize: 14 },
-  tabTextActive: { color: COLORS.bg },
-  choices: { maxHeight: 180, marginBottom: 12 },
-  choice: { padding: 12, minHeight: 48, borderWidth: 1, borderColor: COLORS.border, borderRadius: 10, marginBottom: 6 },
-  choiceActive: { borderColor: COLORS.accent, backgroundColor: COLORS.accentMuted },
-  choiceText: { color: COLORS.textPrimary, fontFamily: FONTS.body, fontSize: 14, lineHeight: 20 },
-  modalContent: { padding: 18 },
-  scroll: { paddingHorizontal: 16, paddingBottom: 110 },
+  toolbar: { paddingHorizontal: 20, marginBottom: 4 },
+  tabs: { flexDirection: 'row', backgroundColor: COLORS.bgCard, borderRadius: RADIUS.md, padding: 4, gap: 4, marginBottom: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.border },
+  tab: { flex: 1, minHeight: 44, paddingHorizontal: 8, borderRadius: RADIUS.sm, justifyContent: 'center', alignItems: 'center' },
+  tabActive: { backgroundColor: COLORS.bgElevatedHi },
+  tabText: { color: COLORS.textSecondary, fontFamily: FONTS.bodyMedium, fontSize: 15 },
+  tabTextActive: { color: COLORS.textPrimary, fontFamily: FONTS.bodySemiBold },
+  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, backgroundColor: COLORS.bgInput, borderRadius: RADIUS.md, paddingHorizontal: 14, marginBottom: 14 },
+  searchInput: { flex: 1, paddingVertical: 14, fontSize: 16, fontFamily: FONTS.body, color: COLORS.textPrimary },
+  choices: { maxHeight: 200, marginBottom: 12 },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12, minHeight: 52, borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.border, backgroundColor: COLORS.bgCard, borderRadius: RADIUS.md, marginBottom: 8 },
+  choiceActive: { borderColor: COLORS.accent, backgroundColor: COLORS.accentBgSofter },
+  choiceText: { flex: 1, color: COLORS.textPrimary, fontFamily: FONTS.bodyMedium, fontSize: 15.5, lineHeight: 21 },
+  modalContent: { padding: 20 },
+  scroll: { paddingHorizontal: 20, paddingBottom: 110 },
   sectionHead: {
-    gap: 4,
-    marginTop: 4,
-    marginBottom: 10,
+    gap: 12,
+    marginTop: 8,
+    marginBottom: 16,
+  },
+  sectionRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+    marginTop: 8,
+    marginBottom: 12,
   },
   sectionLabel: {
-    fontSize: 11,
-    letterSpacing: 1.4,
-    fontFamily: FONTS.bodySemiBold,
+    fontSize: 18,
+    fontFamily: FONTS.headingMedium,
+    color: COLORS.textPrimary,
+  },
+  sectionCount: {
+    fontSize: 15,
+    fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-    marginBottom: 10,
-    marginTop: 4,
   },
   card: {
     backgroundColor: COLORS.bgCard,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    padding: 14,
-    marginBottom: 10,
+    padding: 16,
+    marginBottom: 12,
+  },
+  cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
+  iconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardTop: {
     flexDirection: 'row',
@@ -545,26 +605,33 @@ const styles = StyleSheet.create({
   cardTitle: {
     flex: 1,
     fontSize: 16,
-    fontFamily: FONTS.headingMedium,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
   },
   meta: {
     marginTop: 4,
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
   statusPill: {
-    fontSize: 11,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.accent,
-    textTransform: 'capitalize',
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: COLORS.statusInProgressBg,
   },
-  actions: { flexDirection: 'row', marginTop: 12, gap: 8 },
+  statusPillOut: { backgroundColor: COLORS.statusPendingBg },
+  statusPillText: {
+    fontSize: 12.5,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.statusInProgress,
+  },
+  statusPillTextOut: { color: COLORS.statusPending },
+  actions: { flexDirection: 'row', marginTop: 14, gap: 8 },
   emptyLine: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: FONTS.body,
-    color: COLORS.textTertiary,
+    color: COLORS.textSecondary,
     marginBottom: 12,
   },
   modalWrap: {
@@ -575,65 +642,66 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     backgroundColor: COLORS.bgElevated,
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: RADIUS.xl,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
     maxHeight: '85%',
     flexGrow: 0,
   },
   modalTitle: {
-    fontSize: 18,
+    fontSize: 21,
     fontFamily: FONTS.heading,
     color: COLORS.textPrimary,
-    marginBottom: 12,
+    letterSpacing: -0.3,
+    marginBottom: 14,
   },
   hint: {
-    fontSize: 12,
+    fontSize: 14,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
     marginBottom: 12,
-    lineHeight: 18,
+    lineHeight: 20,
   },
   input: {
     backgroundColor: COLORS.bgInput,
-    borderWidth: 1,
-    borderColor: COLORS.inputBorder,
-    borderRadius: 12,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
+    paddingVertical: 14,
+    minHeight: 52,
+    fontSize: 16,
     fontFamily: FONTS.body,
     color: COLORS.textPrimary,
     marginBottom: 14,
   },
   kindLabel: {
-    fontSize: 12,
+    fontSize: 14,
     fontFamily: FONTS.bodyMedium,
-    color: COLORS.textSecondary,
+    color: COLORS.textPrimary,
     marginBottom: 8,
   },
   kindRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 16,
+    marginBottom: 18,
   },
   kindChip: {
-    borderWidth: 1,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 14,
+    minHeight: 44,
+    justifyContent: 'center',
+    backgroundColor: COLORS.bgCard,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
   },
   kindChipActive: {
     borderColor: COLORS.accent,
     backgroundColor: COLORS.accentBg,
   },
   kindChipText: {
-    fontSize: 12,
+    fontSize: 14,
     fontFamily: FONTS.bodyMedium,
     color: COLORS.textSecondary,
-    textTransform: 'capitalize',
   },
-  kindChipTextActive: { color: COLORS.accent },
+  kindChipTextActive: { color: COLORS.textPrimary, fontFamily: FONTS.bodySemiBold },
 });

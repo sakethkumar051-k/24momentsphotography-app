@@ -41,6 +41,7 @@ import {
   FONTS,
   ASYNC_STORAGE_KEYS,
   LEGAL_URLS,
+  MAX_FONT_SCALE,
   TAP_MIN,
   TYPE,
   formatDate,
@@ -285,64 +286,84 @@ export default function ProfileScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
+          <Text style={styles.screenTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            Profile
+          </Text>
+
           <View style={styles.identity}>
             <View style={styles.avatar}>
-              <Text style={styles.avatarInitials}>{getInitials()}</Text>
+              <Text style={styles.avatarInitials} maxFontSizeMultiplier={MAX_FONT_SCALE}>{getInitials()}</Text>
             </View>
-            <Text style={styles.name}>{userDoc?.name || 'Your profile'}</Text>
-            <Text style={styles.identityMeta} numberOfLines={2}>
-              {userDoc?.phone || 'Add phone'}
-            </Text>
-            <Text style={styles.identityEmail} numberOfLines={1}>
-              {userDoc?.email}
-            </Text>
+            <View style={styles.identityText}>
+              <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                {userDoc?.name || 'Your profile'}
+              </Text>
+              <Text style={styles.identityMeta} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                {userDoc?.phone || 'Add phone'}
+              </Text>
+              {!!userDoc?.email && (
+                <Text style={styles.identityEmail} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                  {userDoc.email}
+                </Text>
+              )}
+            </View>
           </View>
 
           {wedding ? (
-            <TouchableOpacity
-              style={styles.weddingCard}
-              activeOpacity={0.88}
-              onPress={() =>
-                router.push(`/(customer)/wedding/${wedding.id}` as never)
-              }
-              accessibilityRole="button"
-              accessibilityLabel={`Open wedding of ${wedding.brideName} and ${wedding.groomName}`}
-            >
-              <Text style={styles.weddingKicker}>THIS WEDDING</Text>
-              <Text style={styles.weddingCouple}>
-                {wedding.brideName}{' '}
-                <Text style={styles.amp}>&</Text> {wedding.groomName}
-              </Text>
-              <Text style={styles.weddingMeta}>
-                {wedding.weddingDate?.toDate?.()
-                  ? formatDate(wedding.weddingDate.toDate())
-                  : 'Date not fixed'}
-                {wedding.primaryLocation
-                  ? `  ·  ${wedding.primaryLocation}`
-                  : ''}
-              </Text>
-              <Text style={styles.weddingHint}>
-                Bride and groom families share this login. Open the wedding to
-                switch between both sides.
-              </Text>
-            </TouchableOpacity>
+            <>
+              <Text style={styles.groupTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>Your wedding</Text>
+              <TouchableOpacity
+                style={[styles.group, styles.weddingCard]}
+                activeOpacity={0.85}
+                onPress={() =>
+                  router.push(`/(customer)/wedding/${wedding.id}` as never)
+                }
+                accessibilityRole="button"
+                accessibilityLabel={`Open wedding of ${wedding.brideName} and ${wedding.groomName}`}
+              >
+                <View style={styles.weddingTop}>
+                  <View style={styles.iconTile}>
+                    <Ionicons name="heart-outline" size={20} color={COLORS.textPrimary} />
+                  </View>
+                  <View style={styles.rowText}>
+                    <Text style={styles.rowTitle} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                      {wedding.brideName} & {wedding.groomName}
+                    </Text>
+                    <Text style={styles.rowSubtitle} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                      {wedding.weddingDate?.toDate?.()
+                        ? formatDate(wedding.weddingDate.toDate())
+                        : 'Date not fixed'}
+                      {wedding.primaryLocation
+                        ? ` · ${wedding.primaryLocation}`
+                        : ''}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
+                </View>
+                <Text style={styles.weddingHint} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                  Bride and groom families share this login. Open the wedding to
+                  switch between both sides.
+                </Text>
+              </TouchableOpacity>
+            </>
           ) : null}
 
-          <View style={styles.card}>
-            <View style={styles.cardHead}>
-              <Text style={styles.cardTitle}>Your details</Text>
-              {!editing ? (
-                <TouchableOpacity
-                  onPress={() => setEditing(true)}
-                  style={styles.editHit}
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit name and phone"
-                >
-                  <Text style={styles.editLabel}>Edit</Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-
+          <View style={styles.groupHead}>
+            <Text style={[styles.groupTitle, styles.groupTitleInline]} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              Your details
+            </Text>
+            {!editing ? (
+              <TouchableOpacity
+                onPress={() => setEditing(true)}
+                style={styles.editHit}
+                accessibilityRole="button"
+                accessibilityLabel="Edit name and phone"
+              >
+                <Text style={styles.editLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>Edit</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <View style={[styles.group, styles.detailsGroup]}>
             <DetailRow
               label="Name"
               value={userDoc?.name}
@@ -373,47 +394,60 @@ export default function ProfileScreen() {
                 />
                 <TouchableOpacity
                   style={styles.cancelHit}
+                  accessibilityRole="button"
                   onPress={() => {
                     setEditing(false);
                     setName(userDoc?.name || '');
                     setPhone(userDoc?.phone || '');
                   }}
                 >
-                  <Text style={styles.cancelLabel}>Cancel</Text>
+                  <Text style={styles.cancelLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>Cancel</Text>
                 </TouchableOpacity>
               </View>
             ) : null}
           </View>
 
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Account</Text>
-            <MenuRow label="Email me a reset link" onPress={handlePasswordReset} />
+          <Text style={styles.groupTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>Account</Text>
+          <View style={styles.group}>
+            <MenuRow icon="key-outline" label="Email me a reset link" onPress={handlePasswordReset} />
             <MenuRow
+              icon="notifications-outline"
               label="Phone notification settings"
               onPress={handleNotificationsPress}
             />
             <MenuRow
+              icon="shield-checkmark-outline"
               label="Privacy policy"
               onPress={() => openURL(LEGAL_URLS.privacy)}
             />
             <MenuRow
+              icon="document-text-outline"
               label="Terms of service"
               onPress={() => openURL(LEGAL_URLS.terms)}
             />
-            <View style={[styles.menuRow, { borderBottomWidth: 0 }]}>
-              <Text style={styles.menuLabel}>App version</Text>
-              <Text style={styles.version}>{appVersion}</Text>
+            <View style={[styles.menuRow, styles.menuRowLast]}>
+              <View style={styles.iconTile}>
+                <Ionicons name="information-circle-outline" size={20} color={COLORS.textPrimary} />
+              </View>
+              <Text style={styles.menuLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>App version</Text>
+              <Text style={styles.version} maxFontSizeMultiplier={MAX_FONT_SCALE}>{appVersion}</Text>
             </View>
           </View>
 
-          <TouchableOpacity
-            onPress={handleLogout}
-            style={styles.signOut}
-            accessibilityRole="button"
-            accessibilityLabel="Sign out"
-          >
-            <Text style={styles.signOutText}>Sign out</Text>
-          </TouchableOpacity>
+          <View style={[styles.group, styles.signOutGroup]}>
+            <TouchableOpacity
+              onPress={handleLogout}
+              style={[styles.menuRow, styles.menuRowLast]}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Sign out"
+            >
+              <View style={styles.iconTile}>
+                <Ionicons name="log-out-outline" size={20} color={COLORS.textPrimary} />
+              </View>
+              <Text style={styles.menuLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>Sign out</Text>
+            </TouchableOpacity>
+          </View>
 
           <TouchableOpacity
             onPress={handleDeleteAccount}
@@ -421,7 +455,7 @@ export default function ProfileScreen() {
             accessibilityRole="button"
             accessibilityLabel="Delete account permanently"
           >
-            <Text style={styles.deleteText}>Delete my account</Text>
+            <Text style={styles.deleteText} maxFontSizeMultiplier={MAX_FONT_SCALE}>Delete my account</Text>
           </TouchableOpacity>
         </ScrollView>
       </StaggerFadeIn>
@@ -441,6 +475,7 @@ export default function ProfileScreen() {
             contentContainerStyle={{ padding: 20 }}
             keyboardShouldPersistTaps="handled"
           >
+            <View style={styles.sheetHandle} />
             <Text style={styles.cardTitle}>Delete your account</Text>
             <Text style={styles.modalBody}>
               Your login and profile are removed permanently, and you lose access to
@@ -477,7 +512,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               onPress={confirmDeleteAccount}
               disabled={deleting}
-              style={[styles.signOut, styles.modalDanger]}
+              style={styles.modalDanger}
               accessibilityRole="button"
               accessibilityLabel="Delete my account permanently"
               accessibilityState={{ disabled: deleting, busy: deleting }}
@@ -485,13 +520,13 @@ export default function ProfileScreen() {
               {deleting ? (
                 <ActivityIndicator color={COLORS.error} />
               ) : (
-                <Text style={styles.signOutText}>Delete permanently</Text>
+                <Text style={styles.modalDangerText}>Delete permanently</Text>
               )}
             </TouchableOpacity>
             <TouchableOpacity
               onPress={closeDelete}
               disabled={deleting}
-              style={styles.deleteRow}
+              style={styles.modalLink}
               accessibilityRole="button"
             >
               <Text style={styles.cancelLabel}>Keep my account</Text>
@@ -499,10 +534,10 @@ export default function ProfileScreen() {
             <TouchableOpacity
               onPress={openWebDeletion}
               disabled={deleting}
-              style={styles.deleteRow}
+              style={styles.modalLink}
               accessibilityRole="link"
             >
-              <Text style={styles.deleteText}>Having trouble? Delete on the website instead</Text>
+              <Text style={styles.webDeleteText}>Having trouble? Delete on the website instead</Text>
             </TouchableOpacity>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -563,9 +598,11 @@ function DetailRow({
 }
 
 function MenuRow({
+  icon,
   label,
   onPress,
 }: {
+  icon: keyof typeof Ionicons.glyphMap;
   label: string;
   onPress: () => void;
 }) {
@@ -575,8 +612,12 @@ function MenuRow({
       onPress={onPress}
       activeOpacity={0.7}
       accessibilityRole="button"
+      accessibilityLabel={label}
     >
-      <Text style={styles.menuLabel}>{label}</Text>
+      <View style={styles.iconTile}>
+        <Ionicons name={icon} size={20} color={COLORS.textPrimary} />
+      </View>
+      <Text style={styles.menuLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>{label}</Text>
       <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
     </TouchableOpacity>
   );
@@ -588,104 +629,131 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bg,
   },
   scrollContent: {
-    paddingBottom: 110,
+    paddingBottom: 120,
     paddingTop: Platform.OS === 'android' ? 24 : 8,
   },
+  screenTitle: {
+    marginHorizontal: 20,
+    marginTop: 8,
+    marginBottom: 20,
+    fontFamily: FONTS.heading,
+    fontSize: 30,
+    letterSpacing: -0.6,
+    color: COLORS.textPrimary,
+  },
   identity: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingBottom: 22,
+    gap: 16,
+    marginHorizontal: 20,
+    marginBottom: 28,
+    padding: 18,
+    borderRadius: 20,
+    backgroundColor: COLORS.bgCard,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
   },
   avatar: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: COLORS.accentBg,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 14,
   },
   avatarInitials: {
-    fontSize: 26,
+    fontSize: 22,
     fontFamily: FONTS.heading,
-    color: COLORS.textPrimary,
+    color: COLORS.accent,
+  },
+  identityText: {
+    flex: 1,
   },
   name: {
-    fontFamily: FONTS.serif,
-    fontSize: TYPE.hero,
+    fontFamily: FONTS.heading,
+    fontSize: 21,
     color: COLORS.textPrimary,
-    textAlign: 'center',
     letterSpacing: -0.3,
   },
   identityMeta: {
-    marginTop: 8,
-    fontFamily: FONTS.body,
-    fontSize: TYPE.bodySm,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  identityEmail: {
     marginTop: 4,
     fontFamily: FONTS.body,
-    fontSize: TYPE.bodySm,
-    color: COLORS.textTertiary,
-    textAlign: 'center',
+    fontSize: 15,
+    color: COLORS.textSecondary,
   },
-  weddingCard: {
+  identityEmail: {
+    marginTop: 2,
+    fontFamily: FONTS.body,
+    fontSize: 14,
+    color: COLORS.textSecondary,
+  },
+  groupHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     marginHorizontal: 20,
-    marginBottom: 16,
-    padding: 18,
-    borderRadius: 16,
+    marginBottom: 4,
+  },
+  groupTitle: {
+    marginHorizontal: 20,
+    marginBottom: 10,
+    fontFamily: FONTS.headingMedium,
+    fontSize: 18,
+    color: COLORS.textPrimary,
+    letterSpacing: -0.2,
+  },
+  groupTitleInline: {
+    marginHorizontal: 0,
+    marginBottom: 0,
+  },
+  group: {
+    marginHorizontal: 20,
+    marginBottom: 28,
+    paddingHorizontal: 16,
+    borderRadius: 20,
     backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
   },
-  weddingKicker: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: TYPE.caption,
-    letterSpacing: 1.3,
-    color: COLORS.accent,
-    marginBottom: 6,
+  detailsGroup: {
+    paddingVertical: 4,
   },
-  weddingCouple: {
-    fontFamily: FONTS.serif,
-    fontSize: 24,
+  weddingCard: {
+    paddingVertical: 16,
+  },
+  weddingTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  rowText: {
+    flex: 1,
+  },
+  rowTitle: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 16,
     color: COLORS.textPrimary,
   },
-  amp: {
-    color: COLORS.accent,
-    fontFamily: FONTS.serifItalic,
-  },
-  weddingMeta: {
-    marginTop: 6,
+  rowSubtitle: {
+    marginTop: 2,
     fontFamily: FONTS.body,
-    fontSize: TYPE.bodySm,
+    fontSize: 14,
     color: COLORS.textSecondary,
   },
   weddingHint: {
     marginTop: 12,
     fontFamily: FONTS.body,
-    fontSize: TYPE.bodySm,
-    lineHeight: 21,
+    fontSize: 14,
+    lineHeight: 20,
     color: COLORS.textSecondary,
   },
-  card: {
-    marginHorizontal: 20,
-    marginBottom: 16,
-    padding: 18,
-    borderRadius: 16,
-    backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  cardHead: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  iconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
     alignItems: 'center',
-    marginBottom: 8,
+    justifyContent: 'center',
   },
   cardTitle: {
     fontFamily: FONTS.headingMedium,
@@ -694,43 +762,48 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   editHit: {
-    minHeight: 44,
+    minHeight: 48,
     minWidth: 52,
     justifyContent: 'center',
     alignItems: 'flex-end',
   },
   editLabel: {
     fontFamily: FONTS.bodySemiBold,
-    fontSize: TYPE.body,
-    color: COLORS.textPrimary,
+    fontSize: 15.5,
+    color: COLORS.accent,
   },
   detailRow: {
     paddingVertical: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: COLORS.border,
   },
   detailLabel: {
     fontFamily: FONTS.body,
-    fontSize: TYPE.caption,
+    fontSize: 13.5,
     color: COLORS.textSecondary,
     marginBottom: 4,
   },
   detailValue: {
     fontFamily: FONTS.bodyMedium,
-    fontSize: TYPE.bodyLg,
+    fontSize: 16,
     color: COLORS.textPrimary,
   },
   input: {
+    minHeight: 48,
     fontFamily: FONTS.bodyMedium,
-    fontSize: TYPE.bodyLg,
+    fontSize: 16,
     color: COLORS.textPrimary,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.accent,
-    paddingVertical: 4,
+    backgroundColor: COLORS.bgElevated,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.inputFocusBorder,
+    paddingHorizontal: 14,
+    marginTop: 4,
   },
   editActions: {
-    marginTop: 18,
-    gap: 10,
+    marginTop: 16,
+    marginBottom: 12,
+    gap: 6,
   },
   cancelHit: {
     minHeight: TAP_MIN,
@@ -738,48 +811,46 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cancelLabel: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: TYPE.body,
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 15.5,
     color: COLORS.textSecondary,
   },
   menuRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    minHeight: TAP_MIN,
-    borderBottomWidth: 1,
+    gap: 14,
+    minHeight: 60,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: COLORS.border,
   },
+  menuRowLast: {
+    borderBottomWidth: 0,
+  },
   menuLabel: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: TYPE.body,
+    flex: 1,
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 16,
     color: COLORS.textPrimary,
   },
   version: {
     fontFamily: FONTS.body,
-    fontSize: TYPE.body,
+    fontSize: 15,
     color: COLORS.textSecondary,
   },
-  signOut: {
-    marginHorizontal: 20,
-    minHeight: TAP_MIN,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(201,90,79,0.35)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  signOutText: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: TYPE.button,
-    color: COLORS.error,
+  signOutGroup: {
+    marginBottom: 8,
   },
   deleteRow: {
     marginHorizontal: 20,
-    marginTop: 10,
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  deleteText: {
+    fontSize: 14,
+    color: COLORS.error,
+    fontFamily: FONTS.bodyMedium,
   },
   modalBackdrop: {
     flex: 1,
@@ -789,46 +860,70 @@ const styles = StyleSheet.create({
   modalSheet: {
     flexGrow: 0,
     backgroundColor: COLORS.bgCard,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: COLORS.borderStrong,
+    marginBottom: 16,
   },
   modalBody: {
     marginTop: 6,
     fontFamily: FONTS.body,
-    fontSize: TYPE.body,
-    lineHeight: 21,
+    fontSize: 15.5,
+    lineHeight: 22,
     color: COLORS.textSecondary,
   },
   modalLabel: {
-    marginTop: 16,
-    marginBottom: 6,
+    marginTop: 18,
+    marginBottom: 8,
     fontFamily: FONTS.bodyMedium,
-    fontSize: TYPE.caption,
+    fontSize: 14,
     color: COLORS.textSecondary,
   },
   modalInput: {
     minHeight: TAP_MIN,
+    backgroundColor: COLORS.bgElevated,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderRadius: 14,
+    paddingHorizontal: 14,
     color: COLORS.textPrimary,
     fontFamily: FONTS.body,
-    fontSize: TYPE.body,
+    fontSize: 16,
   },
   modalError: {
     marginTop: 12,
     color: COLORS.error,
     fontFamily: FONTS.body,
-    fontSize: TYPE.caption,
+    fontSize: 14,
   },
   modalDanger: {
-    marginHorizontal: 0,
-    marginTop: 20,
+    marginTop: 22,
+    minHeight: TAP_MIN,
+    borderRadius: 14,
+    backgroundColor: COLORS.errorBg,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  deleteText: {
-    fontSize: TYPE.caption,
-    color: COLORS.textTertiary,
+  modalDangerText: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 16.5,
+    color: COLORS.error,
+  },
+  modalLink: {
+    marginTop: 6,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  webDeleteText: {
+    fontSize: 14,
+    color: COLORS.textSecondary,
     textDecorationLine: 'underline',
     fontFamily: FONTS.body,
   },

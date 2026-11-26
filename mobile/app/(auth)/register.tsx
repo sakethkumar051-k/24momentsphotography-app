@@ -27,19 +27,6 @@ import { COLORS, FONTS, RADIUS, TYPE } from '../../constants';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-function FilmSprockets({ side }: { side: 'left' | 'right' }) {
-  return (
-    <View
-      pointerEvents="none"
-      style={[styles.sprocketCol, side === 'left' ? { left: 8 } : { right: 8 }]}
-    >
-      {Array.from({ length: 14 }).map((_, i) => (
-        <View key={i} style={styles.sprocketHole} />
-      ))}
-    </View>
-  );
-}
-
 // ── Zod schema ─────────────────────────────────────────────────
 const registerSchema = z
   .object({
@@ -292,13 +279,11 @@ export default function RegisterScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <LinearGradient
-        colors={['rgba(201,168,76,0.20)', 'rgba(7,7,6,0)', 'rgba(201,168,76,0.08)']}
-        locations={[0, 0.45, 1]}
+        colors={['rgba(201,168,76,0.10)', 'rgba(10,10,11,0)']}
+        locations={[0, 0.5]}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
-      <FilmSprockets side="left" />
-      <FilmSprockets side="right" />
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
@@ -311,13 +296,11 @@ export default function RegisterScreen() {
           <Text style={styles.heroTagline}>
             Capturing moments. Defining legacies.
           </Text>
-          <View style={styles.goldRule} />
         </StaggerFadeIn>
 
         <StaggerFadeIn delay={180} duration={520} offsetY={24} style={styles.formWrap}>
           <View style={styles.frame}>
             <View style={styles.frameInner}>
-          <Text style={styles.kicker}>THE STUDIO</Text>
           <Text style={styles.welcomeText}>Join the studio</Text>
           <Text style={styles.subtitleText}>
               Create an account to book sessions and follow your studio updates.
@@ -401,6 +384,16 @@ export default function RegisterScreen() {
 
           <View style={{ height: 20 }} />
 
+          <ErrorBannerAnim visible={error !== ''} style={[styles.errorBanner, { marginTop: 0, marginBottom: 14 }]}>
+            <Ionicons
+              name="alert-circle"
+              size={18}
+              color={COLORS.error}
+              style={{ marginRight: 8 }}
+            />
+            <Text style={styles.errorText}>{error}</Text>
+          </ErrorBannerAnim>
+
           {/* Submit */}
           <StaggerFadeIn delay={550} duration={400} offsetY={10}>
             <GoldButton
@@ -411,15 +404,6 @@ export default function RegisterScreen() {
             />
           </StaggerFadeIn>
 
-          <ErrorBannerAnim visible={error !== ''} style={styles.errorBanner}>
-            <Ionicons
-              name="alert-circle"
-              size={18}
-              color={COLORS.error}
-              style={{ marginRight: 8 }}
-            />
-            <Text style={styles.errorText}>{error}</Text>
-          </ErrorBannerAnim>
 
           {/* Divider */}
           <View style={styles.dividerRow}>
@@ -457,7 +441,7 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#070706',
+    backgroundColor: COLORS.bg,
   },
   flex: {
     flex: 1,
@@ -491,10 +475,9 @@ const styles = StyleSheet.create({
   },
   heroTagline: {
     marginTop: 12,
-    color: 'rgba(232,220,196,0.72)',
+    color: COLORS.textSecondary,
     fontSize: TYPE.bodySm,
-    fontFamily: FONTS.serifItalic,
-    letterSpacing: 0.2,
+    fontFamily: FONTS.body,
   },
   goldRule: {
     marginTop: 16,
@@ -503,21 +486,19 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(201,168,76,0.55)',
   },
   formWrap: {
-    paddingHorizontal: 28,
+    paddingHorizontal: 20,
     paddingTop: 6,
     paddingBottom: 20,
   },
   frame: {
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.28)',
-    backgroundColor: 'rgba(12,12,11,0.86)',
-    padding: 6,
+    backgroundColor: COLORS.bgCard,
+    borderRadius: RADIUS.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
   },
   frameInner: {
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.10)',
-    paddingHorizontal: 20,
-    paddingVertical: 20,
+    paddingHorizontal: 22,
+    paddingVertical: 24,
   },
   kicker: {
     fontSize: TYPE.caption,
@@ -543,26 +524,24 @@ const styles = StyleSheet.create({
 
   // ── Input ──
   inputLabel: {
-    fontSize: 12,
+    fontSize: 14,
     fontFamily: FONTS.bodyMedium,
-    color: COLORS.textSecondary,
-    letterSpacing: 0.5,
-    marginBottom: 6,
+    color: COLORS.textPrimary,
+    marginBottom: 8,
     marginTop: 14,
   },
   inputContainer: {
-    backgroundColor: 'rgba(22,22,31,0.6)',
+    backgroundColor: COLORS.bgInput,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: 'transparent',
     borderRadius: RADIUS.md,
     paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    height: 52,
+    height: 54,
   },
   inputFocused: {
-    borderColor: 'rgba(201,168,76,0.5)',
-    backgroundColor: 'rgba(22,22,31,0.8)',
+    borderColor: COLORS.accent,
   },
   inputError: {
     borderColor: COLORS.error,

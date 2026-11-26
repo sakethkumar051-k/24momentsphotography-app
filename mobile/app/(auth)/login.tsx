@@ -47,19 +47,6 @@ function mapFirebaseError(code: string): string {
   }
 }
 
-function FilmSprockets({ side }: { side: 'left' | 'right' }) {
-  return (
-    <View
-      pointerEvents="none"
-      style={[styles.sprocketCol, side === 'left' ? { left: 8 } : { right: 8 }]}
-    >
-      {Array.from({ length: 14 }).map((_, i) => (
-        <View key={i} style={styles.sprocketHole} />
-      ))}
-    </View>
-  );
-}
-
 export default function LoginScreen() {
   const router = useRouter();
   const { height } = useWindowDimensions();
@@ -120,13 +107,11 @@ export default function LoginScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <LinearGradient
-          colors={['rgba(201,168,76,0.20)', 'rgba(7,7,6,0)', 'rgba(201,168,76,0.08)']}
-          locations={[0, 0.45, 1]}
+          colors={['rgba(201,168,76,0.10)', 'rgba(10,10,11,0)']}
+          locations={[0, 0.5]}
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
         />
-        <FilmSprockets side="left" />
-        <FilmSprockets side="right" />
 
         <ScrollView
           contentContainerStyle={[styles.scrollContent, compact && styles.scrollContentCompact]}
@@ -139,13 +124,11 @@ export default function LoginScreen() {
             <Text style={styles.heroTagline}>
               Capturing moments. Defining legacies.
             </Text>
-            <View style={styles.goldRule} />
           </StaggerFadeIn>
 
           <StaggerFadeIn delay={180} duration={520} offsetY={24} style={[styles.formWrap, compact && styles.formWrapCompact]}>
             <View style={styles.frame}>
               <View style={[styles.frameInner, compact && styles.frameInnerCompact]}>
-                <Text style={styles.kicker}>THE STUDIO</Text>
                 <Text style={styles.welcomeText}>Welcome back</Text>
                 <Text style={[styles.subtitleText, compact && styles.subtitleTextCompact]}>
                   Sign in to see your bookings, your work and updates.
@@ -258,16 +241,7 @@ export default function LoginScreen() {
                   <Text style={styles.forgotText}>Forgot password?</Text>
                 </TouchableOpacity>
 
-                <StaggerFadeIn delay={560} duration={400} offsetY={10}>
-                  <GoldButton
-                    title="Enter the studio"
-                    onPress={handleSignIn}
-                    loading={loading}
-                    disabled={loading}
-                  />
-                </StaggerFadeIn>
-
-                <ErrorBannerAnim visible={(error || accountNotice) !== ''} style={styles.errorBanner}>
+                <ErrorBannerAnim visible={(error || accountNotice) !== ''} style={[styles.errorBanner, { marginTop: 0, marginBottom: 14 }]}>
                   <Ionicons
                     name="alert-circle"
                     size={18}
@@ -278,6 +252,15 @@ export default function LoginScreen() {
                     {error || accountNotice}
                   </Text>
                 </ErrorBannerAnim>
+                <StaggerFadeIn delay={560} duration={400} offsetY={10}>
+                  <GoldButton
+                    title="Sign in"
+                    onPress={handleSignIn}
+                    loading={loading}
+                    disabled={loading}
+                  />
+                </StaggerFadeIn>
+
 
                 <View style={[styles.dividerRow, compact && styles.dividerRowCompact]}>
                   <View style={styles.dividerLine} />
@@ -310,7 +293,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#070706',
+    backgroundColor: COLORS.bg,
   },
   flex: {
     flex: 1,
@@ -344,11 +327,10 @@ const styles = StyleSheet.create({
   },
   logoSectionCompact: { paddingTop: 4, paddingBottom: 0 },
   heroTagline: {
-    marginTop: 12,
-    color: 'rgba(232,220,196,0.72)',
+    marginTop: 14,
+    color: COLORS.textSecondary,
     fontSize: TYPE.bodySm,
-    fontFamily: FONTS.serifItalic,
-    letterSpacing: 0.2,
+    fontFamily: FONTS.body,
   },
   goldRule: {
     marginTop: 16,
@@ -357,21 +339,20 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(201,168,76,0.55)',
   },
   formWrap: {
-    paddingHorizontal: 28,
-    paddingTop: 10,
+    paddingHorizontal: 20,
+    paddingTop: 18,
   },
   formWrapCompact: { paddingTop: 4, paddingHorizontal: 20 },
+  // One clean sheet instead of the old double gold frame.
   frame: {
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.28)',
-    backgroundColor: 'rgba(12,12,11,0.86)',
-    padding: 6,
+    backgroundColor: COLORS.bgCard,
+    borderRadius: RADIUS.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
   },
   frameInner: {
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.10)',
-    paddingHorizontal: 20,
-    paddingVertical: 22,
+    paddingHorizontal: 22,
+    paddingVertical: 26,
   },
   frameInnerCompact: { paddingVertical: 12, paddingHorizontal: 14 },
   kicker: {
@@ -385,7 +366,7 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontFamily: FONTS.heading,
     color: COLORS.textPrimary,
-    letterSpacing: -0.5,
+    letterSpacing: -0.6,
     marginBottom: 6,
   },
   subtitleText: {
@@ -397,27 +378,25 @@ const styles = StyleSheet.create({
   },
   subtitleTextCompact: { marginBottom: 7, lineHeight: 18 },
   inputLabel: {
-    fontSize: TYPE.caption,
+    fontSize: TYPE.bodySm,
     fontFamily: FONTS.bodyMedium,
-    color: COLORS.textSecondary,
-    letterSpacing: 0.5,
-    marginBottom: 6,
-    marginTop: 12,
+    color: COLORS.textPrimary,
+    marginBottom: 8,
+    marginTop: 14,
   },
   inputContainer: {
-    backgroundColor: 'rgba(22,20,16,0.75)',
+    backgroundColor: COLORS.bgInput,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
+    borderColor: 'transparent',
     borderRadius: RADIUS.md,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     height: 54,
   },
   inputFocused: {
-    borderColor: 'rgba(201,168,76,0.55)',
-    backgroundColor: 'rgba(22,20,16,0.95)',
+    borderColor: COLORS.accent,
   },
   input: {
     flex: 1,

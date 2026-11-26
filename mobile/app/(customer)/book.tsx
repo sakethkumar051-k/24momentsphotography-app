@@ -14,7 +14,6 @@ import {
   Modal,
   Alert,
   TextInput,
-  ImageBackground,
   BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,36 +22,20 @@ import { StaggerFadeIn } from '../../components/auth/AuthEntrance';
 import { addDoc, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 
 import { db } from '../../lib/firebase';
 import { bookingDateTime, locationError, phoneError } from '../../lib/validators';
 import { useAuth } from '../../hooks/useAuth';
 import { callFn } from '../../lib/callFn';
-import { ScreenHeader, GoldButton, GlassView, ServiceTypeIcon } from '../../components/ui';
-import { COLORS, FONTS, SERVICE_TYPE_LABELS } from '../../constants';
+import { ScreenHeader, GoldButton, ServiceTypeIcon } from '../../components/ui';
+import ProgressBar from '../../components/ui/ProgressBar';
+import DetailRow from '../../components/ui/DetailRow';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS, SERVICE_TYPE_LABELS } from '../../constants';
 import type { ServiceType } from '../../types';
 import { log } from '@/lib/log';
 
 const SERVICES = Object.keys(SHOOT_LABELS) as ServiceType[];
-const STEP_LABELS = ['Occasion', 'When', 'Where', 'Details', 'Review'];
-
-interface AnimatedGlassCardProps {
-  delay: number;
-  intensity: number;
-  style: any;
-  children: React.ReactNode;
-}
-
-function AnimatedGlassCard({ delay, intensity, style, children }: AnimatedGlassCardProps) {
-  return (
-    <StaggerFadeIn delay={delay} duration={500} offsetY={14} style={style}>
-      <GlassView intensity={intensity} style={{ flex: 1 }}>
-        {children}
-      </GlassView>
-    </StaggerFadeIn>
-  );
-}
+const STEP_LABELS = ['Occasion', 'Date and time', 'Place', 'Details', 'Review'];
 
 export default function BookScreen() {
   const router = useRouter();
@@ -246,64 +229,40 @@ export default function BookScreen() {
     }
   };
 
-  const renderProgress = () => {
-    return (
-      <View
-        style={styles.progressWrapper}
-        accessible
-        accessibilityLabel={`Step ${step} of 5: ${STEP_LABELS[step - 1]}`}
-      >
-        <GlassView intensity={40} style={styles.progressGlass}>
-          <View style={styles.progressContainer}>
-            {[1, 2, 3, 4, 5].map((i) => {
-              const active = step >= i;
-              const completed = step > i;
-              return (
-                <React.Fragment key={i}>
-                  <View style={[styles.progressDot, active ? styles.dotActive : styles.dotInactive]}>
-                    {completed && <Ionicons name="checkmark" size={10} color="#0A0A0F" style={{ marginTop: 1 }} />}
-                  </View>
-                  {i < 5 && (
-                    <View style={[styles.progressLine, active ? styles.lineActive : styles.lineInactive]} />
-                  )}
-                </React.Fragment>
-              );
-            })}
-          </View>
-          <View style={styles.progressLabelRow}>
-            {STEP_LABELS.map((label, i) => (
-              <Text
-                key={label}
-                style={[styles.progressLabel, step >= i + 1 && { color: COLORS.accent }]}
-                numberOfLines={1}
-              >
-                {label}
-              </Text>
-            ))}
-          </View>
-        </GlassView>
-      </View>
-    );
+
+  const openPicker = (mode: 'date' | 'time') => {
+    const current = mode === 'date' ? eventDate : eventTime;
+    if (Platform.OS === 'ios') {
+      setIosPickerDraft(current ? new Date(current.getTime()) : new Date());
+      setIosPickerOpen(mode);
+    } else if (mode === 'date') {
+      setDatePickerVisible(true);
+    } else {
+      setTimePickerVisible(true);
+    }
   };
 
   const renderStep1 = () => (
     <View style={styles.stepContent}>
-      <Text style={styles.stepHeader}>What are you celebrating?</Text>
+      <Text style={styles.stepHeader} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        What are you celebrating?
+      </Text>
+      <Text style={styles.stepSubtext} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        Pick the kind of shoot. You can add details later.
+      </Text>
       <View style={styles.grid}>
         {SERVICES.map((type, index) => {
           const isSelected = serviceType === type;
           return (
-            <AnimatedGlassCard
+            <StaggerFadeIn
               key={type}
-              delay={index * 80}
-              intensity={isSelected ? 50 : 30}
-              style={[
-                styles.serviceCardWrapper,
-                isSelected && styles.serviceCardSelectedWrapper
-              ]}
+              delay={index * 50}
+              duration={360}
+              offsetY={10}
+              style={styles.optionWrap}
             >
               <TouchableOpacity
-                style={[styles.serviceCardInner, isSelected && styles.serviceCardSelectedInner]}
+                style={[styles.optionCard, isSelected && styles.optionCardSelected]}
                 onPress={() => {
                   // Weddings follow the dedicated multi-event planning flow
                   // (bride/groom sides, several functions, wedding dashboard) —
@@ -316,83 +275,92 @@ export default function BookScreen() {
                   }
                   setServiceType(type);
                 }}
-                activeOpacity={0.7}
+                activeOpacity={0.8}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={SERVICE_TYPE_LABELS[type]}
               >
-                {isSelected && (
-                  <View style={styles.checkmarkBadge}>
-                    <Ionicons name="checkmark" size={12} color="#0A0A0F" />
-                  </View>
-                )}
-                <View style={styles.serviceIconWrap}>
-                  <ServiceTypeIcon type={type} size={36} />
+                <View style={[styles.optionIcon, isSelected && styles.optionIconSelected]}>
+                  <ServiceTypeIcon type={type} size={24} />
                 </View>
-                <Text style={[styles.serviceName, isSelected && { color: COLORS.accent }]}>
+                <Text
+                  style={styles.optionLabel}
+                  numberOfLines={2}
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                >
                   {SERVICE_TYPE_LABELS[type]}
                 </Text>
+                {isSelected && (
+                  <View style={styles.checkmarkBadge}>
+                    <Ionicons name="checkmark" size={14} color={COLORS.bg} />
+                  </View>
+                )}
               </TouchableOpacity>
-            </AnimatedGlassCard>
+            </StaggerFadeIn>
           );
         })}
       </View>
-
-      <GoldButton
-        title="Next"
-        onPress={handleNext}
-        disabled={!canProceedStep1}
-        style={styles.actionButton}
-      />
     </View>
   );
 
+  const renderPickerRow = (
+    mode: 'date' | 'time',
+    label: string,
+    value: string | null,
+    placeholder: string,
+    last?: boolean,
+  ) => (
+    <TouchableOpacity
+      style={[styles.pickerRow, !last && styles.pickerRowDivider]}
+      onPress={() => openPicker(mode)}
+      activeOpacity={0.75}
+      accessibilityRole="button"
+      accessibilityLabel={value ? `${label}: ${value}. Change` : placeholder}
+    >
+      <View style={styles.rowIcon}>
+        <Ionicons
+          name={mode === 'date' ? 'calendar-outline' : 'time-outline'}
+          size={20}
+          color={COLORS.textPrimary}
+        />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.rowLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>{label}</Text>
+        <Text
+          style={[styles.pickerText, !value && styles.pickerPlaceholder]}
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+        >
+          {value ?? placeholder}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
+    </TouchableOpacity>
+  );
+
   const renderStep2 = () => (
-    <StaggerFadeIn duration={420} offsetY={16} style={styles.stepContent}>
-      <Text style={styles.stepHeader}>When is your event?</Text>
+    <StaggerFadeIn duration={360} offsetY={12} style={styles.stepContent}>
+      <Text style={styles.stepHeader} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        When is your event?
+      </Text>
+      <Text style={styles.stepSubtext} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        Choose the day and the time our crew should arrive.
+      </Text>
 
-      <GlassView intensity={30} style={styles.glassFieldGroup}>
-        <View style={styles.fieldItem}>
-          <Text style={styles.label}>DATE</Text>
-          <TouchableOpacity
-            style={styles.pickerRow}
-            onPress={() => {
-              if (Platform.OS === 'ios') {
-                setIosPickerDraft(eventDate ? new Date(eventDate.getTime()) : new Date());
-                setIosPickerOpen('date');
-              } else {
-                setDatePickerVisible(true);
-              }
-            }}
-          >
-            <Ionicons name="calendar" size={18} color={COLORS.accent} />
-            <Text style={[styles.pickerText, !eventDate && { color: '#8A8A9A' }]}>
-              {eventDate ? eventDate.toLocaleDateString('en-IN', { dateStyle: 'long' }) : 'Select Date'}
-            </Text>
-            {!eventDate && <Ionicons name="chevron-forward" size={16} color="#55555F" />}
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.divider} />
-
-        <View style={styles.fieldItem}>
-          <Text style={styles.label}>TIME</Text>
-          <TouchableOpacity
-            style={styles.pickerRow}
-            onPress={() => {
-              if (Platform.OS === 'ios') {
-                setIosPickerDraft(eventTime ? new Date(eventTime.getTime()) : new Date());
-                setIosPickerOpen('time');
-              } else {
-                setTimePickerVisible(true);
-              }
-            }}
-          >
-            <Ionicons name="time" size={18} color={COLORS.accent} />
-            <Text style={[styles.pickerText, !eventTime && { color: '#8A8A9A' }]}>
-              {eventTime ? eventTime.toLocaleTimeString('en-IN', { timeStyle: 'short' }) : 'Select Time'}
-            </Text>
-            {!eventTime && <Ionicons name="chevron-forward" size={16} color="#55555F" />}
-          </TouchableOpacity>
-        </View>
-      </GlassView>
+      <View style={styles.card}>
+        {renderPickerRow(
+          'date',
+          'Date',
+          eventDate ? eventDate.toLocaleDateString('en-IN', { dateStyle: 'long' }) : null,
+          'Select date',
+        )}
+        {renderPickerRow(
+          'time',
+          'Time',
+          eventTime ? eventTime.toLocaleTimeString('en-IN', { timeStyle: 'short' }) : null,
+          'Select time',
+          true,
+        )}
+      </View>
 
       {Platform.OS === 'android' && datePickerVisible && (
         <DateTimePicker
@@ -420,203 +388,191 @@ export default function BookScreen() {
           }}
         />
       )}
-
-      <GoldButton
-        title="Next"
-        onPress={handleNext}
-        disabled={!canProceedWhen}
-        style={styles.actionButton}
-      />
     </StaggerFadeIn>
   );
 
   const renderStep3 = () => (
-    <StaggerFadeIn duration={420} offsetY={16} style={styles.stepContent}>
-      <Text style={styles.stepHeader}>Where is it happening?</Text>
-      <Text style={styles.stepSubtext}>
-        Venue name or full address — our crew will come here.
+    <StaggerFadeIn duration={360} offsetY={12} style={styles.stepContent}>
+      <Text style={styles.stepHeader} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        Where is it happening?
+      </Text>
+      <Text style={styles.stepSubtext} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        Venue name or full address. Our crew will come here.
       </Text>
 
-      <GlassView intensity={25} style={styles.glassInputWrapper}>
-        <TextInput
-          style={styles.textInput}
-          placeholder="Venue or address"
-          placeholderTextColor="#8A8A9A"
-          value={location}
-          onChangeText={setLocation}
-          autoCapitalize="words"
-          autoCorrect={false}
-          returnKeyType="next"
-          maxLength={200}
-        />
-      </GlassView>
-
-      <GoldButton
-        title="Next"
-        onPress={handleNext}
-        disabled={!canProceedWhere}
-        style={styles.actionButton}
+      <Text style={styles.fieldLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>Venue or address</Text>
+      <TextInput
+        style={styles.textInput}
+        placeholder="For example, Sri Lakshmi Gardens, Kukatpally"
+        placeholderTextColor={COLORS.textTertiary}
+        value={location}
+        onChangeText={setLocation}
+        autoCapitalize="words"
+        autoCorrect={false}
+        returnKeyType="next"
+        maxLength={200}
+        accessibilityLabel="Venue or address"
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
       />
+      {location.length > 0 && location.length < 5 && (
+        <Text style={styles.fieldHint} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          Add a little more so the crew can find it.
+        </Text>
+      )}
     </StaggerFadeIn>
   );
 
   const renderStep4 = () => (
-    <StaggerFadeIn duration={420} offsetY={16} style={styles.stepContent}>
-      <Text style={styles.labelOutside}>SPECIAL REQUESTS (OPTIONAL)</Text>
-      <GlassView intensity={25} style={styles.glassInputWrapper}>
-        <TextInput
-          style={[styles.textInput, styles.textArea]}
-          placeholder="Any specific vibes or moments to capture?"
-          placeholderTextColor="#8A8A9A"
-          multiline
-          numberOfLines={3}
-          value={notes}
-          onChangeText={setNotes}
-          textAlignVertical="top"
-          maxLength={500}
-          returnKeyType="default"
-          blurOnSubmit
-        />
-      </GlassView>
-
-      <GoldButton
-        title="Review"
-        onPress={handleNext}
-        style={styles.actionButton}
+    <StaggerFadeIn duration={360} offsetY={12} style={styles.stepContent}>
+      <Text style={[styles.fieldLabel, styles.fieldLabelSpaced]} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        Special requests (optional)
+      </Text>
+      <TextInput
+        style={[styles.textInput, styles.textArea]}
+        placeholder="Any moments or styles you want captured?"
+        placeholderTextColor={COLORS.textTertiary}
+        multiline
+        numberOfLines={3}
+        value={notes}
+        onChangeText={setNotes}
+        textAlignVertical="top"
+        maxLength={500}
+        returnKeyType="default"
+        blurOnSubmit
+        accessibilityLabel="Special requests (optional)"
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
       />
     </StaggerFadeIn>
   );
+
+  const occasionTitle =
+    customLabel.trim() || (serviceType ? SHOOT_LABELS[serviceType] ?? SERVICE_TYPE_LABELS[serviceType] : '');
+
   const renderReview = () => (
-    <StaggerFadeIn duration={420} offsetY={16} style={styles.stepContent}>
-      <Text style={styles.stepHeader}>Review &amp; Submit</Text>
+    <StaggerFadeIn duration={360} offsetY={12} style={styles.stepContent}>
+      <Text style={styles.stepHeader} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        Check and send
+      </Text>
+      <Text style={styles.stepSubtext} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        Tap Back to change anything.
+      </Text>
 
-      <AnimatedGlassCard delay={0} intensity={60} style={styles.summaryCardWrapper}>
-        <View style={styles.summaryCardInner}>
-          <View style={styles.summaryHeader}>
-            {serviceType ? (
-              <View style={styles.summaryIconWrap}>
-                <ServiceTypeIcon type={serviceType} size={40} />
-              </View>
-            ) : null}
-            <View style={{ marginLeft: 16 }}>
-              <Text style={styles.summaryTitle}>
-                {customLabel.trim() || (serviceType ? SHOOT_LABELS[serviceType] ?? SERVICE_TYPE_LABELS[serviceType] : '')}
-              </Text>
-              {!!customLabel.trim() && serviceType && (
-                <Text style={styles.summarySubtitle}>{SHOOT_LABELS[serviceType] ?? SERVICE_TYPE_LABELS[serviceType]}</Text>
-              )}
-            </View>
-          </View>
-
-          <View style={styles.summaryDivider} />
-
-          <View style={styles.summaryRow}>
-            <Ionicons name="calendar-outline" size={20} color={COLORS.accent} />
-            <Text style={styles.summaryRowText}>
-              {eventDate?.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })} at {eventTime?.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-            </Text>
-          </View>
-
-          <View style={styles.summaryRow}>
-            <Ionicons name="location-outline" size={20} color={COLORS.accent} />
-            <Text style={styles.summaryRowText}>{location}</Text>
-          </View>
-
-          <View style={styles.summaryRow}>
-            <Ionicons name="camera-outline" size={20} color={COLORS.accent} />
-            <Text style={styles.summaryRowText}>{requirementsSummary(serviceRequirements)}</Text>
-          </View>
-
-          <View style={styles.summaryRow}>
-            <Ionicons name="person-outline" size={20} color={COLORS.accent} />
-            <Text style={styles.summaryRowText}>{userDoc?.name} ({userDoc?.phone})</Text>
-          </View>
-
-          {notes ? (
-            <View style={styles.notesBox}>
-              <Text style={styles.notesLabel}>Notes:</Text>
-              <Text style={styles.notesText}>{notes}</Text>
+      <View style={styles.card}>
+        <View style={styles.summaryHeader}>
+          {serviceType ? (
+            <View style={styles.rowIcon}>
+              <ServiceTypeIcon type={serviceType} size={22} />
             </View>
           ) : null}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.summaryTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{occasionTitle}</Text>
+            {!!customLabel.trim() && serviceType && (
+              <Text style={styles.summarySubtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                {SHOOT_LABELS[serviceType] ?? SERVICE_TYPE_LABELS[serviceType]}
+              </Text>
+            )}
+          </View>
         </View>
-      </AnimatedGlassCard>
 
-      <View style={styles.infoBoxWrapper}>
-        <GlassView intensity={20} style={styles.infoBox}>
-          <Ionicons name="information-circle" size={20} color={COLORS.accent} />
-          <Text style={styles.infoText}>
-            We&apos;ll send your price within 24 hours. You only pay after accepting it.
-          </Text>
-        </GlassView>
+        <DetailRow
+          label="When"
+          value={`${eventDate?.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' }) ?? ''} at ${eventTime?.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) ?? ''}`}
+        />
+        <DetailRow label="Where" value={location} />
+        <DetailRow label="Coverage" value={requirementsSummary(serviceRequirements)} />
+        <DetailRow label="Contact" value={`${userDoc?.name ?? ''} (${userDoc?.phone ?? ''})`} />
+        {notes ? (
+          <View style={styles.notesBox}>
+            <Text style={styles.notesLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>Notes</Text>
+            <Text style={styles.notesText} maxFontSizeMultiplier={MAX_FONT_SCALE}>{notes}</Text>
+          </View>
+        ) : null}
       </View>
 
-      <GoldButton
-        title="Submit Request"
-        onPress={handleSubmit}
-        loading={loading || !userDoc?.uid}
-        style={styles.confirmButton}
-      />
+      <View style={styles.infoBox}>
+        <Ionicons name="information-circle-outline" size={20} color={COLORS.textSecondary} />
+        <Text style={styles.infoText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          We&apos;ll send your price within 24 hours. You only pay after accepting it.
+        </Text>
+      </View>
     </StaggerFadeIn>
   );
 
-  return (
-    <ImageBackground 
-      source={require('../../assets/bokeh-bg.png')} 
-      style={styles.background}
-      resizeMode="cover"
-    >
-      <LinearGradient 
-        colors={['rgba(10,10,15,0.85)', 'rgba(10,10,15,0.98)']} 
-        style={StyleSheet.absoluteFillObject} 
-      />
-      
-      <SafeAreaView style={styles.safeArea}>
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
-          <ScreenHeader
-            title="Book a Session"
-            onBack={() => {
-              if (step > 1) setStep(step - 1);
-              else router.back();
-            }}
-          />
+  const footer =
+    step === 5
+      ? { title: 'Send booking request', onPress: handleSubmit, disabled: false, loading: loading || !userDoc?.uid }
+      : step === 4
+        ? { title: 'Review', onPress: handleNext, disabled: false, loading: false }
+        : {
+            title: 'Continue',
+            onPress: handleNext,
+            disabled: step === 1 ? !canProceedStep1 : step === 2 ? !canProceedWhen : !canProceedWhere,
+            loading: false,
+          };
 
-          <ScrollView 
-            contentContainerStyle={styles.scrollContent} 
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {renderProgress()}
-            
-            {step === 1 && renderStep1()}
-            {step === 2 && renderStep2()}
-            {step === 3 && renderStep3()}
-            {step === 4 && (
-              <>
-                <Text style={styles.stepHeader}>What would you like covered?</Text>
-                {serviceType === 'other' && (
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScreenHeader
+          title="Book a shoot"
+          onBack={() => {
+            if (step > 1) setStep(step - 1);
+            else router.back();
+          }}
+        />
+        <View style={styles.progressWrapper}>
+          <ProgressBar step={step} total={STEP_LABELS.length} label={STEP_LABELS[step - 1]} />
+        </View>
+
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {step === 1 && renderStep1()}
+          {step === 2 && renderStep2()}
+          {step === 3 && renderStep3()}
+          {step === 4 && (
+            <>
+              <Text style={styles.stepHeader} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                What would you like covered?
+              </Text>
+              {serviceType === 'other' && (
+                <>
+                  <Text style={styles.fieldLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>Event name</Text>
                   <TextInput
                     accessibilityLabel="Other event name"
                     placeholder="Name your special event"
-                    placeholderTextColor={COLORS.textSecondary}
+                    placeholderTextColor={COLORS.textTertiary}
                     value={customLabel}
                     onChangeText={setCustomLabel}
                     maxLength={120}
-                    style={{ color: COLORS.textPrimary, padding: 16 }}
+                    style={[styles.textInput, styles.customLabelInput]}
+                    maxFontSizeMultiplier={MAX_FONT_SCALE}
                   />
-                )}
-                <ShootRequirements type={serviceType ?? 'other'} value={serviceRequirements} onChange={setServiceRequirements} />
-                {renderStep4()}
-                <HelpCard context="Help me prepare a quotation for my shoot" />
-              </>
-            )}
-            {step === 5 && renderReview()}
-            
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
+                </>
+              )}
+              <ShootRequirements type={serviceType ?? 'other'} value={serviceRequirements} onChange={setServiceRequirements} />
+              {renderStep4()}
+              <HelpCard context="Help me prepare a quotation for my shoot" />
+            </>
+          )}
+          {step === 5 && renderReview()}
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <GoldButton
+            title={footer.title}
+            onPress={footer.onPress}
+            disabled={footer.disabled}
+            loading={footer.loading}
+            size="lg"
+          />
+        </View>
+      </KeyboardAvoidingView>
 
       {Platform.OS === 'ios' && (
         <Modal
@@ -629,12 +585,15 @@ export default function BookScreen() {
             <Pressable
               style={styles.modalBackdropPress}
               onPress={() => setIosPickerOpen(null)}
+              accessibilityLabel="Close picker"
             />
             <View style={styles.modalSheet}>
               <View style={styles.modalHeader}>
                 <TouchableOpacity
                   onPress={() => setIosPickerOpen(null)}
                   hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  style={styles.modalHit}
+                  accessibilityRole="button"
                 >
                   <Text style={styles.modalCancel}>Cancel</Text>
                 </TouchableOpacity>
@@ -651,6 +610,8 @@ export default function BookScreen() {
                     setIosPickerOpen(null);
                   }}
                   hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  style={[styles.modalHit, { alignItems: 'flex-end' }]}
+                  accessibilityRole="button"
                 >
                   <Text style={styles.modalDone}>Done</Text>
                 </TouchableOpacity>
@@ -671,230 +632,172 @@ export default function BookScreen() {
           </View>
         </Modal>
       )}
-    </ImageBackground>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  background: {
-    flex: 1,
-  },
   safeArea: {
     flex: 1,
+    backgroundColor: COLORS.bg,
+  },
+  progressWrapper: {
+    paddingHorizontal: 20,
+    paddingBottom: 8,
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 100,
-  },
-  progressWrapper: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  progressGlass: {
-    paddingVertical: 8,
-    paddingHorizontal: 20,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  progressContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  progressLabelRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 6,
-    marginHorizontal: -22,
-  },
-  progressLabel: {
-    width: 64,
-    textAlign: 'center',
-    fontSize: 10,
-    fontFamily: FONTS.body,
-    color: '#8A8A9A',
-  },
-  progressDot: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dotActive: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
-  },
-  dotInactive: {
-    backgroundColor: 'transparent',
-    borderColor: '#FFFFFF',
-    opacity: 0.5,
-  },
-  progressLine: {
-    width: 40,
-    height: 2,
-    marginHorizontal: 8,
-  },
-  lineActive: {
-    backgroundColor: COLORS.accent,
-  },
-  lineInactive: {
-    backgroundColor: '#FFFFFF',
-    opacity: 0.2,
+    paddingBottom: 40,
   },
   stepContent: {
     flex: 1,
   },
   stepHeader: {
-    fontSize: 22,
-    fontFamily: FONTS.headingMedium,
+    fontSize: 24,
+    fontFamily: FONTS.heading,
     color: COLORS.textPrimary,
-    marginBottom: 20,
-    textAlign: 'center',
-    letterSpacing: 0.5,
+    letterSpacing: -0.4,
+    marginBottom: 6,
   },
   stepSubtext: {
-    fontSize: 13,
+    fontSize: 15.5,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-    textAlign: 'center',
-    marginTop: -12,
+    lineHeight: 22,
     marginBottom: 20,
-    lineHeight: 19,
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: 12,
+    rowGap: 12,
   },
-  serviceCardWrapper: {
-    width: '48%',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+  optionWrap: {
+    width: '48.5%',
   },
-  serviceCardSelectedWrapper: {
-    borderColor: 'rgba(201,168,76,0.6)',
-    shadowColor: COLORS.accent,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
-    elevation: 8,
-  },
-  serviceCardInner: {
+  optionCard: {
+    minHeight: 112,
     padding: 16,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.bgCard,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    justifyContent: 'space-between',
+  },
+  optionCardSelected: {
+    borderColor: COLORS.accent,
+    backgroundColor: COLORS.accentBg,
+  },
+  optionIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 120,
+    marginBottom: 14,
   },
-  serviceCardSelectedInner: {
-    // any extra inner styling
+  optionIconSelected: {
+    backgroundColor: 'rgba(201,168,76,0.18)',
   },
-  serviceIconWrap: {
-    marginBottom: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  summaryIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: 'rgba(201,168,76,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.25)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  serviceName: {
-    fontSize: 15,
-    fontFamily: FONTS.headingMedium,
+  optionLabel: {
+    fontSize: 15.5,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
-    textAlign: 'center',
+    lineHeight: 20,
   },
   checkmarkBadge: {
     position: 'absolute',
-    top: 8,
-    right: 8,
+    top: 12,
+    right: 12,
     backgroundColor: COLORS.accent,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionButton: {
-    marginTop: 32,
-  },
-  glassFieldGroup: {
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    marginBottom: 24,
-  },
-  fieldItem: {
-    padding: 16,
-  },
-  label: {
-    fontSize: 11,
-    fontFamily: FONTS.bodyMedium,
-    color: '#8A8A9A',
-    letterSpacing: 1,
-    marginBottom: 8,
+  card: {
+    backgroundColor: COLORS.bgCard,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    paddingHorizontal: 18,
+    paddingVertical: 4,
+    marginBottom: 16,
   },
   pickerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 14,
+    minHeight: 72,
+    paddingVertical: 12,
+  },
+  pickerRowDivider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.border,
+  },
+  rowIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowLabel: {
+    fontSize: 13.5,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+    marginBottom: 2,
   },
   pickerText: {
-    fontSize: 16,
-    fontFamily: FONTS.bodyMedium,
+    fontSize: 16.5,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
   },
-  divider: {
-    height: 1,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    marginHorizontal: 16,
-  },
-  labelOutside: {
-    fontSize: 11,
+  pickerPlaceholder: {
+    color: COLORS.textTertiary,
     fontFamily: FONTS.bodyMedium,
-    color: '#8A8A9A',
-    letterSpacing: 1,
-    marginBottom: 8,
-    marginLeft: 4,
   },
-  glassInputWrapper: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    marginBottom: 20,
+  fieldLabel: {
+    fontSize: 14,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.textSecondary,
+    marginBottom: 8,
+  },
+  fieldLabelSpaced: {
+    marginTop: 24,
+  },
+  fieldHint: {
+    marginTop: 8,
+    fontSize: 13.5,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
   },
   textInput: {
+    minHeight: 56,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
     fontFamily: FONTS.body,
     color: COLORS.textPrimary,
+    backgroundColor: COLORS.bgElevated,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  customLabelInput: {
+    marginBottom: 16,
   },
   textArea: {
-    minHeight: 100,
-  },
-  summaryCardWrapper: {
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    marginBottom: 24,
-  },
-  summaryCardInner: {
-    padding: 24,
+    minHeight: 110,
   },
   summaryHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 14,
+    paddingVertical: 14,
   },
   summaryTitle: {
     fontSize: 18,
@@ -907,65 +810,45 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: 2,
   },
-  summaryDivider: {
-    height: 1,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    marginVertical: 20,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-    gap: 12,
-  },
-  summaryRowText: {
-    fontSize: 15,
-    fontFamily: FONTS.body,
-    color: COLORS.textPrimary,
-    flex: 1,
-  },
   notesBox: {
-    marginTop: 8,
-    padding: 12,
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    borderRadius: 8,
+    paddingVertical: 13,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
   notesLabel: {
-    fontSize: 12,
-    fontFamily: FONTS.headingMedium,
-    color: COLORS.accent,
+    fontSize: 13.5,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
     marginBottom: 4,
   },
   notesText: {
-    fontSize: 14,
+    fontSize: 15,
     fontFamily: FONTS.body,
-    color: COLORS.textSecondary,
-  },
-  infoBoxWrapper: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.25)',
-    marginBottom: 32,
+    color: COLORS.textPrimary,
+    lineHeight: 21,
   },
   infoBox: {
     flexDirection: 'row',
     padding: 16,
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 12,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.bgElevated,
   },
   infoText: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 14.5,
     fontFamily: FONTS.body,
-    color: COLORS.textPrimary,
-    lineHeight: 18,
+    color: COLORS.textSecondary,
+    lineHeight: 21,
   },
-  confirmButton: {
-    shadowColor: COLORS.accent,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 20,
-    elevation: 10,
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'android' ? 16 : 8,
+    backgroundColor: COLORS.bg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
   modalBackdrop: {
     flex: 1,
@@ -977,10 +860,8 @@ const styles = StyleSheet.create({
   },
   modalSheet: {
     backgroundColor: COLORS.bgCard,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    borderTopWidth: 1,
-    borderColor: COLORS.border,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
     paddingBottom: Platform.OS === 'ios' ? 28 : 16,
   },
   modalHeader: {
@@ -988,12 +869,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
+    paddingVertical: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: COLORS.border,
   },
+  modalHit: {
+    minHeight: 48,
+    minWidth: 64,
+    justifyContent: 'center',
+  },
   modalTitle: {
-    fontSize: 16,
+    fontSize: 16.5,
     fontFamily: FONTS.headingMedium,
     color: COLORS.textPrimary,
   },
@@ -1004,7 +890,7 @@ const styles = StyleSheet.create({
   },
   modalDone: {
     fontSize: 16,
-    fontFamily: FONTS.headingMedium,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.accent,
   },
 });

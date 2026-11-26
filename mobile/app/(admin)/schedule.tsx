@@ -20,12 +20,15 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
+import { Ionicons } from '@expo/vector-icons';
 
 import { db } from '../../lib/firebase';
 import { ScreenHeader, EmptyState } from '../../components/ui';
 import {
   COLORS,
   FONTS,
+  MAX_FONT_SCALE,
+  RADIUS,
   formatDate,
   formatTime,
   SERVICE_TYPE_LABELS,
@@ -50,6 +53,53 @@ function nextSevenBounds() {
     start: Timestamp.fromDate(start),
     end: Timestamp.fromDate(end),
   };
+}
+
+function dayTitle(d: Date): string {
+  const today = new Date();
+  const tomorrow = new Date();
+  tomorrow.setDate(today.getDate() + 1);
+  if (dayKey(d) === dayKey(today)) return 'Today';
+  if (dayKey(d) === dayKey(tomorrow)) return 'Tomorrow';
+  return d.toLocaleDateString('en-IN', { weekday: 'long' });
+}
+
+function ScheduleRow({
+  time,
+  kind,
+  title,
+  meta,
+  onPress,
+}: {
+  time: string;
+  kind: string;
+  title: string;
+  meta?: string;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      style={styles.card}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={[time, kind, title, meta].filter(Boolean).join(', ')}
+    >
+      <View style={styles.timeCol}>
+        <Text style={styles.timeText} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>{time}</Text>
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>{title}</Text>
+        {meta ? (
+          <Text style={styles.meta} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>{meta}</Text>
+        ) : null}
+        <View style={styles.kindChip}>
+          <Text style={styles.kindText} maxFontSizeMultiplier={MAX_FONT_SCALE}>{kind}</Text>
+        </View>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
+    </TouchableOpacity>
+  );
 }
 
 export default function AdminScheduleScreen() {
@@ -180,7 +230,7 @@ export default function AdminScheduleScreen() {
         >
           {error ? (
             <View style={styles.errorBox}>
-              <Text style={styles.errorText}>
+              <Text style={styles.errorText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
                 Couldn’t load the schedule. Pull down to try again.
               </Text>
             </View>
@@ -190,30 +240,28 @@ export default function AdminScheduleScreen() {
             const labelDate = new Date(`${key}T12:00:00`);
             return (
               <View key={key} style={styles.dayBlock}>
-                <Text style={styles.dayHeader}>{formatDate(labelDate)}</Text>
+                <View style={styles.dayHeaderRow}>
+                  <Text style={styles.dayHeader} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                    {dayTitle(labelDate)}
+                  </Text>
+                  <Text style={styles.dayDate} maxFontSizeMultiplier={MAX_FONT_SCALE}>{formatDate(labelDate)}</Text>
+                </View>
                 {dayItems.length === 0 ? (
-                  <Text style={styles.emptyDay}>Nothing scheduled</Text>
+                  <Text style={styles.emptyDay} maxFontSizeMultiplier={MAX_FONT_SCALE}>Nothing scheduled</Text>
                 ) : (
                   dayItems.map((item) => {
                     if (item.kind === 'booking') {
                       const b = item.data;
                       const d = b.eventDate?.toDate?.() ?? new Date();
                       return (
-                        <TouchableOpacity
+                        <ScheduleRow
                           key={`b-${b.id}`}
-                          style={styles.card}
+                          time={formatTime(d)}
+                          kind="Booking"
+                          title={`${serviceTypeLabel(b.serviceType)} · ${b.customerName}`}
+                          meta={b.eventLocation}
                           onPress={() => router.push(`/(admin)/booking/${b.id}`)}
-                          activeOpacity={0.85}
-                        >
-                          <Text style={styles.kind}>BOOKING</Text>
-                          <Text style={styles.title}>
-                            {serviceTypeLabel(b.serviceType)} ·{' '}
-                            {b.customerName}
-                          </Text>
-                          <Text style={styles.meta}>
-                            {formatTime(d)} · {b.eventLocation}
-                          </Text>
-                        </TouchableOpacity>
+                        />
                       );
                     }
                     const ev = item.data;
@@ -223,23 +271,16 @@ export default function AdminScheduleScreen() {
                       WEDDING_EVENT_LABELS[ev.eventType] ||
                       ev.eventType;
                     return (
-                      <TouchableOpacity
+                      <ScheduleRow
                         key={`e-${ev.weddingId}-${ev.id}`}
-                        style={styles.card}
+                        time={ev.startTime || formatTime(d)}
+                        kind="Wedding event"
+                        title={label}
+                        meta={ev.brideName && ev.groomName ? `${ev.brideName} & ${ev.groomName}` : undefined}
                         onPress={() =>
                           router.push(`/(admin)/wedding/${ev.weddingId}`)
                         }
-                        activeOpacity={0.85}
-                      >
-                        <Text style={styles.kind}>WEDDING EVENT</Text>
-                        <Text style={styles.title}>{label}</Text>
-                        <Text style={styles.meta}>
-                          {ev.startTime || formatTime(d)}
-                          {ev.brideName && ev.groomName
-                            ? ` · ${ev.brideName} & ${ev.groomName}`
-                            : ''}
-                        </Text>
-                      </TouchableOpacity>
+                      />
                     );
                   })
                 )}
@@ -263,56 +304,93 @@ export default function AdminScheduleScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  scroll: { paddingHorizontal: 16, paddingBottom: 110 },
-  dayBlock: { marginBottom: 18 },
+  scroll: { paddingHorizontal: 20, paddingBottom: 110 },
+  dayBlock: { marginBottom: 24 },
+  dayHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 10,
+  },
   dayHeader: {
-    fontSize: 12,
-    letterSpacing: 1.2,
-    fontFamily: FONTS.bodySemiBold,
-    color: COLORS.accent,
-    marginBottom: 8,
+    fontSize: 18,
+    fontFamily: FONTS.headingMedium,
+    color: COLORS.textPrimary,
+  },
+  dayDate: {
+    fontSize: 14,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
   },
   emptyDay: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: FONTS.body,
-    color: COLORS.textTertiary,
-    marginBottom: 4,
+    color: COLORS.textSecondary,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    backgroundColor: COLORS.bgCard,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    overflow: 'hidden',
   },
   card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
     backgroundColor: COLORS.bgCard,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    padding: 12,
-    marginBottom: 8,
+    padding: 16,
+    marginBottom: 10,
   },
-  kind: {
-    fontSize: 10,
-    letterSpacing: 1.2,
-    fontFamily: FONTS.bodySemiBold,
-    color: COLORS.textSecondary,
-    marginBottom: 4,
+  timeCol: {
+    width: 64,
+    alignSelf: 'stretch',
+    paddingRight: 12,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: COLORS.border,
   },
-  title: {
+  timeText: {
     fontSize: 15,
     fontFamily: FONTS.headingMedium,
     color: COLORS.textPrimary,
   },
+  title: {
+    fontSize: 16,
+    fontFamily: FONTS.headingMedium,
+    color: COLORS.textPrimary,
+  },
   meta: {
-    marginTop: 4,
-    fontSize: 13,
+    marginTop: 2,
+    fontSize: 14,
     fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+  },
+  kindChip: {
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.bgElevated,
+  },
+  kindText: {
+    fontSize: 12.5,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textSecondary,
   },
   errorBox: {
     backgroundColor: COLORS.errorBg,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: RADIUS.md,
+    padding: 14,
     marginBottom: 16,
   },
   errorText: {
     color: COLORS.error,
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: FONTS.body,
   },
 });

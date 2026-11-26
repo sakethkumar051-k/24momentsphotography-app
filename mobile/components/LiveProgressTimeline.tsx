@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS } from '../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS } from '../constants';
+import ProgressBar from './ui/ProgressBar';
 import {
   PROGRESS_STAGE_LABELS,
   PROGRESS_STAGE_ORDER,
@@ -16,9 +17,9 @@ interface Props {
 }
 
 /**
- * Reassurance-led live tracking, matching BookingDetailV3:
- *   - Hero card up top: pulsing green dot + warm headline + ETA capsule
- *   - "Up next" — three numbered cards, only the active one in gold
+ * Reassurance-led live tracking:
+ *   - Status card up top: pulsing green dot + warm headline + thin progress bar
+ *   - "Up next" — three numbered rows, only the current one tinted gold
  *
  * The customer should feel "we've got you" before they feel "here's the
  * mechanics". Keep this component small and dense.
@@ -41,31 +42,30 @@ export default function LiveProgressTimeline({ progress, compact = true }: Props
 
   return (
     <View>
-      {/* Reassurance hero */}
+      {/* Reassurance card */}
       <View style={styles.heroCard}>
-        <PulsingDot />
-        <Text style={styles.heroTitle}>{headline}</Text>
-        <Text style={styles.heroSubtitle}>{subline}</Text>
-        {etaText ? (
-          <View style={styles.etaCapsule}>
-            <Ionicons
-              name="hourglass-outline"
-              size={12}
-              color={COLORS.success}
-            />
-            <Text style={styles.etaLabel}>STAGE</Text>
-            <Text style={styles.etaValue}>
-              {idx >= 0 ? `${idx + 1}/${PROGRESS_STAGE_ORDER.length}` : '—'}
-            </Text>
+        <View style={styles.heroTop}>
+          <PulsingDot />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{headline}</Text>
+            <Text style={styles.heroSubtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{subline}</Text>
           </View>
+        </View>
+        {etaText && idx >= 0 ? (
+          <ProgressBar
+            step={idx + 1}
+            total={PROGRESS_STAGE_ORDER.length}
+            label={PROGRESS_STAGE_LABELS[PROGRESS_STAGE_ORDER[idx]]}
+            color={COLORS.success}
+            style={styles.heroProgress}
+          />
         ) : null}
       </View>
 
       {/* Up next */}
-      <Text style={styles.eyebrow}>Up next</Text>
+      <Text style={styles.eyebrow} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>Up next</Text>
       <View style={styles.upNextList}>
         {upcoming.map((stage, i) => {
-          const n = String(i + 1).padStart(2, '0');
           const active = i === 0;
           return (
             <View
@@ -75,18 +75,24 @@ export default function LiveProgressTimeline({ progress, compact = true }: Props
                 active ? styles.upRowActive : styles.upRowDim,
               ]}
             >
-              <Text
-                style={[
-                  styles.upN,
-                  { color: active ? COLORS.accent : COLORS.textTertiary },
-                ]}
-              >
-                {n}
-              </Text>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.upTitle}>{PROGRESS_STAGE_LABELS[stage]}</Text>
-                <Text style={styles.upSub}>{shortFor(stage)}</Text>
+              <View style={[styles.upBadge, active && styles.upBadgeActive]}>
+                <Text
+                  style={[
+                    styles.upN,
+                    { color: active ? COLORS.accent : COLORS.textSecondary },
+                  ]}
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                >
+                  {i + 1}
+                </Text>
               </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.upTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{PROGRESS_STAGE_LABELS[stage]}</Text>
+                <Text style={styles.upSub} maxFontSizeMultiplier={MAX_FONT_SCALE}>{shortFor(stage)}</Text>
+              </View>
+              {active ? (
+                <Text style={styles.nowTag} maxFontSizeMultiplier={MAX_FONT_SCALE}>Now</Text>
+              ) : null}
             </View>
           );
         })}
@@ -94,7 +100,7 @@ export default function LiveProgressTimeline({ progress, compact = true }: Props
 
       {!compact && (
         <>
-          <Text style={styles.eyebrow}>All stages</Text>
+          <Text style={styles.eyebrow} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>All stages</Text>
           <View style={styles.timelineList}>
             {PROGRESS_STAGE_ORDER.map((stage, i) => {
               const isDone = idx >= 0 && i < idx;
@@ -111,7 +117,7 @@ export default function LiveProgressTimeline({ progress, compact = true }: Props
                       ]}
                     >
                       {isDone ? (
-                        <Ionicons name="checkmark" size={10} color="#0a2316" />
+                        <Ionicons name="checkmark" size={11} color={COLORS.bg} />
                       ) : null}
                     </View>
                     {i < PROGRESS_STAGE_ORDER.length - 1 ? (
@@ -128,12 +134,13 @@ export default function LiveProgressTimeline({ progress, compact = true }: Props
                       style={[
                         styles.timelineTitle,
                         isPending && { color: COLORS.textTertiary },
-                        isCurrent && { color: COLORS.accent },
+                        isCurrent && { fontFamily: FONTS.bodySemiBold },
                       ]}
+                      maxFontSizeMultiplier={MAX_FONT_SCALE}
                     >
                       {PROGRESS_STAGE_LABELS[stage]}
                     </Text>
-                    <Text style={styles.timelineSub}>{shortFor(stage)}</Text>
+                    <Text style={styles.timelineSub} maxFontSizeMultiplier={MAX_FONT_SCALE}>{shortFor(stage)}</Text>
                   </View>
                 </View>
               );
@@ -238,7 +245,7 @@ function PulsingDot() {
         ]}
       />
       <View style={styles.pulseCore}>
-        <Ionicons name="car-outline" size={14} color="#0a2316" />
+        <View style={styles.pulseInner} />
       </View>
     </View>
   );
@@ -246,116 +253,113 @@ function PulsingDot() {
 
 const styles = StyleSheet.create({
   heroCard: {
-    padding: 20,
-    borderRadius: 20,
+    padding: 16,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.successBg,
-    borderWidth: 1,
-    borderColor: 'rgba(62,157,124,0.25)',
-    alignItems: 'center',
   },
+  heroTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  heroProgress: { marginTop: 16 },
   pulseWrap: {
-    width: 56,
-    height: 56,
-    marginBottom: 12,
+    width: 24,
+    height: 24,
+    marginTop: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pulseRing: {
     position: 'absolute',
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     backgroundColor: COLORS.success,
   },
   pulseCore: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
     backgroundColor: COLORS.success,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  pulseInner: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: COLORS.textPrimary,
+  },
   heroTitle: {
     fontFamily: FONTS.headingMedium,
-    fontSize: 18,
-    color: COLORS.success,
-    textAlign: 'center',
+    fontSize: 17,
+    lineHeight: 23,
+    color: COLORS.textPrimary,
   },
   heroSubtitle: {
-    marginTop: 6,
-    fontSize: 12,
+    marginTop: 4,
+    fontSize: 14.5,
     color: COLORS.textSecondary,
-    textAlign: 'center',
-    lineHeight: 18,
-    maxWidth: 240,
+    lineHeight: 20,
     fontFamily: FONTS.body,
-  },
-  etaCapsule: {
-    marginTop: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: 'rgba(0,0,0,0.3)',
-    borderRadius: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  etaLabel: {
-    fontSize: 11,
-    fontFamily: FONTS.bodySemiBold,
-    color: COLORS.textPrimary,
-    letterSpacing: 0.5,
-  },
-  etaValue: {
-    fontFamily: FONTS.headingMedium,
-    fontSize: 13,
-    color: COLORS.success,
   },
 
   eyebrow: {
-    marginTop: 22,
-    fontSize: 10,
+    marginTop: 20,
+    fontSize: 15,
     fontFamily: FONTS.bodySemiBold,
-    letterSpacing: 1.4,
-    textTransform: 'uppercase',
-    color: COLORS.textSecondary,
+    color: COLORS.textPrimary,
   },
   upNextList: {
-    marginTop: 12,
+    marginTop: 10,
     gap: 8,
   },
   upRow: {
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 12,
+    minHeight: 60,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.md,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderWidth: 1,
   },
   upRowActive: {
     backgroundColor: COLORS.accentBg,
-    borderColor: 'rgba(201,168,76,0.25)',
   },
   upRowDim: {
-    backgroundColor: COLORS.bgCard,
-    borderColor: COLORS.border,
+    backgroundColor: COLORS.bgElevated,
+  },
+  upBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: COLORS.bgElevatedHi,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  upBadgeActive: {
+    backgroundColor: 'rgba(201,168,76,0.18)',
   },
   upN: {
-    fontFamily: FONTS.heading,
+    fontFamily: FONTS.bodySemiBold,
     fontSize: 14,
-    letterSpacing: 0.5,
   },
   upTitle: {
-    fontSize: 12.5,
-    fontFamily: FONTS.bodyMedium,
+    fontSize: 15,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
   },
   upSub: {
-    fontSize: 10.5,
+    fontSize: 13.5,
     color: COLORS.textSecondary,
     marginTop: 2,
     fontFamily: FONTS.body,
+  },
+  nowTag: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 12.5,
+    color: COLORS.accent,
   },
 
   timelineList: {
@@ -367,14 +371,14 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   timelineRail: {
-    width: 18,
+    width: 20,
     alignItems: 'center',
   },
   timelineDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 1,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
     borderColor: COLORS.borderStrong,
     backgroundColor: COLORS.bg,
     alignItems: 'center',
@@ -390,8 +394,8 @@ const styles = StyleSheet.create({
   },
   timelineLine: {
     flex: 1,
-    width: 1,
-    minHeight: 28,
+    width: 2,
+    minHeight: 30,
     backgroundColor: COLORS.border,
     marginTop: 2,
   },
@@ -400,17 +404,16 @@ const styles = StyleSheet.create({
   },
   timelineBody: {
     flex: 1,
-    paddingBottom: 14,
-    paddingTop: 0,
+    paddingBottom: 16,
   },
   timelineTitle: {
-    fontSize: 12.5,
+    fontSize: 15,
     fontFamily: FONTS.bodyMedium,
     color: COLORS.textPrimary,
   },
   timelineSub: {
     marginTop: 2,
-    fontSize: 10.5,
+    fontSize: 13.5,
     color: COLORS.textSecondary,
     fontFamily: FONTS.body,
   },

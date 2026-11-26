@@ -63,13 +63,13 @@ export function SkeletonList({ count = 3 }: { count?: number }) {
 }
 
 const styles = StyleSheet.create({
-  list: { padding: 16, gap: 10 },
+  list: { padding: 20, gap: 12 },
   card: {
-    backgroundColor: COLORS.card,
-    borderRadius: 18,
+    backgroundColor: COLORS.bgCard,
+    borderRadius: 20,
     padding: 18,
-    borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
   },
   headerRow: {
     flexDirection: 'row',
@@ -78,10 +78,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   iconPlaceholder: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: COLORS.secondary,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevatedHi,
   },
   headerTextCol: {
     flex: 1,
@@ -90,29 +90,30 @@ const styles = StyleSheet.create({
   titleBar: {
     height: 14,
     width: '70%',
-    backgroundColor: COLORS.secondary,
+    backgroundColor: COLORS.bgElevatedHi,
     borderRadius: 6,
   },
   subtitleBar: {
     height: 10,
     width: '45%',
-    backgroundColor: COLORS.secondary,
+    backgroundColor: COLORS.bgElevatedHi,
     borderRadius: 4,
   },
   badgePlaceholder: {
     height: 24,
     width: 70,
-    backgroundColor: COLORS.secondary,
+    backgroundColor: COLORS.bgElevatedHi,
     borderRadius: 12,
   },
   divider: {
-    height: 1,
-    backgroundColor: COLORS.borderSubtle,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.bgElevated,
     marginBottom: 14,
   },
   line: {
     height: 10,
-    backgroundColor: COLORS.secondary,
+    backgroundColor: COLORS.bgElevatedHi,
     borderRadius: 4,
     marginBottom: 8,
   },

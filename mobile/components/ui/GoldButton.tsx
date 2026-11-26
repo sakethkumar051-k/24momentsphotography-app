@@ -7,14 +7,14 @@ import {
   Pressable,
   View,
   Animated,
-  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS, TAP_MIN, TYPE } from '../../constants';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+/** Near-black text on gold: highest contrast without pure black. */
+const DARK_TEXT = '#17130A';
 
 interface GoldButtonProps {
   title: string;
@@ -39,7 +39,7 @@ export default function GoldButton({
 
   const handlePressIn = () => {
     Animated.spring(scale, {
-      toValue: 0.96,
+      toValue: 0.98,
       useNativeDriver: true,
       friction: 8,
       tension: 400,
@@ -65,7 +65,7 @@ export default function GoldButton({
     onPress();
   };
 
-  const minHeight = size === 'lg' ? 52 : TAP_MIN;
+  const minHeight = size === 'lg' ? 56 : TAP_MIN;
 
   return (
     <AnimatedPressable
@@ -83,72 +83,40 @@ export default function GoldButton({
         style,
       ]}
     >
-      <LinearGradient
-        colors={['#E8C97A', '#C9A84C', '#A88830']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.fill, { minHeight }]}
-      >
-        <View style={styles.highlight} pointerEvents="none" />
+      <View style={[styles.fill, { minHeight }]}>
         {loading ? (
-          <ActivityIndicator color={COLORS.bg} size="small" />
+          <ActivityIndicator color={DARK_TEXT} size="small" />
         ) : (
           <View style={styles.content}>
-            {icon && (
-              <Ionicons
-                name={icon}
-                size={18}
-                color={COLORS.bg}
-              />
-            )}
+            {icon && <Ionicons name={icon} size={19} color={DARK_TEXT} />}
             <Text
-              style={[
-                styles.text,
-                { fontSize: size === 'lg' ? TYPE.button : TYPE.body },
-              ]}
+              style={[styles.text, { fontSize: size === 'lg' ? TYPE.button : TYPE.body }]}
               maxFontSizeMultiplier={MAX_FONT_SCALE}
             >
               {title}
             </Text>
           </View>
         )}
-      </LinearGradient>
+      </View>
     </AnimatedPressable>
   );
 }
 
 const styles = StyleSheet.create({
+  // Flat solid gold: the modern, confident primary action. No gradient,
+  // highlight band or coloured glow.
   btn: {
     borderRadius: RADIUS.md,
     overflow: 'hidden',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#C9A84C',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.28,
-        shadowRadius: 10,
-      },
-      android: { elevation: 4 },
-      default: {},
-    }),
+    backgroundColor: COLORS.accent,
   },
   fill: {
     width: '100%',
     flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  highlight: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '45%',
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    borderTopLeftRadius: 14,
-    borderTopRightRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
   },
   content: {
     flexDirection: 'row',
@@ -158,9 +126,9 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
   },
   text: {
-    color: '#1A120B',
-    fontFamily: FONTS.headingMedium,
-    letterSpacing: 0.3,
+    color: DARK_TEXT,
+    fontFamily: FONTS.bodySemiBold,
+    letterSpacing: 0,
     textAlign: 'center',
     flexShrink: 1,
   },

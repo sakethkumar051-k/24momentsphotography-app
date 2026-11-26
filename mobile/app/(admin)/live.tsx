@@ -22,7 +22,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { db } from '../../lib/firebase';
 import { EmptyState, LoadingSkeleton, StatusBadge } from '../../components/ui';
-import { COLORS, FONTS, formatDate, SERVICE_TYPE_LABELS } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS, formatDate, SERVICE_TYPE_LABELS } from '../../constants';
 import type {
   BookingDocument,
   WorkAssignmentDocument,
@@ -36,12 +36,18 @@ const ACTIVE_STATUSES: WorkAssignmentStatus[] = [
   'blocked',
 ];
 
-const STATUS_COLOR: Record<WorkAssignmentStatus, string> = {
-  pending: '#8A8A9A',
-  in_progress: '#F59E0B',
-  done: '#10B981',
-  blocked: '#EF4444',
+const STATUS_COLOR: Record<WorkAssignmentStatus, { fg: string; bg: string }> = {
+  pending: { fg: COLORS.textSecondary, bg: COLORS.bgElevated },
+  in_progress: { fg: COLORS.statusPending, bg: COLORS.statusPendingBg },
+  done: { fg: COLORS.statusInProgress, bg: COLORS.statusInProgressBg },
+  blocked: { fg: COLORS.unpaid, bg: COLORS.unpaidBg },
 };
+
+/** "in_progress" -> "In progress" */
+function sentence(value: string | undefined | null): string {
+  const text = String(value ?? '').replace(/_/g, ' ');
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
+}
 
 async function fetchAssignments(): Promise<WorkAssignmentDocument[]> {
   // Ordering in Firestore excludes legacy assignments without a workDate.
@@ -102,22 +108,26 @@ export default function AdminLiveScreen() {
   const loading = loadingA || loadingB;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Live</Text>
-        <Text style={styles.headerSubtitle}>Who’s working on what</Text>
+        <Text style={styles.headerTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          Live
+        </Text>
+        <Text style={styles.headerSubtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          Who’s working on what
+        </Text>
       </View>
 
       {assignmentsError || bookingsError ? (
         <View style={styles.errorBox}>
-          <Text style={styles.errorText}>Couldn’t load all live work. Pull down to try again.</Text>
+          <Text style={styles.errorText} maxFontSizeMultiplier={MAX_FONT_SCALE}>Couldn’t load all live work. Pull down to try again.</Text>
         </View>
       ) : null}
 
       {loading ? (
-        <View style={{ paddingHorizontal: 16, gap: 10 }}>
+        <View style={{ paddingHorizontal: 20, gap: 12 }}>
           {[1, 2, 3, 4].map((k) => (
-            <LoadingSkeleton key={k} width="100%" height={100} borderRadius={14} />
+            <LoadingSkeleton key={k} width="100%" height={100} borderRadius={RADIUS.lg} />
           ))}
         </View>
       ) : (
@@ -155,20 +165,33 @@ export default function AdminLiveScreen() {
                 <TouchableOpacity
                   style={styles.card}
                   onPress={() => router.push(`/(admin)/booking/${b.id}`)}
-                  activeOpacity={0.85}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${b.assignedPhotographerName || 'Unassigned'}, ${serviceTypeLabel(b.serviceType)} for ${b.customerName}`}
                 >
                   <View style={styles.cardTop}>
-                    <Text style={styles.name}>
-                      {b.assignedPhotographerName || 'Unassigned'}
-                    </Text>
+                    <View style={styles.avatar}>
+                      <Text style={styles.avatarText} maxFontSizeMultiplier={1.2}>
+                        {(b.assignedPhotographerName || '?').charAt(0).toUpperCase()}
+                      </Text>
+                    </View>
+                    <View style={styles.cardHead}>
+                      <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                        {b.assignedPhotographerName || 'Unassigned'}
+                      </Text>
+                      <Text style={styles.role} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                        Photographer · booking
+                      </Text>
+                    </View>
                     <StatusBadge status="in_progress" size="sm" />
                   </View>
-                  <Text style={styles.role}>Photographer · booking</Text>
-                  <Text style={styles.title}>
+                  <Text style={styles.title} maxFontSizeMultiplier={MAX_FONT_SCALE}>
                     {serviceTypeLabel(b.serviceType)} ·{' '}
                     {b.customerName}
                   </Text>
-                  <Text style={styles.parent}>{b.eventLocation}</Text>
+                  {b.eventLocation ? (
+                    <Text style={styles.parent} maxFontSizeMultiplier={MAX_FONT_SCALE}>{b.eventLocation}</Text>
+                  ) : null}
                 </TouchableOpacity>
               );
             }
@@ -185,32 +208,46 @@ export default function AdminLiveScreen() {
                     router.push(`/(admin)/wedding/${a.weddingId}`);
                   }
                 }}
-                activeOpacity={0.85}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={`${a.assigneeName}, ${a.title}, ${sentence(a.status)}`}
               >
                 <View style={styles.cardTop}>
-                  <Text style={styles.name}>{a.assigneeName}</Text>
+                  <View style={styles.avatar}>
+                    <Text style={styles.avatarText} maxFontSizeMultiplier={1.2}>
+                      {(a.assigneeName || '?').charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                  <View style={styles.cardHead}>
+                    <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                      {a.assigneeName}
+                    </Text>
+                    <Text style={styles.role} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                      {sentence(a.assigneeRole)}
+                      {workDate ? ` · ${formatDate(workDate)}` : ''}
+                    </Text>
+                  </View>
                   <View
                     style={[
                       styles.statusChip,
-                      { borderColor: STATUS_COLOR[a.status] },
+                      { backgroundColor: (STATUS_COLOR[a.status] ?? STATUS_COLOR.pending).bg },
                     ]}
                   >
                     <Text
                       style={[
                         styles.statusChipText,
-                        { color: STATUS_COLOR[a.status] },
+                        { color: (STATUS_COLOR[a.status] ?? STATUS_COLOR.pending).fg },
                       ]}
+                      maxFontSizeMultiplier={MAX_FONT_SCALE}
                     >
-                      {a.status.replace('_', ' ')}
+                      {sentence(a.status)}
                     </Text>
                   </View>
                 </View>
-                <Text style={styles.role}>
-                  {a.assigneeRole.replace('_', ' ')}
-                  {workDate ? ` · ${formatDate(workDate)}` : ''}
-                </Text>
-                <Text style={styles.title}>{a.title}</Text>
-                <Text style={styles.parent}>{a.parentLabel}</Text>
+                <Text style={styles.title} maxFontSizeMultiplier={MAX_FONT_SCALE}>{a.title}</Text>
+                {a.parentLabel ? (
+                  <Text style={styles.parent} maxFontSizeMultiplier={MAX_FONT_SCALE}>{a.parentLabel}</Text>
+                ) : null}
               </TouchableOpacity>
             );
           }}
@@ -224,81 +261,91 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   header: {
     paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingTop: 16,
     paddingBottom: 16,
   },
   headerTitle: {
-    fontSize: 28,
+    fontSize: 30,
     fontFamily: FONTS.heading,
     color: COLORS.textPrimary,
+    letterSpacing: -0.6,
   },
   headerSubtitle: {
     marginTop: 4,
-    fontSize: 14,
+    fontSize: 15,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
-  list: { paddingHorizontal: 16, paddingBottom: 110 },
+  list: { paddingHorizontal: 20, paddingBottom: 120 },
   card: {
     backgroundColor: COLORS.bgCard,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    padding: 14,
-    marginBottom: 10,
+    padding: 16,
+    marginBottom: 12,
   },
   cardTop: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
+    gap: 12,
+    marginBottom: 12,
   },
-  name: {
-    flex: 1,
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
     fontSize: 16,
     fontFamily: FONTS.headingMedium,
     color: COLORS.textPrimary,
   },
+  cardHead: { flex: 1, minWidth: 0 },
+  name: {
+    fontSize: 16,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.textPrimary,
+  },
   role: {
-    fontSize: 12,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.accent,
-    textTransform: 'capitalize',
-    marginBottom: 6,
+    marginTop: 2,
+    fontSize: 13.5,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
   },
   title: {
-    fontSize: 14,
+    fontSize: 15.5,
     fontFamily: FONTS.bodyMedium,
     color: COLORS.textPrimary,
   },
   parent: {
     marginTop: 4,
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
   statusChip: {
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
   statusChipText: {
-    fontSize: 11,
-    fontFamily: FONTS.bodyMedium,
-    textTransform: 'capitalize',
+    fontSize: 12.5,
+    fontFamily: FONTS.bodySemiBold,
   },
   errorBox: {
-    marginHorizontal: 16,
-    marginBottom: 10,
+    marginHorizontal: 20,
+    marginBottom: 12,
     backgroundColor: COLORS.errorBg,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: RADIUS.md,
+    padding: 14,
   },
   errorText: {
     color: COLORS.error,
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: FONTS.body,
   },
 });

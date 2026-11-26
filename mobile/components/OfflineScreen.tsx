@@ -15,10 +15,10 @@ export default function OfflineScreen({ onRetry, retrying }: Props) {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.inner}>
         <View style={styles.iconWrap}>
-          <Ionicons name="cloud-offline-outline" size={44} color={COLORS.accent} />
+          <Ionicons name="cloud-offline-outline" size={28} color={COLORS.textPrimary} />
         </View>
         <Text style={styles.title} maxFontSizeMultiplier={MAX_FONT_SCALE}>
-          No Internet Connection
+          No internet connection
         </Text>
         <Text style={styles.body} maxFontSizeMultiplier={MAX_FONT_SCALE}>
           Team24Moments needs a connection to load your bookings and
@@ -56,22 +56,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
   },
   iconWrap: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: COLORS.accentBg,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: COLORS.bgElevated,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
-    borderWidth: 1,
-    borderColor: COLORS.borderAccent,
+    marginBottom: 20,
   },
   title: {
     fontFamily: FONTS.heading,
     fontSize: TYPE.title,
+    letterSpacing: -0.3,
     color: COLORS.textPrimary,
     textAlign: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   body: {
     fontFamily: FONTS.body,
@@ -84,7 +83,8 @@ const styles = StyleSheet.create({
   },
   retry: {
     minHeight: 52,
-    minWidth: 180,
+    width: '100%',
+    maxWidth: 340,
     paddingHorizontal: 28,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.accent,
@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   retryText: {
-    fontFamily: FONTS.headingMedium,
+    fontFamily: FONTS.bodySemiBold,
     fontSize: TYPE.button,
     color: COLORS.bg,
   },

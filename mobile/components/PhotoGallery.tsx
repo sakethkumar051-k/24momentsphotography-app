@@ -11,7 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
@@ -167,13 +167,14 @@ export default function PhotoGallery({
           onPress={() => setViewerIndex(null)}
           accessibilityRole="button"
           accessibilityLabel="Close photo"
+          style={styles.viewerClose}
         >
-          <Ionicons name="close" size={28} color="white" />
+          <Ionicons name="close" size={24} color="white" />
         </TouchableOpacity>
         <Text style={styles.viewerCount}>
           {viewerIndex !== null ? `${viewerIndex + 1} / ${urls.length}` : ''}
         </Text>
-        <View style={{ width: 28 }} />
+        <View style={{ width: 44 }} />
       </SafeAreaView>
       {viewerIndex !== null && (
         <FlatList
@@ -257,7 +258,7 @@ export default function PhotoGallery({
         animationType="fade"
         onRequestClose={() => setViewerIndex(null)}
       >
-        {viewer}
+        <SafeAreaProvider>{viewer}</SafeAreaProvider>
       </Modal>
 
       <Modal
@@ -269,6 +270,7 @@ export default function PhotoGallery({
           else setAllOpen(false);
         }}
       >
+        <SafeAreaProvider>
         <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>
@@ -279,8 +281,9 @@ export default function PhotoGallery({
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               accessibilityRole="button"
               accessibilityLabel="Close all photos"
+              style={styles.sheetClose}
             >
-              <Ionicons name="close" size={26} color={COLORS.textPrimary} />
+              <Ionicons name="close" size={22} color={COLORS.textPrimary} />
             </TouchableOpacity>
           </View>
           <FlatList
@@ -298,6 +301,7 @@ export default function PhotoGallery({
           {selectMode ? selectionFooter : null}
           {viewerIndex !== null && <View style={StyleSheet.absoluteFill}>{viewer}</View>}
         </SafeAreaView>
+        </SafeAreaProvider>
       </Modal>
     </View>
   );
@@ -305,14 +309,14 @@ export default function PhotoGallery({
 
 const styles = StyleSheet.create({
   tile: { width: '33.333%', aspectRatio: 1, padding: 1.5 },
-  tileImage: { flex: 1, borderRadius: 6, backgroundColor: COLORS.bgCard },
+  tileImage: { flex: 1, borderRadius: 10, backgroundColor: COLORS.bgElevated },
   check: {
     position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    top: 6,
+    right: 6,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.55)',
@@ -322,11 +326,11 @@ const styles = StyleSheet.create({
   checkActive: { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
   badge: {
     position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: COLORS.accent,
@@ -336,10 +340,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
   },
-  sheetTitle: { fontFamily: FONTS.bodySemiBold, fontSize: 16, color: COLORS.textPrimary },
+  sheetTitle: { fontFamily: FONTS.headingMedium, fontSize: 21, color: COLORS.textPrimary },
+  sheetClose: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewerClose: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   viewerWrap: { flex: 1, backgroundColor: '#000' },
   viewerHeader: {
     flexDirection: 'row',
@@ -348,10 +368,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
-  viewerCount: { color: 'white', fontFamily: FONTS.bodyMedium, fontSize: 14 },
+  viewerCount: { color: 'white', fontFamily: FONTS.bodySemiBold, fontSize: 15 },
   viewerPage: { width: SCREEN_WIDTH, flex: 1, justifyContent: 'center', alignItems: 'center' },
   viewerImage: { width: SCREEN_WIDTH, height: '100%' },
   viewerFooter: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 12 },
-  viewerBtn: { alignItems: 'center', gap: 4, padding: 8, minWidth: 80 },
-  viewerBtnText: { color: 'white', fontFamily: FONTS.body, fontSize: 12 },
+  viewerBtn: { alignItems: 'center', justifyContent: 'center', gap: 4, padding: 8, minWidth: 88, minHeight: 56 },
+  viewerBtnText: { color: 'white', fontFamily: FONTS.bodyMedium, fontSize: 13.5 },
 });

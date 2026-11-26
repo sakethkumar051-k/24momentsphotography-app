@@ -28,7 +28,7 @@ import {
   type LoosePayment,
 } from '../../lib/finance-analytics';
 import { ScreenHeader, EmptyState, LoadingSkeleton } from '../../components/ui';
-import { COLORS, FONTS, formatPrice } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS, formatPrice } from '../../constants';
 import { log } from '@/lib/log';
 
 function asJob(
@@ -151,7 +151,7 @@ export default function AdminFinanceScreen() {
         <ScrollView contentContainerStyle={styles.scroll}>
           {isLoading ? (
             <View style={{ gap: 12 }}>
-              {[1, 2, 3].map(key => <LoadingSkeleton key={key} width="100%" height={100} borderRadius={14} />)}
+              {[1, 2, 3].map(key => <LoadingSkeleton key={key} width="100%" height={100} borderRadius={RADIUS.lg} />)}
             </View>
           ) : (
             <EmptyState title="Couldn't load finance" subtitle="Your balances are unavailable. Try again to load them." icon="alert-circle-outline" actionLabel="Try again" onAction={() => void refetch()} />
@@ -175,7 +175,7 @@ export default function AdminFinanceScreen() {
           />
         }
       >
-        <Text style={styles.lead}>
+        <Text style={styles.lead} maxFontSizeMultiplier={MAX_FONT_SCALE}>
           This month’s collections, open balances and dues. Full charts live on
           the studio web dashboard.
         </Text>
@@ -205,78 +205,101 @@ export default function AdminFinanceScreen() {
           />
         </View>
 
-        <Text style={styles.section}>RECEIVABLES AGING</Text>
-        {AGING_KEYS.map((k) => (
-          <View key={k} style={styles.agingRow}>
-            <View style={styles.agingHead}>
-              <Text style={styles.agingLabel}>{AGING_LABELS[k]}</Text>
-              <Text style={styles.agingAmt}>{formatPrice(aging[k])}</Text>
+        <Text style={styles.section} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          Receivables by age
+        </Text>
+        <View style={[styles.card, styles.cardPadded]}>
+          {AGING_KEYS.map((k, i) => (
+            <View
+              key={k}
+              style={[styles.agingRow, i === AGING_KEYS.length - 1 && { marginBottom: 0 }]}
+              accessible
+              accessibilityLabel={`${AGING_LABELS[k]}: ${formatPrice(aging[k])}`}
+            >
+              <View style={styles.agingHead}>
+                <Text style={styles.agingLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>{AGING_LABELS[k]}</Text>
+                <Text style={styles.agingAmt} maxFontSizeMultiplier={MAX_FONT_SCALE}>{formatPrice(aging[k])}</Text>
+              </View>
+              <View style={styles.barTrack}>
+                <View
+                  style={[
+                    styles.barFill,
+                    { width: `${Math.round((aging[k] / agingMax) * 100)}%` },
+                  ]}
+                />
+              </View>
             </View>
-            <View style={styles.barTrack}>
-              <View
-                style={[
-                  styles.barFill,
-                  { width: `${Math.round((aging[k] / agingMax) * 100)}%` },
-                ]}
-              />
-            </View>
-          </View>
-        ))}
+          ))}
+        </View>
 
         {methods.length > 0 ? (
           <>
-            <Text style={styles.section}>HOW MONEY ARRIVED</Text>
+            <Text style={styles.section} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              How money arrived
+            </Text>
             <View style={styles.card}>
               {methods.map((m, i) => (
                 <Row
                   key={m.name}
                   label={m.name}
                   value={formatPrice(m.paise)}
-                  last={i === methods.length - 1}
+                  first={i === 0}
                 />
               ))}
             </View>
           </>
         ) : null}
 
-        <Text style={styles.section}>LARGEST OPEN BALANCES</Text>
+        <Text style={styles.section} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          Largest open balances
+        </Text>
         {arRows.slice(0, 8).length === 0 ? (
-          <Text style={styles.empty}>Nothing outstanding.</Text>
+          <Text style={styles.empty} maxFontSizeMultiplier={MAX_FONT_SCALE}>Nothing outstanding.</Text>
         ) : (
-          arRows.slice(0, 8).map((r) => (
-            <View key={`${r.kind}-${r.id}`} style={styles.card}>
-              <Text style={styles.jobName}>{r.name}</Text>
-              <Text style={styles.jobMeta}>
-                {r.kind} · {r.daysOverdue > 0 ? `${r.daysOverdue}d overdue` : 'current'}
-              </Text>
-              <Text style={styles.jobAmt}>{formatPrice(r.outstandingPaise)}</Text>
-            </View>
-          ))
+          <View style={styles.card}>
+            {arRows.slice(0, 8).map((r, i) => (
+              <MoneyRow
+                key={`${r.kind}-${r.id}`}
+                first={i === 0}
+                title={r.name}
+                meta={`${sentence(r.kind)} · ${r.daysOverdue > 0 ? `${r.daysOverdue}d overdue` : 'current'}`}
+                amount={formatPrice(r.outstandingPaise)}
+                warn={r.daysOverdue > 0}
+              />
+            ))}
+          </View>
         )}
 
-        <Text style={styles.section}>DUES IN 30 DAYS</Text>
+        <Text style={styles.section} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          Dues in 30 days
+        </Text>
         {dues.length === 0 ? (
-          <Text style={styles.empty}>No upcoming installments.</Text>
+          <Text style={styles.empty} maxFontSizeMultiplier={MAX_FONT_SCALE}>No upcoming installments.</Text>
         ) : (
-          dues.slice(0, 8).map((d) => (
-            <View key={d.id} style={styles.card}>
-              <Text style={styles.jobName}>
-                {d.parentKind} · {d.parentId.slice(0, 8)}
-              </Text>
-              <Text style={styles.jobMeta}>
-                {d.dueDate.toLocaleDateString('en-IN', {
+          <View style={styles.card}>
+            {dues.slice(0, 8).map((d, i) => (
+              <MoneyRow
+                key={d.id}
+                first={i === 0}
+                title={`${sentence(d.parentKind)} · ${d.parentId.slice(0, 8)}`}
+                meta={`${d.dueDate.toLocaleDateString('en-IN', {
                   day: 'numeric',
                   month: 'short',
-                })}
-                {d.overdue ? ' · overdue' : ''}
-              </Text>
-              <Text style={styles.jobAmt}>{formatPrice(d.amountPaise)}</Text>
-            </View>
-          ))
+                })}${d.overdue ? ' · overdue' : ''}`}
+                amount={formatPrice(d.amountPaise)}
+                warn={d.overdue}
+              />
+            ))}
+          </View>
         )}
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+function sentence(value: string | null | undefined): string {
+  const text = String(value ?? '').replace(/_/g, ' ');
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
 }
 
 function Kpi({
@@ -289,10 +312,10 @@ function Kpi({
   icon: keyof typeof Ionicons.glyphMap;
 }) {
   return (
-    <View style={styles.kpi}>
-      <Ionicons name={icon} size={16} color={COLORS.accent} />
-      <Text style={styles.kpiValue}>{value}</Text>
-      <Text style={styles.kpiLabel}>{label}</Text>
+    <View style={styles.kpi} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Ionicons name={icon} size={18} color={COLORS.textSecondary} />
+      <Text style={styles.kpiValue} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={MAX_FONT_SCALE}>{value}</Text>
+      <Text style={styles.kpiLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>{label}</Text>
     </View>
   );
 }
@@ -300,16 +323,40 @@ function Kpi({
 function Row({
   label,
   value,
-  last,
+  first,
 }: {
   label: string;
   value: string;
-  last?: boolean;
+  first?: boolean;
 }) {
   return (
-    <View style={[styles.row, !last && styles.rowBorder]}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.rowValue}>{value}</Text>
+    <View style={[styles.row, !first && styles.rowBorder]} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Text style={styles.rowLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>{label}</Text>
+      <Text style={styles.rowValue} maxFontSizeMultiplier={MAX_FONT_SCALE}>{value}</Text>
+    </View>
+  );
+}
+
+function MoneyRow({
+  title,
+  meta,
+  amount,
+  warn,
+  first,
+}: {
+  title: string;
+  meta: string;
+  amount: string;
+  warn?: boolean;
+  first?: boolean;
+}) {
+  return (
+    <View style={[styles.row, !first && styles.rowBorder]} accessible accessibilityLabel={`${title}, ${meta}, ${amount}`}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.jobName} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>{title}</Text>
+        <Text style={[styles.jobMeta, warn && { color: COLORS.error }]} maxFontSizeMultiplier={MAX_FONT_SCALE}>{meta}</Text>
+      </View>
+      <Text style={styles.jobAmt} maxFontSizeMultiplier={MAX_FONT_SCALE}>{amount}</Text>
     </View>
   );
 }
@@ -319,67 +366,65 @@ const styles = StyleSheet.create({
   scroll: { paddingHorizontal: 20, paddingBottom: 120 },
   lead: {
     fontFamily: FONTS.body,
-    fontSize: 14,
+    fontSize: 15,
     color: COLORS.textSecondary,
-    lineHeight: 20,
-    marginBottom: 18,
+    lineHeight: 22,
+    marginBottom: 20,
   },
   kpiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
-    marginBottom: 8,
   },
   kpi: {
     width: '47%',
     flexGrow: 1,
     backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: RADIUS.lg,
+    padding: 16,
     gap: 6,
   },
   kpiValue: {
+    fontFamily: FONTS.heading,
+    fontSize: 22,
+    letterSpacing: -0.4,
+    color: COLORS.textPrimary,
+    marginTop: 4,
+  },
+  kpiLabel: {
+    fontFamily: FONTS.body,
+    fontSize: 13.5,
+    color: COLORS.textSecondary,
+  },
+  section: {
+    marginTop: 28,
+    marginBottom: 12,
     fontFamily: FONTS.headingMedium,
     fontSize: 18,
     color: COLORS.textPrimary,
   },
-  kpiLabel: {
-    fontFamily: FONTS.body,
-    fontSize: 11,
-    color: COLORS.textTertiary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  section: {
-    marginTop: 22,
-    marginBottom: 10,
-    fontFamily: FONTS.body,
-    fontSize: 11,
-    letterSpacing: 1,
-    color: COLORS.textTertiary,
-  },
-  agingRow: { marginBottom: 10 },
+  agingRow: { marginBottom: 16 },
   agingHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 8,
   },
   agingLabel: {
     fontFamily: FONTS.body,
-    fontSize: 13,
+    fontSize: 14,
     color: COLORS.textSecondary,
   },
   agingAmt: {
-    fontFamily: FONTS.headingMedium,
-    fontSize: 13,
-    color: COLORS.accent,
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 15,
+    color: COLORS.textPrimary,
   },
   barTrack: {
     height: 6,
     borderRadius: 99,
-    backgroundColor: COLORS.border,
+    backgroundColor: COLORS.bgElevated,
     overflow: 'hidden',
   },
   barFill: {
@@ -389,52 +434,53 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 10,
+    borderRadius: RADIUS.lg,
+    paddingHorizontal: 18,
   },
+  cardPadded: { paddingVertical: 18 },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 8,
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 52,
+    paddingVertical: 14,
   },
   rowBorder: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: COLORS.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
   rowLabel: {
     fontFamily: FONTS.body,
-    fontSize: 14,
+    fontSize: 13.5,
     color: COLORS.textSecondary,
   },
   rowValue: {
-    fontFamily: FONTS.headingMedium,
-    fontSize: 14,
+    fontFamily: FONTS.bodyMedium,
+    fontSize: 15,
     color: COLORS.textPrimary,
   },
   jobName: {
-    fontFamily: FONTS.headingMedium,
-    fontSize: 15,
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 15.5,
     color: COLORS.textPrimary,
   },
   jobMeta: {
     fontFamily: FONTS.body,
-    fontSize: 12,
-    color: COLORS.textTertiary,
-    marginTop: 4,
+    fontSize: 13.5,
+    color: COLORS.textSecondary,
+    marginTop: 2,
   },
   jobAmt: {
     fontFamily: FONTS.headingMedium,
     fontSize: 16,
-    color: COLORS.accent,
-    marginTop: 6,
+    color: COLORS.textPrimary,
   },
   empty: {
     fontFamily: FONTS.body,
     fontSize: 14,
     color: COLORS.textSecondary,
-    marginBottom: 8,
   },
 });

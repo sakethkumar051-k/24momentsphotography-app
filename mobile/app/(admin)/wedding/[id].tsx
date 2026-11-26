@@ -27,19 +27,38 @@ import ProgressStageControl from '../../../components/ProgressStageControl';
 import {
   ScreenHeader,
   GoldButton,
+  OutlineButton,
   EmptyState,
 } from '../../../components/ui';
 import {
   COLORS,
   FONTS,
+  MAX_FONT_SCALE,
+  RADIUS,
   formatDate,
   formatPrice,
+  WEDDING_STATUS_COLORS,
   WEDDING_STATUS_LABELS,
   WEDDING_EVENT_STATUS_LABELS,
 } from '../../../constants';
 import type { WeddingDocument, WeddingEventDocument } from '../../../types';
 import { WEDDING_EVENT_LABELS } from '../../../types';
 import { weddingVenue, eventStartMillis } from '../../../lib/workflow';
+
+function humanize(value: string | null | undefined): string {
+  if (!value) return '—';
+  const text = String(value).replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function DetailRow({ label, value, first }: { label: string; value: string; first?: boolean }) {
+  return (
+    <View style={[styles.row, !first && styles.rowDivider]} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Text style={styles.key} maxFontSizeMultiplier={MAX_FONT_SCALE}>{label}</Text>
+      <Text style={styles.val} maxFontSizeMultiplier={MAX_FONT_SCALE}>{value}</Text>
+    </View>
+  );
+}
 
 export default function AdminWeddingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -92,7 +111,7 @@ export default function AdminWeddingDetailScreen() {
   const weddingDate = wedding?.weddingDate?.toDate?.();
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <ScreenHeader title="Wedding" onBack={() => router.back()} />
 
       {loading ? (
@@ -108,6 +127,7 @@ export default function AdminWeddingDetailScreen() {
           icon="alert-circle-outline"
         />
       ) : (
+        <View style={{ flex: 1 }}>
         <ScrollView
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}
@@ -124,68 +144,68 @@ export default function AdminWeddingDetailScreen() {
           }
         >
           <View style={styles.hero}>
-            <Text style={styles.couple}>
-              {wedding.brideName} & {wedding.groomName}
-            </Text>
-            <View style={styles.statusChip}>
-              <Text style={styles.statusChipText}>
+            <View
+              style={[
+                styles.statusChip,
+                { backgroundColor: `${WEDDING_STATUS_COLORS[wedding.status] || COLORS.textSecondary}24` },
+              ]}
+            >
+              <Text
+                style={[styles.statusChipText, { color: WEDDING_STATUS_COLORS[wedding.status] || COLORS.textSecondary }]}
+                maxFontSizeMultiplier={MAX_FONT_SCALE}
+              >
                 {WEDDING_STATUS_LABELS[wedding.status] || wedding.status}
               </Text>
             </View>
-            <Text style={styles.meta}>
-              {weddingDate ? formatDate(weddingDate) : 'Date not set'}
+            <Text style={styles.couple} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              {wedding.brideName} & {wedding.groomName}
             </Text>
-            <Text style={styles.meta}>{weddingVenue(wedding)}</Text>
-          </View>
-
-          <View style={styles.summaryCard}>
-            <Text style={styles.sectionLabel}>QUOTATION / ADVANCE</Text>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryKey}>Quotation</Text>
-              <Text style={styles.summaryVal}>
-                {formatPrice(wedding.quotation?.totalAmount ?? null)} ·{' '}
-                {wedding.quotation?.status ?? '—'}
+            <View style={styles.metaRow}>
+              <Ionicons name="calendar-outline" size={16} color={COLORS.textTertiary} />
+              <Text style={styles.meta} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                {weddingDate ? formatDate(weddingDate) : 'Date not set'}
               </Text>
             </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryKey}>Advance</Text>
-              <Text style={styles.summaryVal}>
-                {formatPrice(wedding.advance?.paidAmount ?? wedding.advance?.amount ?? null)} ·{' '}
-                {wedding.advance?.status ?? '—'}
-              </Text>
-            </View>
-            <View style={[styles.summaryRow, { borderBottomWidth: 0 }]}>
-              <Text style={styles.summaryKey}>Customer</Text>
-              <Text style={styles.summaryVal}>{wedding.customerName}</Text>
-            </View>
+            {weddingVenue(wedding) ? (
+              <View style={styles.metaRow}>
+                <Ionicons name="location-outline" size={16} color={COLORS.textTertiary} />
+                <Text style={styles.meta} maxFontSizeMultiplier={MAX_FONT_SCALE}>{weddingVenue(wedding)}</Text>
+              </View>
+            ) : null}
           </View>
 
-          <GoldButton
-            title="Assign work"
-            onPress={() =>
-              router.push({
-                pathname: '/(admin)/assign-work',
-                params: {
-                  parentType: 'weddingEvent',
-                  weddingId: id,
-                },
-              })
-            }
-            style={{ marginBottom: 20 }}
-          />
+          <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            Price and advance
+          </Text>
+          <View style={styles.card}>
+            <DetailRow
+              first
+              label="Quotation"
+              value={`${formatPrice(wedding.quotation?.totalAmount ?? null)} · ${humanize(wedding.quotation?.status)}`}
+            />
+            <DetailRow
+              label="Advance"
+              value={`${formatPrice(wedding.advance?.paidAmount ?? wedding.advance?.amount ?? null)} · ${humanize(wedding.advance?.status)}`}
+            />
+            <DetailRow label="Customer" value={wedding.customerName || '—'} />
+          </View>
 
-          <Text style={styles.sectionLabel}>FUNCTIONS</Text>
+          <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            Functions
+          </Text>
           {eventsError ? (
-            <Text style={styles.errorText}>
+            <Text style={styles.errorText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
               Couldn’t load events. Pull to retry.
             </Text>
           ) : null}
           {!eventsError && events.length === 0 ? (
-            <EmptyState
-              title="No events yet"
-              subtitle="Add events from the admin web dashboard"
-              icon="calendar-outline"
-            />
+            <View style={styles.card}>
+              <EmptyState
+                title="No events yet"
+                subtitle="Add events from the admin web dashboard"
+                icon="calendar-outline"
+              />
+            </View>
           ) : (
             events.map((ev) => {
               const open = expanded[ev.id] ?? false;
@@ -194,6 +214,7 @@ export default function AdminWeddingDetailScreen() {
                 WEDDING_EVENT_LABELS[ev.eventType] ||
                 ev.eventType;
               const d = ev.eventDate?.toDate?.();
+              const statusLabel = WEDDING_EVENT_STATUS_LABELS[ev.status] || humanize(ev.status);
               return (
                 <View key={ev.id} style={styles.eventCard}>
                   <TouchableOpacity
@@ -204,44 +225,58 @@ export default function AdminWeddingDetailScreen() {
                         [ev.id]: !open,
                       }))
                     }
-                    activeOpacity={0.85}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: open }}
+                    accessibilityLabel={`${label}, ${d ? formatDate(d) : 'no date'}, ${statusLabel}`}
                   >
+                    <View style={styles.eventIcon}>
+                      <Ionicons name="calendar-outline" size={20} color={COLORS.textPrimary} />
+                    </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.eventTitle}>{label}</Text>
-                      <Text style={styles.eventMeta}>
-                        {d ? formatDate(d) : '—'} ·{' '}
-                        {WEDDING_EVENT_STATUS_LABELS[ev.status] || ev.status}
+                      <Text style={styles.eventTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{label}</Text>
+                      <Text style={styles.eventMeta} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                        {d ? formatDate(d) : '—'} · {statusLabel}
                       </Text>
                     </View>
                     <Ionicons
                       name={open ? 'chevron-up' : 'chevron-down'}
                       size={18}
-                      color={COLORS.textSecondary}
+                      color={COLORS.textTertiary}
                     />
                   </TouchableOpacity>
                   {open ? (
                     <View style={styles.eventBody}>
-                      <Text style={styles.sectionLabel}>ASSIGNED CREW</Text>
-                      {ev.assignedTeamLeadId || ev.assignedTeamLeadName ? <Text style={[styles.meta, { marginBottom: 12 }]}>Event lead: {(ev.assignedTeamLeadId && crewNames.get(ev.assignedTeamLeadId)) || ev.assignedTeamLeadName || 'Assigned team lead'}</Text> : null}
+                      {ev.assignedTeamLeadId || ev.assignedTeamLeadName ? (
+                        <DetailRow
+                          first
+                          label="Event lead"
+                          value={(ev.assignedTeamLeadId && crewNames.get(ev.assignedTeamLeadId)) || ev.assignedTeamLeadName || 'Assigned team lead'}
+                        />
+                      ) : null}
                       {(['brideSide', 'groomSide'] as const).map(side => {
                         const team = ev[side];
                         return (
-                          <View key={side} style={{ gap: 4, marginBottom: 14 }}>
-                            <Text style={styles.eventTitle}>{side === 'brideSide' ? 'Bride’s crew' : 'Groom’s crew'}</Text>
-                            <Text style={styles.meta}>Team lead: {(team?.teamLeadId && crewNames.get(team.teamLeadId)) || team?.teamLeadName || (team?.teamLeadId ? 'Assigned team lead' : 'Not assigned')}</Text>
-                            <Text style={styles.meta}>Photographers: {team?.photographerIds?.length ? team.photographerIds.map((uid, i) => crewNames.get(uid) || team.photographerNames?.[i] || `Photographer ${i + 1}`).join(', ') : team?.photographerNames?.join(', ') || 'Not assigned'}</Text>
-                            <Text style={styles.meta}>Videographers: {team?.videographerIds?.length ? team.videographerIds.map((uid, i) => crewNames.get(uid) || team.videographerNames?.[i] || `Videographer ${i + 1}`).join(', ') : team?.videographerNames?.join(', ') || 'Not assigned'}</Text>
+                          <View key={side} style={styles.sideBlock}>
+                            <Text style={styles.sideTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                              {side === 'brideSide' ? 'Bride’s crew' : 'Groom’s crew'}
+                            </Text>
+                            <DetailRow first label="Team lead" value={(team?.teamLeadId && crewNames.get(team.teamLeadId)) || team?.teamLeadName || (team?.teamLeadId ? 'Assigned team lead' : 'Not assigned')} />
+                            <DetailRow label="Photographers" value={team?.photographerIds?.length ? team.photographerIds.map((uid, i) => crewNames.get(uid) || team.photographerNames?.[i] || `Photographer ${i + 1}`).join(', ') : team?.photographerNames?.join(', ') || 'Not assigned'} />
+                            <DetailRow label="Videographers" value={team?.videographerIds?.length ? team.videographerIds.map((uid, i) => crewNames.get(uid) || team.videographerNames?.[i] || `Videographer ${i + 1}`).join(', ') : team?.videographerNames?.join(', ') || 'Not assigned'} />
                           </View>
                         );
                       })}
-                      <ProgressStageControl
-                        progress={ev.progress}
-                        target={{
-                          kind: 'weddingEvent',
-                          weddingId: id!,
-                          eventId: ev.id,
-                        }}
-                      />
+                      <View style={{ marginTop: 16 }}>
+                        <ProgressStageControl
+                          progress={ev.progress}
+                          target={{
+                            kind: 'weddingEvent',
+                            weddingId: id!,
+                            eventId: ev.id,
+                          }}
+                        />
+                      </View>
                       <GoldButton
                         title="Create task for this function"
                         onPress={() =>
@@ -257,14 +292,15 @@ export default function AdminWeddingDetailScreen() {
                         }
                         style={{ marginTop: 12 }}
                       />
-                      <GoldButton
+                      <OutlineButton
                         title="Crew chat"
+                        icon="chatbubbles-outline"
                         onPress={() =>
                           router.push(
                             `/(admin)/crew-chat/${id}/${ev.id}` as never,
                           )
                         }
-                        style={{ marginTop: 8 }}
+                        style={{ marginTop: 10 }}
                       />
                     </View>
                   ) : null}
@@ -273,6 +309,22 @@ export default function AdminWeddingDetailScreen() {
             })
           )}
         </ScrollView>
+        <View style={styles.footer}>
+          <GoldButton
+            title="Assign work"
+            onPress={() =>
+              router.push({
+                pathname: '/(admin)/assign-work',
+                params: {
+                  parentType: 'weddingEvent',
+                  weddingId: id,
+                },
+              })
+            }
+            size="lg"
+          />
+        </View>
+        </View>
       )}
     </SafeAreaView>
   );
@@ -281,112 +333,137 @@ export default function AdminWeddingDetailScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  scroll: { paddingHorizontal: 16, paddingBottom: 110 },
+  scroll: { paddingHorizontal: 20, paddingBottom: 32 },
   hero: {
     backgroundColor: COLORS.bgCard,
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    padding: 16,
-    marginBottom: 14,
+    padding: 20,
     gap: 8,
   },
   couple: {
-    fontSize: 22,
+    fontSize: 24,
     fontFamily: FONTS.heading,
     color: COLORS.textPrimary,
+    letterSpacing: -0.4,
+    marginTop: 4,
   },
   statusChip: {
     alignSelf: 'flex-start',
-    backgroundColor: COLORS.accentBg,
-    borderWidth: 1,
-    borderColor: COLORS.borderAccent,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: RADIUS.full,
   },
   statusChipText: {
-    fontSize: 12,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.accent,
+    fontSize: 12.5,
+    fontFamily: FONTS.bodySemiBold,
   },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   meta: {
-    fontSize: 14,
+    flex: 1,
+    fontSize: 15,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
-  summaryCard: {
+  sectionTitle: {
+    fontSize: 18,
+    fontFamily: FONTS.headingMedium,
+    color: COLORS.textPrimary,
+    marginTop: 28,
+    marginBottom: 12,
+  },
+  card: {
     backgroundColor: COLORS.bgCard,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    padding: 14,
-    marginBottom: 16,
+    paddingHorizontal: 18,
   },
-  sectionLabel: {
-    fontSize: 11,
-    letterSpacing: 1.4,
-    fontFamily: FONTS.bodySemiBold,
-    color: COLORS.textSecondary,
-    marginBottom: 10,
-  },
-  summaryRow: {
+  row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    alignItems: 'center',
+    minHeight: 52,
+    paddingVertical: 14,
     gap: 12,
   },
-  summaryKey: {
-    fontSize: 13,
+  rowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
+  },
+  key: {
+    fontSize: 13.5,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
-  summaryVal: {
+  val: {
     flex: 1,
     textAlign: 'right',
-    fontSize: 13,
+    fontSize: 15,
     fontFamily: FONTS.bodyMedium,
     color: COLORS.textPrimary,
   },
   eventCard: {
     backgroundColor: COLORS.bgCard,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    marginBottom: 10,
+    marginBottom: 12,
     overflow: 'hidden',
   },
   eventHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 14,
-    gap: 8,
+    minHeight: 64,
+    padding: 16,
+    gap: 14,
+  },
+  eventIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   eventTitle: {
     fontSize: 16,
-    fontFamily: FONTS.headingMedium,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
   },
   eventMeta: {
-    marginTop: 4,
-    fontSize: 13,
+    marginTop: 2,
+    fontSize: 14,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-    textTransform: 'capitalize',
   },
   eventBody: {
-    paddingHorizontal: 14,
-    paddingBottom: 14,
-    borderTopWidth: 1,
+    paddingHorizontal: 18,
+    paddingBottom: 18,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: COLORS.border,
-    paddingTop: 12,
+    paddingTop: 4,
+  },
+  sideBlock: { marginTop: 16 },
+  sideTitle: {
+    fontSize: 16,
+    fontFamily: FONTS.headingMedium,
+    color: COLORS.textPrimary,
+    marginBottom: 2,
   },
   errorText: {
     color: COLORS.error,
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: FONTS.body,
-    marginBottom: 10,
+    marginBottom: 12,
+  },
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 12,
+    backgroundColor: COLORS.bg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
 });

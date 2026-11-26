@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef } from 'react';
+import React, { useContext } from 'react';
 import {
   View,
   StyleSheet,
@@ -6,7 +6,6 @@ import {
   Text,
   LayoutChangeEvent,
   Platform,
-  Animated,
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,7 +14,7 @@ import { BottomTabBarHeightCallbackContext } from '@react-navigation/bottom-tabs
 import * as Haptics from 'expo-haptics';
 import { BlurView } from 'expo-blur';
 
-import { COLORS, FONTS, MAX_FONT_SCALE, TYPE } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE } from '../../constants';
 import { useNotifications } from '../../hooks/useNotifications';
 
 function safeTabHaptic() {
@@ -44,16 +43,6 @@ function TabItem({
   showBadge = false,
   compact = false,
 }: TabItemProps) {
-  const lift = useRef(new Animated.Value(isFocused ? 1 : 0)).current;
-
-  useEffect(() => {
-    Animated.timing(lift, {
-      toValue: isFocused ? 1 : 0,
-      duration: 180,
-      useNativeDriver: true,
-    }).start();
-  }, [isFocused, lift]);
-
   return (
     <Pressable
       onPress={onPress}
@@ -62,11 +51,11 @@ function TabItem({
       accessibilityState={isFocused ? { selected: true } : {}}
       style={({ pressed }) => [styles.tabItem, compact && styles.tabItemCompact, pressed && { opacity: 0.7 }]}
     >
-      <View style={styles.iconWrap}>
+      <View style={[styles.iconWrap, isFocused && styles.iconWrapOn]}>
         <Ionicons
           name={name}
           size={20}
-          color={isFocused ? COLORS.textPrimary : COLORS.textSecondary}
+          color={isFocused ? COLORS.accent : COLORS.textSecondary}
         />
         {showBadge && unreadCount > 0 && (
           <View style={styles.badge}>
@@ -85,22 +74,6 @@ function TabItem({
           {label}
         </Text>
       )}
-      <Animated.View
-        style={[
-          styles.activeMark,
-          {
-            opacity: lift,
-            transform: [
-              {
-                scaleX: lift.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0.4, 1],
-                }),
-              },
-            ],
-          },
-        ]}
-      />
     </Pressable>
   );
 }
@@ -233,7 +206,7 @@ const styles = StyleSheet.create({
   barFill: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor:
-      Platform.OS === 'ios' ? 'rgba(12,12,13,0.72)' : 'rgba(12,12,13,0.96)',
+      Platform.OS === 'ios' ? 'rgba(20,20,23,0.82)' : 'rgba(20,20,23,0.98)',
   },
   barHairline: {
     ...StyleSheet.absoluteFillObject,
@@ -257,30 +230,28 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   tabItemCompact: { minHeight: 46, gap: 1, paddingTop: 2 },
+  // Active tab: gold icon inside a soft gold pill (modern segmented look).
   iconWrap: {
-    width: 24,
-    height: 24,
+    width: 52,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconWrapOn: {
+    backgroundColor: COLORS.accentBg,
+  },
   tabLabel: {
     fontFamily: FONTS.bodyMedium,
-    fontSize: TYPE.caption,
+    fontSize: 11.5,
     textAlign: 'center',
     color: COLORS.textSecondary,
-    letterSpacing: 0.1,
+    letterSpacing: 0,
   },
   tabLabelCompact: { fontSize: 10, letterSpacing: 0 },
   tabLabelOn: {
     fontFamily: FONTS.bodySemiBold,
-    color: COLORS.textPrimary,
-  },
-  activeMark: {
-    width: 16,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: COLORS.accent,
-    marginTop: 3,
+    color: COLORS.accent,
   },
   badge: {
     position: 'absolute',

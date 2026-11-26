@@ -24,7 +24,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { db } from '../../lib/firebase';
 import { ScreenHeader, EmptyState } from '../../components/ui';
-import { COLORS, FONTS } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS } from '../../constants';
 import type { UserDocument, UserRole } from '../../types';
 
 const CREW_ROLES: UserRole[] = [
@@ -73,12 +73,15 @@ export default function AdminCrewScreen() {
       />
 
       <View style={styles.filters}>
-        <TextInput accessibilityLabel="Find a team member" style={styles.search} placeholder="Search by name or phone"
-          placeholderTextColor={COLORS.textTertiary} value={search} onChangeText={setSearch} autoCorrect={false} />
+        <View style={styles.searchWrap}>
+          <Ionicons name="search" size={18} color={COLORS.textTertiary} />
+          <TextInput accessibilityLabel="Find a team member" style={styles.search} placeholder="Search by name or phone"
+            placeholderTextColor={COLORS.textTertiary} value={search} onChangeText={setSearch} autoCorrect={false} maxFontSizeMultiplier={MAX_FONT_SCALE} />
+        </View>
         <View style={styles.roles}>
           {['all', ...CREW_ROLES].map(value => <TouchableOpacity key={value} accessibilityRole="tab" accessibilityState={{ selected: role === value }}
             style={[styles.roleChip, role === value && styles.roleChipActive]} onPress={() => setRole(value)}>
-            <Text style={[styles.roleChipText, role === value && styles.roleChipTextActive]}>{value === 'all' ? 'Everyone' : ROLE_LABEL[value]}</Text>
+            <Text style={[styles.roleChipText, role === value && styles.roleChipTextActive]} maxFontSizeMultiplier={MAX_FONT_SCALE}>{value === 'all' ? 'Everyone' : ROLE_LABEL[value]}</Text>
           </TouchableOpacity>)}
         </View>
       </View>
@@ -109,14 +112,14 @@ export default function AdminCrewScreen() {
             />
           }
           ListFooterComponent={
-            <Text style={styles.footerNote}>
+            <Text style={styles.footerNote} maxFontSizeMultiplier={MAX_FONT_SCALE}>
               Choose a function under Jobs to assign work. Manage team membership on the studio dashboard.
             </Text>
           }
           renderItem={({ item }) => (
             <View style={styles.card}>
               <View style={styles.avatar}>
-                <Text style={styles.initials}>
+                <Text style={styles.initials} maxFontSizeMultiplier={1.2}>
                   {(item.name || '?')
                     .split(' ')
                     .map((w) => w[0])
@@ -125,23 +128,25 @@ export default function AdminCrewScreen() {
                     .toUpperCase()}
                 </Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name}>{item.name || 'Unnamed'}</Text>
-                <Text style={styles.role}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>{item.name || 'Unnamed'}</Text>
+                <Text style={styles.role} maxFontSizeMultiplier={MAX_FONT_SCALE}>
                   {ROLE_LABEL[item.role] || item.role}
+                  {item.phone ? ` · ${item.phone}` : ''}
                 </Text>
-                {item.phone ? (
-                  <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Call ${item.name || 'team member'}`}
-                    style={styles.phoneRow}
-                    onPress={() => { void Linking.openURL(`tel:${item.phone}`).catch(() => Alert.alert('Could not open phone', item.phone)); }}
-                  >
-                    <Ionicons name="call-outline" size={13} color={COLORS.accent} />
-                    <Text style={styles.phone}>{item.phone}</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <Text style={styles.noPhone}>No phone on file</Text>
+                {item.phone ? null : (
+                  <Text style={styles.noPhone} maxFontSizeMultiplier={MAX_FONT_SCALE}>No phone on file</Text>
                 )}
               </View>
+              {item.phone ? (
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Call ${item.name || 'team member'}`}
+                  style={styles.callBtn}
+                  activeOpacity={0.7}
+                  onPress={() => { void Linking.openURL(`tel:${item.phone}`).catch(() => Alert.alert('Could not open phone', item.phone)); }}
+                >
+                  <Ionicons name="call-outline" size={20} color={COLORS.textPrimary} />
+                </TouchableOpacity>
+              ) : null}
             </View>
           )}
         />
@@ -152,88 +157,86 @@ export default function AdminCrewScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  filters: { paddingHorizontal: 16, marginBottom: 12 },
-  search: { borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, minHeight: 48, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, color: COLORS.textPrimary, backgroundColor: COLORS.bgInput, fontFamily: FONTS.body },
+  filters: { paddingHorizontal: 20, marginBottom: 16 },
+  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, borderRadius: RADIUS.md, paddingHorizontal: 14, backgroundColor: COLORS.bgInput },
+  search: { flex: 1, paddingVertical: 14, fontSize: 16, color: COLORS.textPrimary, fontFamily: FONTS.body },
   roles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 12 },
-  roleChip: { borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 44, justifyContent: 'center' },
-  roleChipActive: { borderColor: COLORS.accent, backgroundColor: COLORS.accentMuted },
-  roleChipText: { color: COLORS.textSecondary, fontFamily: FONTS.bodyMedium, fontSize: 13 },
-  roleChipTextActive: { color: COLORS.accent },
+  roleChip: { borderRadius: RADIUS.full, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', backgroundColor: COLORS.bgCard, borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.border },
+  roleChipActive: { backgroundColor: COLORS.textPrimary, borderColor: COLORS.textPrimary },
+  roleChipText: { color: COLORS.textSecondary, fontFamily: FONTS.bodyMedium, fontSize: 14 },
+  roleChipTextActive: { color: COLORS.bg, fontFamily: FONTS.bodySemiBold },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  list: { paddingHorizontal: 16, paddingBottom: 110 },
+  list: { paddingHorizontal: 20, paddingBottom: 110 },
   card: {
     flexDirection: 'row',
-    gap: 12,
+    alignItems: 'center',
+    gap: 14,
+    minHeight: 72,
     backgroundColor: COLORS.bgCard,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    padding: 14,
-    marginBottom: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 12,
   },
   avatar: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: COLORS.accentBg,
-    borderWidth: 1,
-    borderColor: COLORS.borderAccent,
+    backgroundColor: COLORS.bgElevated,
     alignItems: 'center',
     justifyContent: 'center',
   },
   initials: {
-    fontSize: 14,
+    fontSize: 15,
     fontFamily: FONTS.headingMedium,
-    color: COLORS.accent,
+    color: COLORS.textPrimary,
   },
   name: {
     fontSize: 16,
-    fontFamily: FONTS.headingMedium,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
   },
   role: {
     marginTop: 2,
-    fontSize: 12,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.accent,
-  },
-  phoneRow: {
-    minHeight: 44,
-    paddingVertical: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  phone: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: FONTS.body,
-    color: COLORS.accent,
+    color: COLORS.textSecondary,
+  },
+  callBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   noPhone: {
-    marginTop: 6,
-    fontSize: 12,
+    marginTop: 2,
+    fontSize: 13,
     fontFamily: FONTS.body,
     color: COLORS.textTertiary,
   },
   footerNote: {
     marginTop: 8,
     marginBottom: 20,
-    fontSize: 12,
+    fontSize: 13.5,
     fontFamily: FONTS.body,
-    color: COLORS.textTertiary,
+    color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 20,
   },
   errorBox: {
-    marginHorizontal: 16,
-    marginBottom: 10,
+    marginHorizontal: 20,
+    marginBottom: 12,
     backgroundColor: COLORS.errorBg,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: RADIUS.md,
+    padding: 14,
   },
   errorText: {
     color: COLORS.error,
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: FONTS.body,
   },
 });

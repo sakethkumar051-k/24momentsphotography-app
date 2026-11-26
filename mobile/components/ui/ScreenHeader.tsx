@@ -29,8 +29,8 @@ export default function ScreenHeader({
           >
             <Ionicons
               name="chevron-back"
-              size={24}
-              color={COLORS.accent}
+              size={22}
+              color={COLORS.textPrimary}
             />
           </TouchableOpacity>
         )}
@@ -66,23 +66,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.md,
+    minHeight: 60,
   },
   leftSection: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
   },
+  // A round, easy-to-hit back button instead of a bare chevron.
   backButton: {
     marginRight: SPACING.md,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   titleContainer: {
     flex: 1,
   },
   title: {
-    fontSize: 22,
-    fontFamily: FONTS.heading,
+    fontSize: 21,
+    fontFamily: FONTS.headingMedium,
     color: COLORS.textPrimary,
+    letterSpacing: -0.2,
   },
   subtitle: {
     fontSize: 14,

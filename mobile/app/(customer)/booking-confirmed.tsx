@@ -13,7 +13,8 @@ import Svg, { Path } from 'react-native-svg';
 
 import { GoldButton, OutlineButton, ServiceTypeIcon } from '../../components/ui';
 import { StaggerFadeIn } from '../../components/auth/AuthEntrance';
-import { COLORS, FONTS, SERVICE_TYPE_LABELS } from '../../constants';
+import DetailRow from '../../components/ui/DetailRow';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS, SERVICE_TYPE_LABELS } from '../../constants';
 import type { ServiceType } from '../../types';
 
 const SERVICE_TYPES_LIST: ServiceType[] = [
@@ -46,8 +47,6 @@ export default function BookingConfirmedScreen() {
 
   const circleScale = useRef(new Animated.Value(0)).current;
   const strokeOffset = useRef(new Animated.Value(60)).current;
-  const glowOpacity = useRef(new Animated.Value(0)).current;
-  const glowScale = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     Animated.spring(circleScale, {
@@ -67,29 +66,7 @@ export default function BookingConfirmedScreen() {
       }),
     ]).start();
 
-    Animated.sequence([
-      Animated.delay(800),
-      Animated.timing(glowOpacity, {
-        toValue: 0.4,
-        duration: 400,
-        useNativeDriver: true,
-      }),
-      Animated.timing(glowOpacity, {
-        toValue: 0,
-        duration: 800,
-        useNativeDriver: true,
-      }),
-    ]).start();
-
-    Animated.sequence([
-      Animated.delay(800),
-      Animated.timing(glowScale, {
-        toValue: 1.3,
-        duration: 800,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [circleScale, strokeOffset, glowOpacity, glowScale]);
+  }, [circleScale, strokeOffset]);
 
   const formattedBookingId = params.bookingId
     ? params.bookingId.substring(0, 8).toUpperCase()
@@ -114,95 +91,85 @@ export default function BookingConfirmedScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.topSection}>
-            <View style={styles.successIconContainer}>
-              <Animated.View
-                style={[
-                  styles.glowCircle,
-                  {
-                    opacity: glowOpacity,
-                    transform: [{ scale: glowScale }],
-                  },
-                ]}
-              />
-              <Animated.View
-                style={[styles.circle, { transform: [{ scale: circleScale }] }]}
-              >
-                <Svg width={40} height={40} viewBox="0 0 24 24" fill="none">
-                  <AnimatedPath
-                    d="M5 12l5 5L20 7"
-                    stroke={COLORS.accent}
-                    strokeWidth={3}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeDasharray={60}
-                    strokeDashoffset={strokeOffset}
-                  />
-                </Svg>
-              </Animated.View>
-            </View>
+            <Animated.View
+              style={[styles.circle, { transform: [{ scale: circleScale }] }]}
+            >
+              <Svg width={36} height={36} viewBox="0 0 24 24" fill="none">
+                <AnimatedPath
+                  d="M5 12l5 5L20 7"
+                  stroke={COLORS.accent}
+                  strokeWidth={2.6}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeDasharray={60}
+                  strokeDashoffset={strokeOffset}
+                />
+              </Svg>
+            </Animated.View>
 
-            <StaggerFadeIn delay={300} duration={500} offsetY={12}>
-              <Text style={styles.title}>Request received</Text>
+            <StaggerFadeIn delay={250} duration={420} offsetY={10}>
+              <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                Request received
+              </Text>
             </StaggerFadeIn>
 
-            <StaggerFadeIn delay={400} duration={500} offsetY={12}>
-              <Text style={styles.subtitle}>
+            <StaggerFadeIn delay={320} duration={420} offsetY={10}>
+              <Text style={styles.subtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>
                 We'll send your price within 24 hours. You can follow every step from this booking.
               </Text>
             </StaggerFadeIn>
           </View>
 
-          <StaggerFadeIn delay={500} duration={480} offsetY={18} style={styles.referenceCard}>
-            <Text style={styles.referenceLabel}>BOOKING REFERENCE</Text>
-            <Text style={styles.referenceId}>{formattedBookingId ? `#${formattedBookingId}` : 'Not available'}</Text>
-
-            <View style={styles.divider} />
-
-            <View style={styles.referenceRow}>
-              <View style={styles.referenceIconWrap}>
+          <StaggerFadeIn delay={420} duration={420} offsetY={14} style={styles.card}>
+            <View style={styles.cardHead}>
+              <View style={styles.iconTile}>
                 <ServiceTypeIcon type={serviceType} size={22} />
               </View>
-              <Text style={styles.referenceDetails}>
-                {SERVICE_TYPE_LABELS[serviceType]} · {dateString}
-              </Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cardTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                  {SERVICE_TYPE_LABELS[serviceType]}
+                </Text>
+                <Text style={styles.cardSub} maxFontSizeMultiplier={MAX_FONT_SCALE}>{dateString}</Text>
+              </View>
+              <View style={styles.chip}>
+                <Text style={styles.chipText} maxFontSizeMultiplier={MAX_FONT_SCALE}>Sent</Text>
+              </View>
             </View>
-
-            <View style={styles.infoPill}>
-              <Text style={styles.infoPillText}>Enquiry submitted · price within 24 hours</Text>
-            </View>
+            <DetailRow
+              label="Booking reference"
+              value={formattedBookingId ? `#${formattedBookingId}` : 'Not available'}
+            />
+            <DetailRow label="Price" value="Within 24 hours" />
           </StaggerFadeIn>
 
-          <StaggerFadeIn delay={700} duration={480} offsetY={18} style={styles.stepsSection}>
-            <Text style={styles.stepsTitle}>What happens next?</Text>
-
-            <View style={styles.stepItem}>
-              <View style={styles.stepCircle}>
-                <Text style={styles.stepNumber}>1</Text>
-              </View>
-              <View style={styles.stepTextContainer}>
-                <Text style={styles.stepHeading}>Studio reviews your request</Text>
-                <Text style={styles.stepDescription}>We check availability for your date</Text>
-              </View>
-            </View>
-
-            <View style={styles.stepItem}>
-              <View style={styles.stepCircle}>
-                <Text style={styles.stepNumber}>2</Text>
-              </View>
-              <View style={styles.stepTextContainer}>
-                <Text style={styles.stepHeading}>Review your quotation</Text>
-                <Text style={styles.stepDescription}>Accept the price and arrange the advance with the studio</Text>
-              </View>
-            </View>
-
-            <View style={styles.stepItem}>
-              <View style={styles.stepCircle}>
-                <Text style={styles.stepNumber}>3</Text>
-              </View>
-              <View style={styles.stepTextContainer}>
-                <Text style={styles.stepHeading}>Get ready for your shoot</Text>
-                <Text style={styles.stepDescription}>After confirmation, your crew and shoot updates appear in the app</Text>
-              </View>
+          <StaggerFadeIn delay={520} duration={420} offsetY={14}>
+            <Text style={styles.stepsTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              What happens next
+            </Text>
+            <View style={styles.card}>
+              {[
+                ['Studio reviews your request', 'We check availability for your date'],
+                ['Review your quotation', 'Accept the price and arrange the advance with the studio'],
+                ['Get ready for your shoot', 'After confirmation, your crew and shoot updates appear in the app'],
+              ].map(([heading, description], index) => (
+                <View
+                  key={heading}
+                  style={[styles.stepItem, index > 0 && styles.stepDivider]}
+                >
+                  <View style={[styles.stepCircle, index === 0 && styles.stepCircleCurrent]}>
+                    <Text
+                      style={[styles.stepNumber, index === 0 && styles.stepNumberCurrent]}
+                      maxFontSizeMultiplier={MAX_FONT_SCALE}
+                    >
+                      {index + 1}
+                    </Text>
+                  </View>
+                  <View style={styles.stepTextContainer}>
+                    <Text style={styles.stepHeading} maxFontSizeMultiplier={MAX_FONT_SCALE}>{heading}</Text>
+                    <Text style={styles.stepDescription} maxFontSizeMultiplier={MAX_FONT_SCALE}>{description}</Text>
+                  </View>
+                </View>
+              ))}
             </View>
           </StaggerFadeIn>
         </ScrollView>
@@ -217,7 +184,7 @@ export default function BookingConfirmedScreen() {
             }
           />
           <OutlineButton
-            title="Back to Home"
+            title="Back to home"
             onPress={() => router.replace('/(customer)')}
           />
         </View>
@@ -233,151 +200,131 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingTop: 28,
+    paddingTop: 32,
     paddingBottom: 24,
   },
   topSection: {
     alignItems: 'center',
-    paddingTop: 28,
+    paddingTop: 16,
     marginBottom: 28,
   },
-  successIconContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 24,
-    width: 100,
-    height: 100,
-  },
-  glowCircle: {
-    position: 'absolute',
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: 'rgba(201,168,76,0.35)',
-  },
   circle: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    borderWidth: 2,
-    borderColor: COLORS.accent,
-    backgroundColor: COLORS.bg,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: COLORS.accentBg,
     justifyContent: 'center',
     alignItems: 'center',
+    marginBottom: 22,
   },
   title: {
-    fontSize: 26,
+    fontSize: 28,
     fontFamily: FONTS.heading,
+    letterSpacing: -0.5,
     color: COLORS.textPrimary,
-    marginBottom: 12,
+    marginBottom: 8,
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: 15.5,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
     textAlign: 'center',
     lineHeight: 22,
-    maxWidth: 280,
+    maxWidth: 310,
   },
-  referenceCard: {
+  card: {
     backgroundColor: COLORS.bgCard,
-    borderRadius: 20,
-    padding: 20,
-    marginBottom: 32,
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.28)',
+    borderRadius: RADIUS.lg,
+    paddingHorizontal: 18,
+    paddingVertical: 6,
+    marginBottom: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
   },
-  referenceLabel: {
-    fontSize: 10,
-    fontFamily: FONTS.headingMedium,
-    color: COLORS.textSecondary,
-    letterSpacing: 2,
-    marginBottom: 6,
-  },
-  referenceId: {
-    fontSize: 28,
-    fontFamily: FONTS.heading,
-    color: COLORS.accent,
-    marginBottom: 16,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: 'rgba(184,150,12,0.15)',
-    marginBottom: 16,
-  },
-  referenceRow: {
+  cardHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 20,
+    gap: 14,
+    paddingVertical: 12,
   },
-  referenceIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: 'rgba(201,168,76,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.25)',
+  iconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  referenceDetails: {
-    marginLeft: 12,
-    flex: 1,
-    fontSize: 14,
-    fontFamily: FONTS.bodyMedium,
+  cardTitle: {
+    fontSize: 16,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
   },
-  infoPill: {
-    backgroundColor: 'rgba(184,150,12,0.10)',
-    borderRadius: 99,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    alignSelf: 'flex-start',
-  },
-  infoPillText: {
-    fontSize: 12,
+  cardSub: {
+    marginTop: 2,
+    fontSize: 14,
     fontFamily: FONTS.body,
-    color: COLORS.accent,
+    color: COLORS.textSecondary,
   },
-  stepsSection: {
-    marginBottom: 8,
+  chip: {
+    borderRadius: 9999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    backgroundColor: COLORS.statusPendingBg,
+  },
+  chipText: {
+    fontSize: 12.5,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.statusPending,
   },
   stepsTitle: {
-    fontSize: 16,
+    fontSize: 18,
     fontFamily: FONTS.headingMedium,
     color: COLORS.textPrimary,
-    marginBottom: 20,
+    marginBottom: 12,
   },
   stepItem: {
     flexDirection: 'row',
-    marginBottom: 16,
+    alignItems: 'flex-start',
+    paddingVertical: 14,
+  },
+  stepDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
   stepCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: COLORS.accent,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: COLORS.bgElevated,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 16,
+    marginRight: 14,
+  },
+  stepCircleCurrent: {
+    backgroundColor: COLORS.accent,
   },
   stepNumber: {
     fontSize: 14,
-    fontFamily: FONTS.heading,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.textSecondary,
+  },
+  stepNumberCurrent: {
     color: COLORS.bg,
   },
   stepTextContainer: {
     flex: 1,
   },
   stepHeading: {
-    fontSize: 15,
-    fontFamily: FONTS.headingMedium,
+    fontSize: 16,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
-    marginBottom: 4,
+    marginBottom: 3,
   },
   stepDescription: {
-    fontSize: 13,
+    fontSize: 14.5,
+    lineHeight: 20,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
@@ -387,7 +334,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     gap: 10,
     backgroundColor: COLORS.bg,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: COLORS.border,
   },
 });

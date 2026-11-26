@@ -5,27 +5,27 @@ export const COLORS = {
   // the design pass: slightly darker bg, subtler hairlines, warm ivory text
   // instead of pure white.
   bg: '#0A0A0B',
-  bgCard: '#121214',
-  bgElevated: '#17171B',
-  bgElevatedHi: '#1C1C22',
-  bgInput: '#15151A',
+  bgCard: '#141417',
+  bgElevated: '#1B1B1F',
+  bgElevatedHi: '#232328',
+  bgInput: '#1B1B1F',
   bgOverlay: 'rgba(0,0,0,0.7)',
 
   // Brand (Gold) — muted, used sparingly
   accent: '#C9A84C',
   accentLight: '#E8C97A',
   accentDark: '#7A6428',
-  accentBg: 'rgba(201,168,76,0.10)',
+  accentBg: 'rgba(201,168,76,0.14)',
   accentBgSofter: 'rgba(201,168,76,0.05)',
 
   // Text — warm ivory, not pure white
   textPrimary: '#F5F2EA',
-  textSecondary: '#8A8A95',
-  textTertiary: '#55555F',
+  textSecondary: '#9D9BA4',
+  textTertiary: '#65646D',
   textAccent: '#C9A84C',
 
   // Borders — hairlines + slightly stronger variant
-  border: 'rgba(255,255,255,0.06)',
+  border: 'rgba(255,255,255,0.07)',
   borderStrong: 'rgba(255,255,255,0.12)',
   borderLight: 'rgba(255,255,255,0.04)',
 
@@ -61,16 +61,16 @@ export const COLORS = {
   // Legacy aliases — kept so existing call-sites compile; values updated.
   primary: '#0A0A0B',
   secondary: '#121214',
-  card: '#121214',
-  cardElevated: '#17171B',
+  card: '#141417',
+  cardElevated: '#1B1B1F',
   accentDim: '#7A6428',
   accentMuted: 'rgba(201,168,76,0.10)',
   gold: '#C9A84C',
   goldHover: '#E8C97A',
-  textMuted: '#55555F',
+  textMuted: '#65646D',
   borderSubtle: 'rgba(255,255,255,0.06)',
   borderAccent: 'rgba(201,168,76,0.22)',
-  inputBg: '#15151A',
+  inputBg: '#1B1B1F',
   inputBorder: 'rgba(255,255,255,0.08)',
   inputFocusBorder: 'rgba(201,168,76,0.4)',
   overlay: 'rgba(0,0,0,0.7)',
@@ -89,9 +89,11 @@ export const FONTS = {
   // Editorial serif used sparingly on premium moments (welcome line,
   // wedding hero, big-day countdown). Falls back to Outfit if Newsreader
   // hasn't loaded yet, then to system serif.
-  serif: 'Newsreader_500Medium',
-  serifItalic: 'Newsreader_500Medium_Italic',
-  serifBold: 'Newsreader_600SemiBold',
+  // The old editorial serif read as dated on phones. These keys now map to
+  // the modern display face so every former serif moment matches the app.
+  serif: 'Outfit_600SemiBold',
+  serifItalic: 'Outfit_400Regular',
+  serifBold: 'Outfit_700Bold',
 };
 
 /**
@@ -133,27 +135,28 @@ export const SPACING = {
 };
 
 export const RADIUS = {
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
+  sm: 10,
+  md: 14,
+  lg: 20,
+  xl: 26,
   full: 9999,
 };
 
 export const SHADOWS = {
+  // Flat, modern surfaces: depth comes from tone, not heavy drop shadows.
   card: {
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 2,
   },
   accent: {
-    shadowColor: COLORS.gold,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 2,
   },
 };
 

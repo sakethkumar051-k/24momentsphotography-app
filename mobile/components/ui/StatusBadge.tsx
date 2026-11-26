@@ -7,6 +7,7 @@ import {
   PAYMENT_STATUS_COLORS,
   PAYMENT_STATUS_LABELS,
   FONTS,
+  MAX_FONT_SCALE,
 } from '../../constants';
 
 type StatusValue = BookingStatus | PaymentStatus;
@@ -22,6 +23,8 @@ const BOOKING_STATUSES: BookingStatus[] = [
   'in_progress',
   'completed',
   'delivered',
+  'declined',
+  'cancelled',
 ];
 
 function isBookingStatus(status: StatusValue): status is BookingStatus {
@@ -43,31 +46,27 @@ function getStatusLabel(status: StatusValue): string {
 }
 
 export default function StatusBadge({ status, size = 'md' }: StatusBadgeProps) {
-  const color = getStatusColor(status);
-  const label = getStatusLabel(status);
+  const color = getStatusColor(status) ?? '#9D9BA4';
+  const label = getStatusLabel(status) ?? String(status);
   const isSm = size === 'sm';
 
+  // Pill with a tonal background and a readable, sentence-case label.
   return (
     <View
+      accessibilityLabel={`Status: ${label}`}
       style={[
         styles.badge,
         {
-          backgroundColor: `${color}14`,
-          paddingHorizontal: isSm ? 8 : 10,
-          paddingVertical: isSm ? 3 : 5,
+          backgroundColor: `${color}24`,
+          paddingHorizontal: isSm ? 10 : 12,
+          paddingVertical: isSm ? 4 : 6,
         },
       ]}
     >
-      <View style={[styles.dot, { backgroundColor: color }]} />
       <Text
-        style={[
-          styles.label,
-          {
-            color,
-            fontSize: isSm ? 11 : 12,
-            fontFamily: FONTS.bodyMedium,
-          },
-        ]}
+        numberOfLines={1}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+        style={[styles.label, { color, fontSize: isSm ? 12.5 : 13 }]}
       >
         {label}
       </Text>
@@ -81,14 +80,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
     borderRadius: 9999,
-    gap: 6,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
   },
   label: {
-    letterSpacing: 0.2,
+    fontFamily: FONTS.bodySemiBold,
   },
 });

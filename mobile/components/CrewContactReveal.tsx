@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { callFn } from '../lib/callFn';
-import { COLORS, FONTS } from '../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS } from '../constants';
 
 interface CrewContact {
   uid: string;
@@ -28,7 +28,7 @@ const ROLE_LABELS: Record<string, string> = {
   photographer: 'Photographer',
   videographer: 'Videographer',
   editor: 'Editor',
-  team_lead: 'Team Lead',
+  team_lead: 'Team lead',
 };
 
 interface Props {
@@ -67,28 +67,37 @@ export default function CrewContactReveal({ target }: Props) {
 
   if (contacts === null) {
     return (
-      <TouchableOpacity
-        onPress={reveal}
-        disabled={loading}
-        activeOpacity={0.85}
-        style={styles.revealBtn}
-      >
-        {loading ? (
-          <ActivityIndicator size="small" color={COLORS.accent} />
-        ) : (
-          <Ionicons name="eye-outline" size={14} color={COLORS.accent} />
+      <View>
+        <TouchableOpacity
+          onPress={reveal}
+          disabled={loading}
+          activeOpacity={0.85}
+          style={styles.revealBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Show crew contact"
+          accessibilityState={{ disabled: loading, busy: loading }}
+        >
+          {loading ? (
+            <ActivityIndicator size="small" color={COLORS.textPrimary} />
+          ) : (
+            <Ionicons name="call-outline" size={18} color={COLORS.textPrimary} />
+          )}
+          <Text style={styles.revealText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            {loading ? 'Loading…' : 'Show crew contact'}
+          </Text>
+        </TouchableOpacity>
+        {error && (
+          <Text style={styles.errorText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            {error}
+          </Text>
         )}
-        <Text style={styles.revealText}>
-          {loading ? 'Revealing…' : 'Reveal crew contact'}
-        </Text>
-        {error && <Text style={styles.errorText}>{error}</Text>}
-      </TouchableOpacity>
+      </View>
     );
   }
 
   if (contacts.length === 0) {
     return (
-      <Text style={styles.emptyText}>
+      <Text style={styles.emptyText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
         Crew contact will appear here once your team is assigned.
       </Text>
     );
@@ -99,15 +108,15 @@ export default function CrewContactReveal({ target }: Props) {
       {contacts.map((c) => (
         <View key={c.uid} style={styles.row}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
+            <Text style={styles.avatarText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
               {(c.name?.[0] ?? 'C').toUpperCase()}
             </Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.name}>{c.name}</Text>
-            <Text style={styles.role}>{ROLE_LABELS[c.role] ?? c.role}</Text>
+            <Text style={styles.name} maxFontSizeMultiplier={MAX_FONT_SCALE}>{c.name}</Text>
+            <Text style={styles.role} maxFontSizeMultiplier={MAX_FONT_SCALE}>{ROLE_LABELS[c.role] ?? c.role}</Text>
             {!!c.phone && (
-              <Text style={styles.role} selectable>
+              <Text style={styles.role} selectable maxFontSizeMultiplier={MAX_FONT_SCALE}>
                 {c.phone}
               </Text>
             )}
@@ -125,7 +134,7 @@ export default function CrewContactReveal({ target }: Props) {
                 style={styles.iconBtn}
                 activeOpacity={0.85}
               >
-                <Ionicons name="call" size={16} color={COLORS.accent} />
+                <Ionicons name="call" size={20} color={COLORS.accent} />
               </TouchableOpacity>
             )}
           </View>
@@ -139,60 +148,59 @@ const styles = StyleSheet.create({
   revealBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.3)',
-    backgroundColor: 'rgba(201,168,76,0.06)',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 48,
+    paddingHorizontal: 18,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.bgElevated,
     alignSelf: 'flex-start',
   },
   revealText: {
-    fontSize: 12,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.accent,
+    fontSize: 15,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.textPrimary,
   },
   errorText: {
-    marginLeft: 8,
-    fontSize: 11,
+    marginTop: 8,
+    fontSize: 14,
     fontFamily: FONTS.body,
-    color: '#EF4444',
+    color: COLORS.error,
   },
   emptyText: {
-    fontSize: 12,
+    fontSize: 14.5,
+    lineHeight: 21,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-    fontStyle: 'italic',
   },
-  list: { gap: 10 },
+  list: { gap: 4 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     paddingVertical: 8,
   },
   avatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(201,168,76,0.18)',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.bgElevated,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
-    color: COLORS.accent,
+    color: COLORS.textPrimary,
     fontFamily: FONTS.bodySemiBold,
-    fontSize: 14,
+    fontSize: 15,
   },
   name: {
-    fontSize: 13,
-    fontFamily: FONTS.bodyMedium,
+    fontSize: 15.5,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
   },
   role: {
-    marginTop: 1,
-    fontSize: 11,
+    marginTop: 2,
+    fontSize: 13.5,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
@@ -201,13 +209,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.35)',
-    backgroundColor: 'rgba(201,168,76,0.08)',
+    backgroundColor: COLORS.accentBg,
   },
 });

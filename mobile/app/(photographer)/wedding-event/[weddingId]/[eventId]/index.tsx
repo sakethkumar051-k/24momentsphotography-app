@@ -248,7 +248,7 @@ export default function WeddingEventJobScreen() {
   async function completeJob() {
     if (!event || !weddingId || !eventId || !userDoc || actionBusy.current) return;
     const hours = parseWorkHours(hoursWorked);
-    if (hours === null) { Alert.alert('Invalid hours', 'Enter hours between 0.5 and 24.'); return; }
+    if (hours === null) { Alert.alert('Check the hours', 'Enter hours between 0.5 and 24.'); return; }
     if (!workLogId) { Alert.alert('No active session', 'Restore or start your work session before recording your hours.'); return; }
     actionBusy.current = true;
     setActionLoading(true);
@@ -278,9 +278,12 @@ export default function WeddingEventJobScreen() {
   }
 
   if (!event || loadError) return <SafeAreaView style={styles.center}>
-    <Text style={{ color: COLORS.textPrimary, textAlign: 'center', padding: 24 }}>{loadError || 'Event unavailable.'}</Text>
-    <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} />
-    <OutlineButton title="Go back" onPress={() => router.back()} style={{ marginTop: 12 }} />
+    <View style={styles.stateIcon}><Ionicons name="cloud-offline-outline" size={26} color={COLORS.textSecondary} /></View>
+    <Text style={styles.stateTitle} maxFontSizeMultiplier={1.35}>{loadError || 'Event unavailable.'}</Text>
+    <View style={styles.stateActions}>
+      <GoldButton title="Try again" onPress={() => setRetry(value => value + 1)} />
+      <OutlineButton title="Go back" onPress={() => router.back()} />
+    </View>
   </SafeAreaView>;
 
   const eventDate = event.eventDate?.toDate?.() ?? null;
@@ -339,137 +342,145 @@ export default function WeddingEventJobScreen() {
     !!eventDate && eventDate.toDateString() === new Date().toDateString();
   const stageOptions = mySide ? crewStageOptions(event.status) : [];
 
+  const roleLabel = myRole === 'team_lead'
+    ? 'Team lead'
+    : myRole === 'videographer'
+      ? 'Videographer'
+      : myRole === 'photographer'
+        ? 'Photographer'
+        : 'On the team';
+  const statusColor = event.status === 'in_progress' || event.status === 'completed' || event.status === 'delivered'
+    ? COLORS.success
+    : COLORS.info;
+  const canStart = !!mySide && (event.status === 'team_assigned' || (event.status === 'in_progress' && !workLogId));
+  const canLog = !!mySide && !!workLogId && ['in_progress', 'completed', 'delivered'].includes(event.status);
+  const timeLine = `${eventDate ? formatDate(eventDate) : 'Date not set'}${event.startTime ? ` · ${event.startTime}${event.endTime ? `–${event.endTime}` : ''}` : ''}`;
+  const callCustomer = () => {
+    if (!customerPhone) return;
+    void Linking.openURL(`tel:${customerPhone}`).catch(() => Alert.alert('Could not open phone', customerPhone));
+  };
+  const logTitle = event.status === 'in_progress' ? 'Complete & log hours' : 'Log my hours';
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <ScreenHeader
-        title="Wedding Event"
+        title="Wedding event"
         onBack={() => router.back()}
       />
 
       {workLogId && event.status === 'in_progress' && locationOff && (
-        <View style={styles.locationOffBanner}>
-          <Ionicons name="location-outline" size={14} color="#F59E0B" />
-          <Text style={styles.locationOffText}>{LOCATION_OFF_NOTICE}</Text>
-          <TouchableOpacity onPress={openAppSettings} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.locationOffLink}>Open Settings</Text>
+        <View style={[styles.banner, { backgroundColor: COLORS.warningBg }]}>
+          <Ionicons name="location-outline" size={16} color={COLORS.warning} />
+          <Text style={[styles.bannerText, { color: COLORS.warning }]} maxFontSizeMultiplier={1.35}>{LOCATION_OFF_NOTICE}</Text>
+          <TouchableOpacity onPress={openAppSettings} accessibilityRole="button" hitSlop={12} style={styles.bannerLink}>
+            <Text style={styles.bannerLinkText} maxFontSizeMultiplier={1.35}>Open Settings</Text>
           </TouchableOpacity>
         </View>
       )}
       {workLogId && event.status === 'in_progress' && !locationOff && (
-        <View style={styles.gpsBanner}>
-          <Ionicons name="navigate" size={12} color="#10B981" />
-          <Text style={styles.gpsBannerText}>
+        <View style={[styles.banner, { backgroundColor: COLORS.successBg }]}>
+          <Ionicons name="navigate" size={14} color={COLORS.success} />
+          <Text style={[styles.bannerText, { color: COLORS.success }]} maxFontSizeMultiplier={1.35}>
             Location tracking is active while this event is in progress
           </Text>
         </View>
       )}
 
       <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.section}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <Ionicons name={iconName} size={20} color={COLORS.accent} />
-            <Text style={styles.eventName}>
-              {event.customLabel || WEDDING_EVENT_FULL_LABELS[event.eventType]}
-            </Text>
-            <View style={styles.statusPill}>
-              <Text style={styles.statusPillText}>
+        {/* Hero: what, who, when, where */}
+        <View style={[styles.card, styles.hero]}>
+          <View style={styles.heroTop}>
+            <View style={styles.heroIcon}>
+              <Ionicons name={iconName} size={22} color={COLORS.textPrimary} />
+            </View>
+            <View style={[styles.chip, { backgroundColor: `${statusColor}24` }]}>
+              <Text style={[styles.chipText, { color: statusColor }]} maxFontSizeMultiplier={1.2}>
                 {WEDDING_EVENT_STATUS_LABELS[event.status]}
               </Text>
             </View>
           </View>
-          <Text style={styles.couple}>
+          <Text style={styles.heroTitle} accessibilityRole="header" maxFontSizeMultiplier={1.35}>
+            {event.customLabel || WEDDING_EVENT_FULL_LABELS[event.eventType]}
+          </Text>
+          <Text style={styles.couple} maxFontSizeMultiplier={1.35}>
             {brideName ?? '—'} & {groomName ?? '—'}
           </Text>
 
           <View style={styles.row}>
-            <Ionicons name="calendar" size={14} color={COLORS.textSecondary} />
-            <Text style={styles.meta}>
-              {eventDate ? formatDate(eventDate) : 'Date not set'}{event.startTime ? ` · ${event.startTime}${event.endTime ? `–${event.endTime}` : ''}` : ''}
-            </Text>
+            <Ionicons name="time-outline" size={17} color={COLORS.textSecondary} />
+            <Text style={styles.meta} maxFontSizeMultiplier={1.35}>{timeLine}</Text>
           </View>
-          <TouchableOpacity style={styles.row} onPress={openMaps}>
-            <Ionicons name="location" size={14} color={COLORS.accent} />
-            <Text style={[styles.meta, { color: COLORS.accent }]}>
-              {event.location}
-            </Text>
-          </TouchableOpacity>
+          {event.location ? (
+            <View style={styles.row}>
+              <Ionicons name="location-outline" size={17} color={COLORS.textSecondary} />
+              <Text style={styles.meta} maxFontSizeMultiplier={1.35}>{event.location}</Text>
+            </View>
+          ) : null}
 
           {mySide && (
-            <View style={styles.myRole}>
-              <Text style={styles.myRoleSide}>
-                {mySide === 'bride' ? 'BRIDE SIDE' : 'GROOM SIDE'}
-              </Text>
-              <Text style={styles.myRoleRole}>
-                You are{' '}
-                {myRole === 'team_lead'
-                  ? 'Team Lead'
-                  : myRole === 'videographer'
-                    ? 'Videographer'
-                    : myRole === 'photographer'
-                      ? 'Photographer'
-                      : 'on the team'}
-              </Text>
+            <View style={styles.roleRow}>
+              <View style={styles.roleChip}>
+                <Text style={styles.roleChipText} maxFontSizeMultiplier={1.2}>{mySide === 'bride' ? 'Bride side' : 'Groom side'}</Text>
+              </View>
+              <View style={styles.roleChip}>
+                <Text style={styles.roleChipText} maxFontSizeMultiplier={1.2}>You: {roleLabel}</Text>
+              </View>
             </View>
           )}
+
+          {(event.location || customerPhone) ? (
+            <View style={styles.heroButtons}>
+              {event.location ? (
+                <OutlineButton title="Directions" icon="navigate-outline" onPress={openMaps} style={styles.heroButton} />
+              ) : null}
+              {customerPhone ? (
+                <OutlineButton title="Call" icon="call-outline" onPress={callCustomer} style={styles.heroButton} />
+              ) : null}
+            </View>
+          ) : null}
         </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>WHAT TO DO NEXT</Text>
-          {!mySide && (
-            <Text style={styles.helpText}>
+        {!mySide && (
+          <View style={styles.notice}>
+            <Ionicons name="information-circle-outline" size={20} color={COLORS.textSecondary} />
+            <Text style={styles.noticeText} maxFontSizeMultiplier={1.35}>
               You’re not on this function’s crew list, so you can’t start or complete it. Ask the studio if this looks wrong.
             </Text>
-          )}
-          {mySide && (event.status === 'team_assigned' || (event.status === 'in_progress' && !workLogId)) && (
-            <>
-              <GoldButton
-                title={event.status === 'in_progress' ? 'Start my work' : isToday ? 'Start Event' : 'Start Event (event is not today)'}
-                onPress={startJob}
-                loading={actionLoading || restoringSession}
-                disabled={!!sessionError}
-                icon="play"
-              />
-              {!isToday && (
-                <Text style={styles.helpText}>
-                  You can still start early, but this will mark the event
-                  in-progress immediately.
-                </Text>
-              )}
-            </>
-          )}
-          {sessionError && <View><Text style={styles.helpText}>{sessionError}</Text><OutlineButton title="Restore session" onPress={() => setRetry(value => value + 1)} /></View>}
-          {mySide && workLogId && ['in_progress', 'completed', 'delivered'].includes(event.status) && (
-            <OutlineButton
-              title={event.status === 'in_progress' ? "Complete event & log hours" : "Log my hours"}
-              onPress={() => setShowWorkModal(true)}
-              icon="checkmark"
-              disabled={actionLoading || restoringSession || !!sessionError}
-              style={{ borderColor: '#10B981' }}
-              textStyle={{ color: '#10B981' }}
-              iconColor="#10B981"
-            />
-          )}
-          {event.status === 'completed' && (
-            <View style={styles.completedNotice}>
-              <Ionicons
-                name="checkmark-circle"
-                size={18}
-                color="#10B981"
-              />
-              <Text style={styles.completedText}>
-                Event complete — thanks!
-              </Text>
-            </View>
-          )}
-          {event.status === 'scheduled' && (
-            <Text style={styles.helpText}>
+          </View>
+        )}
+        {canStart && !isToday && (
+          <View style={styles.notice}>
+            <Ionicons name="calendar-outline" size={20} color={COLORS.textSecondary} />
+            <Text style={styles.noticeText} maxFontSizeMultiplier={1.35}>
+              This event is not today. You can still start early, but it will be marked in progress straight away.
+            </Text>
+          </View>
+        )}
+        {sessionError && (
+          <View style={[styles.notice, { backgroundColor: COLORS.errorBg, flexDirection: 'column', alignItems: 'stretch' }]}>
+            <Text style={[styles.noticeText, { color: COLORS.error }]} maxFontSizeMultiplier={1.35}>{sessionError}</Text>
+            <OutlineButton title="Restore session" onPress={() => setRetry(value => value + 1)} />
+          </View>
+        )}
+        {event.status === 'completed' && (
+          <View style={[styles.notice, { backgroundColor: COLORS.successBg }]}>
+            <Ionicons name="checkmark-circle" size={20} color={COLORS.success} />
+            <Text style={[styles.noticeText, { color: COLORS.success }]} maxFontSizeMultiplier={1.35}>
+              Event complete — thanks!
+            </Text>
+          </View>
+        )}
+        {event.status === 'scheduled' && (
+          <View style={styles.notice}>
+            <Ionicons name="people-outline" size={20} color={COLORS.textSecondary} />
+            <Text style={styles.noticeText} maxFontSizeMultiplier={1.35}>
               Team is being finalized by the studio.
             </Text>
-          )}
-        </View>
+          </View>
+        )}
 
         {stageOptions.length > 0 && (
-          <View style={{ marginBottom: 12 }}>
+          <View style={styles.block}>
             <ProgressStageControl
               progress={event.progress}
               target={{
@@ -480,79 +491,134 @@ export default function WeddingEventJobScreen() {
               allowedStages={stageOptions}
               hint={event.status === 'completed'
                 ? 'Record the data hand-off here. Editing and delivery are updated by the studio.'
-                : 'Use “Complete event & log hours” when the function is finished.'}
+                : 'Use “Complete & log hours” when the function is finished.'}
             />
           </View>
         )}
 
-        <View style={{ marginBottom: 16 }}>
-          <OutlineButton
-            title="Crew chat"
-            icon="chatbubbles-outline"
-            onPress={() =>
-              router.push(
-                `/(photographer)/wedding-event/${weddingId}/${eventId}/chat` as never,
-              )
-            }
-          />
-        </View>
+        <TouchableOpacity
+          style={[styles.card, styles.linkRow, styles.block]}
+          onPress={() =>
+            router.push(
+              `/(photographer)/wedding-event/${weddingId}/${eventId}/chat` as never,
+            )
+          }
+          accessibilityRole="button"
+          accessibilityLabel="Crew chat"
+          activeOpacity={0.8}
+        >
+          <View style={styles.tile}>
+            <Ionicons name="chatbubbles-outline" size={20} color={COLORS.textPrimary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.linkTitle} maxFontSizeMultiplier={1.35}>Crew chat</Text>
+            <Text style={styles.linkSub} maxFontSizeMultiplier={1.35}>Talk to your team and the studio</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
+        </TouchableOpacity>
 
         {sideData && (
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>YOUR TEAM</Text>
-            {sideData.teamLeadName && (
-              <TeamRow
-                role="Team Lead"
-                name={sideData.teamLeadName}
-                isSelf={sideData.teamLeadId === uid}
-                accent
-              />
-            )}
-            {sideData.photographerNames.map((n, i) => (
-              <TeamRow
-                key={`p-${i}`}
-                role="Photographer"
-                name={n}
-                isSelf={sideData.photographerIds[i] === uid}
-              />
-            ))}
-            {sideData.videographerNames.map((n, i) => (
-              <TeamRow
-                key={`v-${i}`}
-                role="Videographer"
-                name={n}
-                isSelf={sideData.videographerIds[i] === uid}
-              />
-            ))}
+          <View style={styles.block}>
+            <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={1.35}>Your team</Text>
+            <View style={[styles.card, styles.listCard]}>
+              {sideData.teamLeadName && (
+                <TeamRow
+                  role="Team lead"
+                  name={sideData.teamLeadName}
+                  isSelf={sideData.teamLeadId === uid}
+                  first
+                />
+              )}
+              {sideData.photographerNames.map((n, i) => (
+                <TeamRow
+                  key={`p-${i}`}
+                  role="Photographer"
+                  name={n}
+                  isSelf={sideData.photographerIds[i] === uid}
+                  first={!sideData.teamLeadName && i === 0}
+                />
+              ))}
+              {sideData.videographerNames.map((n, i) => (
+                <TeamRow
+                  key={`v-${i}`}
+                  role="Videographer"
+                  name={n}
+                  isSelf={sideData.videographerIds[i] === uid}
+                  first={!sideData.teamLeadName && !sideData.photographerNames.length && i === 0}
+                />
+              ))}
+            </View>
           </View>
         )}
 
-        {(customerName || customerPhone) && <View style={styles.section}>
-          <Text style={styles.sectionLabel}>CUSTOMER</Text>
-          {customerName && (
-            <Text style={styles.eventName}>{customerName}</Text>
-          )}
-          {customerPhone && (
-            <TouchableOpacity
-              onPress={() => { void Linking.openURL(`tel:${customerPhone}`).catch(() => Alert.alert('Could not open phone', customerPhone)); }}
-              style={[styles.row, { marginTop: 6 }]}
-            >
-              <Ionicons name="call" size={14} color={COLORS.accent} />
-              <Text style={[styles.meta, { color: COLORS.accent }]}>
-                {customerPhone}
-              </Text>
-            </TouchableOpacity>
-          )}
+        {(customerName || customerPhone) && <View style={styles.block}>
+          <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={1.35}>Customer</Text>
+          <View style={[styles.card, styles.listCard]}>
+            {customerName && (
+              <View style={styles.kvRow}>
+                <Text style={styles.kvLabel} maxFontSizeMultiplier={1.35}>Name</Text>
+                <Text style={styles.kvValue} maxFontSizeMultiplier={1.35}>{customerName}</Text>
+              </View>
+            )}
+            {customerPhone && (
+              <TouchableOpacity
+                onPress={callCustomer}
+                style={[styles.kvRow, customerName ? styles.divider : null]}
+                accessibilityRole="button"
+                accessibilityLabel={`Call ${customerName ?? 'customer'}`}
+              >
+                <Text style={styles.kvLabel} maxFontSizeMultiplier={1.35}>Phone</Text>
+                <Text style={[styles.kvValue, { color: COLORS.accent }]} maxFontSizeMultiplier={1.35}>
+                  {customerPhone}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>}
       </ScrollView>
+
+      {(canStart || canLog) && (
+        <View style={styles.footer}>
+          {canStart && (
+            <GoldButton
+              title={event.status === 'in_progress' ? 'Start my work' : 'Start event'}
+              onPress={startJob}
+              loading={actionLoading || restoringSession}
+              disabled={!!sessionError}
+              icon="play"
+              size="lg"
+            />
+          )}
+          {canLog && (canStart ? (
+            <OutlineButton
+              title={logTitle}
+              onPress={() => setShowWorkModal(true)}
+              icon="checkmark"
+              disabled={actionLoading || restoringSession || !!sessionError}
+            />
+          ) : (
+            <GoldButton
+              title={logTitle}
+              onPress={() => setShowWorkModal(true)}
+              icon="checkmark"
+              disabled={actionLoading || restoringSession || !!sessionError}
+              size="lg"
+            />
+          ))}
+        </View>
+      )}
+
       <Modal visible={showWorkModal} transparent animationType="slide" onRequestClose={() => { if (!actionBusy.current) setShowWorkModal(false); }}>
-        <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.65)' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <SafeAreaView style={{ backgroundColor: COLORS.bgCard, padding: 24, borderTopLeftRadius: 24, borderTopRightRadius: 24 }}>
-            <Text style={styles.eventName}>Record your work</Text>
-            <Text style={styles.helpText}>Enter your hours before completing the event. Other crew members can still record their own hours.</Text>
-            <TextInput accessibilityLabel="Hours worked" placeholder="Hours (0.5 to 24)" placeholderTextColor={COLORS.textSecondary} value={hoursWorked} onChangeText={setHoursWorked} keyboardType="decimal-pad" editable={!actionLoading} style={{ color: COLORS.textPrimary, padding: 14, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, marginVertical: 12 }} />
-            <TextInput accessibilityLabel="Work notes" placeholder="Work notes (optional)" placeholderTextColor={COLORS.textSecondary} value={workNotes} onChangeText={setWorkNotes} maxLength={2000} editable={!actionLoading} multiline style={{ color: COLORS.textPrimary, padding: 14, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, minHeight: 80, marginBottom: 16 }} />
-            <GoldButton title="Save hours & complete" onPress={completeJob} loading={actionLoading} />
+        <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <SafeAreaView style={styles.modalSheet} edges={['bottom']}>
+            <View style={styles.grabber} />
+            <Text style={styles.modalTitle} accessibilityRole="header" maxFontSizeMultiplier={1.35}>Record your work</Text>
+            <Text style={styles.modalSub} maxFontSizeMultiplier={1.35}>Enter your hours before completing the event. Other crew members can still record their own hours.</Text>
+            <Text style={styles.fieldLabel} maxFontSizeMultiplier={1.35}>Hours worked</Text>
+            <TextInput accessibilityLabel="Hours worked" placeholder="0.5 to 24" placeholderTextColor={COLORS.textTertiary} value={hoursWorked} onChangeText={setHoursWorked} keyboardType="decimal-pad" editable={!actionLoading} style={styles.input} maxFontSizeMultiplier={1.35} />
+            <Text style={styles.fieldLabel} maxFontSizeMultiplier={1.35}>Notes (optional)</Text>
+            <TextInput accessibilityLabel="Work notes" placeholder="Anything the studio should know" placeholderTextColor={COLORS.textTertiary} value={workNotes} onChangeText={setWorkNotes} maxLength={2000} editable={!actionLoading} multiline style={[styles.input, { minHeight: 96, textAlignVertical: 'top' }]} maxFontSizeMultiplier={1.35} />
+            <GoldButton title="Save hours & complete" onPress={completeJob} loading={actionLoading} size="lg" style={{ marginTop: 8 }} />
             <OutlineButton title="Cancel" onPress={() => setShowWorkModal(false)} disabled={actionLoading} style={{ marginTop: 12 }} />
           </SafeAreaView>
         </KeyboardAvoidingView>
@@ -565,39 +631,28 @@ function TeamRow({
   role,
   name,
   isSelf,
-  accent,
+  first,
 }: {
   role: string;
   name: string;
   isSelf?: boolean;
-  accent?: boolean;
+  first?: boolean;
 }) {
   return (
-    <View
-      style={[
-        styles.teamRow,
-        accent && styles.teamRowAccent,
-        isSelf && { opacity: 0.9 },
-      ]}
-    >
-      <View
-        style={[
-          styles.teamAvatar,
-          accent && { backgroundColor: 'rgba(201,168,76,0.2)' },
-        ]}
-      >
-        <Text style={styles.teamAvatarText}>
+    <View style={[styles.teamRow, !first && styles.divider]}>
+      <View style={[styles.teamAvatar, isSelf && { backgroundColor: COLORS.accentBg }]}>
+        <Text style={styles.teamAvatarText} maxFontSizeMultiplier={1.2}>
           {(name[0] ?? 'T').toUpperCase()}
         </Text>
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={styles.teamName}>
+        <Text style={styles.teamName} maxFontSizeMultiplier={1.35}>
           {name}
           {isSelf && (
-            <Text style={{ color: COLORS.accent }}> · you</Text>
+            <Text style={{ color: COLORS.textSecondary }}> · you</Text>
           )}
         </Text>
-        <Text style={styles.teamRole}>{role}</Text>
+        <Text style={styles.teamRole} maxFontSizeMultiplier={1.35}>{role}</Text>
       </View>
     </View>
   );
@@ -610,178 +665,87 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bg,
     justifyContent: 'center',
     alignItems: 'center',
+    padding: 24,
   },
-  scroll: { padding: 20, paddingBottom: 40 },
+  stateIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: COLORS.bgElevated, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  stateTitle: { fontSize: 18, fontFamily: FONTS.headingMedium, color: COLORS.textPrimary, textAlign: 'center', lineHeight: 25 },
+  stateActions: { alignSelf: 'stretch', gap: 12, marginTop: 24 },
+  scroll: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 32 },
 
-  section: {
+  card: {
     backgroundColor: COLORS.bgCard,
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    padding: 16,
-    marginBottom: 12,
+    padding: 18,
   },
-  sectionLabel: {
-    color: COLORS.textSecondary,
-    fontSize: 10,
-    letterSpacing: 1.5,
-    marginBottom: 10,
-    fontFamily: FONTS.bodySemiBold,
-  },
+  hero: { padding: 20, gap: 6 },
+  heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  heroIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: COLORS.bgElevated, alignItems: 'center', justifyContent: 'center' },
+  heroTitle: { fontFamily: FONTS.heading, color: COLORS.textPrimary, fontSize: 24, letterSpacing: -0.4 },
+  couple: { fontFamily: FONTS.bodySemiBold, color: COLORS.textPrimary, fontSize: 16, marginBottom: 4 },
+  chip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  chipText: { fontSize: 12.5, fontFamily: FONTS.bodySemiBold },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  meta: { flex: 1, color: COLORS.textSecondary, fontFamily: FONTS.body, fontSize: 15, lineHeight: 21 },
+  roleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+  roleChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: COLORS.bgElevated },
+  roleChipText: { fontSize: 12.5, fontFamily: FONTS.bodySemiBold, color: COLORS.textPrimary },
+  heroButtons: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  heroButton: { flex: 1 },
 
-  eventName: {
-    flex: 1,
-    fontFamily: FONTS.heading,
-    color: COLORS.textPrimary,
-    fontSize: 18,
-  },
-  couple: {
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    marginBottom: 10,
-  },
-  statusPill: {
-    backgroundColor: 'rgba(201,168,76,0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  statusPillText: {
-    color: COLORS.accent,
-    fontSize: 10,
-    letterSpacing: 0.5,
-  },
+  block: { marginTop: 28 },
+  sectionTitle: { fontSize: 18, fontFamily: FONTS.headingMedium, color: COLORS.textPrimary, marginBottom: 12 },
+  notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16, borderRadius: 16, backgroundColor: COLORS.bgCard, marginTop: 12 },
+  noticeText: { flex: 1, color: COLORS.textSecondary, fontFamily: FONTS.body, fontSize: 14.5, lineHeight: 20 },
 
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 4,
-  },
-  meta: {
-    color: COLORS.textSecondary,
-    fontFamily: FONTS.body,
-    fontSize: 13,
-  },
-  myRole: {
-    marginTop: 10,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.35)',
-    backgroundColor: 'rgba(201,168,76,0.08)',
-    borderRadius: 10,
-  },
-  myRoleSide: {
-    color: COLORS.accent,
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 10,
-    letterSpacing: 1.2,
-  },
-  myRoleRole: {
-    color: COLORS.textPrimary,
-    fontFamily: FONTS.bodyMedium,
-    fontSize: 14,
-    marginTop: 2,
-  },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 72, paddingVertical: 14 },
+  tile: { width: 40, height: 40, borderRadius: 12, backgroundColor: COLORS.bgElevated, alignItems: 'center', justifyContent: 'center' },
+  linkTitle: { fontSize: 16, fontFamily: FONTS.bodySemiBold, color: COLORS.textPrimary },
+  linkSub: { fontSize: 14, fontFamily: FONTS.body, color: COLORS.textSecondary, marginTop: 2 },
 
-  teamRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 8,
-  },
-  teamRowAccent: {
-    backgroundColor: 'rgba(201,168,76,0.05)',
-    borderLeftWidth: 2,
-    borderLeftColor: COLORS.accent,
-    paddingLeft: 8,
-    borderRadius: 6,
-  },
-  teamAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: COLORS.bgElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  teamAvatarText: {
-    color: COLORS.textPrimary,
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 13,
-  },
-  teamName: {
-    color: COLORS.textPrimary,
-    fontFamily: FONTS.bodyMedium,
-    fontSize: 13,
-  },
-  teamRole: {
-    color: COLORS.textSecondary,
-    fontFamily: FONTS.body,
-    fontSize: 11,
-    marginTop: 1,
-  },
+  listCard: { paddingVertical: 4 },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.border },
+  kvRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52 },
+  kvLabel: { fontSize: 13.5, fontFamily: FONTS.body, color: COLORS.textSecondary },
+  kvValue: { flexShrink: 1, textAlign: 'right', fontSize: 15, fontFamily: FONTS.bodyMedium, color: COLORS.textPrimary },
 
-  completedNotice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 14,
-    borderRadius: 12,
-    backgroundColor: 'rgba(16,185,129,0.10)',
-    borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
-  },
-  completedText: {
-    color: '#10B981',
-    fontFamily: FONTS.bodyMedium,
-  },
+  teamRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
+  teamAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.bgElevated, alignItems: 'center', justifyContent: 'center' },
+  teamAvatarText: { color: COLORS.textPrimary, fontFamily: FONTS.bodySemiBold, fontSize: 15 },
+  teamName: { color: COLORS.textPrimary, fontFamily: FONTS.bodySemiBold, fontSize: 15.5 },
+  teamRole: { color: COLORS.textSecondary, fontFamily: FONTS.body, fontSize: 13.5, marginTop: 1 },
 
-  helpText: {
-    color: COLORS.textSecondary,
-    fontFamily: FONTS.body,
-    fontSize: 12,
-    marginTop: 8,
-    lineHeight: 17,
-  },
-
-  locationOffBanner: {
+  banner: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 8,
     marginHorizontal: 20,
-    marginTop: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: 'rgba(245,158,11,0.10)',
-    borderColor: 'rgba(245,158,11,0.30)',
-    borderWidth: 1,
-    borderRadius: 8,
+    marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
   },
-  locationOffText: { color: '#F59E0B', fontSize: 12, fontFamily: FONTS.bodyMedium, flex: 1, minWidth: 180 },
-  locationOffLink: { color: COLORS.accent, fontSize: 12, fontFamily: FONTS.bodySemiBold, textDecorationLine: 'underline' },
-  gpsBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginHorizontal: 20,
-    marginTop: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: 'rgba(16,185,129,0.10)',
-    borderColor: 'rgba(16,185,129,0.30)',
-    borderWidth: 1,
-    borderRadius: 8,
-  },
-  gpsBannerText: {
-    color: '#10B981',
-    fontSize: 11,
-    fontFamily: FONTS.bodyMedium,
-  },
-});
+  bannerText: { fontSize: 13.5, fontFamily: FONTS.bodyMedium, flex: 1, minWidth: 180, lineHeight: 19 },
+  bannerLink: { minHeight: 40, justifyContent: 'center' },
+  bannerLinkText: { color: COLORS.accent, fontSize: 14, fontFamily: FONTS.bodySemiBold },
 
-// Platform import kept for potential future native differences.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const _p = Platform;
+  footer: {
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 8,
+    backgroundColor: COLORS.bg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
+  },
+
+  modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: COLORS.bgOverlay },
+  modalSheet: { backgroundColor: COLORS.bgCard, paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, borderTopLeftRadius: 26, borderTopRightRadius: 26 },
+  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: COLORS.borderStrong, marginBottom: 16 },
+  modalTitle: { fontSize: 24, fontFamily: FONTS.heading, color: COLORS.textPrimary, letterSpacing: -0.4 },
+  modalSub: { fontSize: 15, fontFamily: FONTS.body, color: COLORS.textSecondary, lineHeight: 21, marginTop: 4, marginBottom: 20 },
+  fieldLabel: { fontSize: 13.5, fontFamily: FONTS.bodyMedium, color: COLORS.textSecondary, marginBottom: 8 },
+  input: { color: COLORS.textPrimary, fontFamily: FONTS.body, fontSize: 16, paddingHorizontal: 16, paddingVertical: 14, minHeight: 52, backgroundColor: COLORS.bgElevated, borderRadius: 14, marginBottom: 16 },
+});

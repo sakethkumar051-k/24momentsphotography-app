@@ -261,14 +261,14 @@ export default function JobDetailScreen() {
     if (actionBusy.current) return;
     const hours = parseWorkHours(hoursWorked);
     if (hours === null) {
-      Alert.alert('Invalid Hours', 'Please enter hours between 0.5 and 24.');
+      Alert.alert('Check the hours', 'Enter hours between 0.5 and 24.');
       return;
     }
     if (!booking) return;
     if (!workLogId) {
       // Never fail silently — an orphaned session must be visible.
       Alert.alert(
-        'No Active Session',
+        'No active work session',
         'No work session was found for this booking on this device. Please contact the studio to reconcile your hours.',
       );
       return;
@@ -345,207 +345,212 @@ export default function JobDetailScreen() {
   );
   if (!booking || loadError) return (
     <SafeAreaView style={styles.centerContainer}>
-      <Text style={styles.errorTitle}>{loadError || 'Booking unavailable.'}</Text>
-      <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} style={{ marginTop: 20 }} />
-      <OutlineButton title="Go Back" onPress={() => router.back()} style={{ marginTop: 20 }} />
+      <View style={styles.stateIcon}><Ionicons name="cloud-offline-outline" size={26} color={COLORS.textSecondary} /></View>
+      <Text style={styles.errorTitle} maxFontSizeMultiplier={1.35}>{loadError || 'Booking unavailable.'}</Text>
+      <View style={styles.errorActions}>
+        <GoldButton title="Try again" onPress={() => setRetry(value => value + 1)} />
+        <OutlineButton title="Go back" onPress={() => router.back()} />
+      </View>
     </SafeAreaView>
   );
 
   const eventDate = booking.eventDate?.toDate?.() ?? null;
   const stageOptions = crewStageOptions(booking.status);
+  const serviceLabel = SERVICE_TYPE_LABELS[booking.serviceType] ??
+    String(booking.serviceType ?? 'Shoot').replace(/_/g, ' ');
+  const callCustomer = () => {
+    void Linking.openURL(`tel:${booking.customerPhone}`).catch(() => Alert.alert('Could not open phone', booking.customerPhone));
+  };
+  const primaryAction = booking.status === 'confirmed'
+    ? <GoldButton title="Start job" icon="play" onPress={handleStartJob} loading={actionLoading} size="lg" />
+    : booking.status === 'in_progress'
+      ? <GoldButton title="Complete & log hours" icon="checkmark" onPress={() => setShowWorkModal(true)} disabled={actionLoading} size="lg" />
+      : null;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScreenHeader title="Job Details" onBack={() => router.back()} />
+        <ScreenHeader title="Job" onBack={() => router.back()} />
 
         {workLogId && booking.status === 'in_progress' && locationOff && (
-          <View style={styles.locationOffBanner}>
-            <Ionicons name="location-outline" size={14} color="#F59E0B" />
-            <Text style={styles.locationOffText}>{LOCATION_OFF_NOTICE}</Text>
-            <TouchableOpacity onPress={openAppSettings} accessibilityRole="button" hitSlop={8}>
-              <Text style={styles.locationOffLink}>Open Settings</Text>
+          <View style={[styles.banner, styles.bannerWarn]}>
+            <Ionicons name="location-outline" size={16} color={COLORS.warning} />
+            <Text style={[styles.bannerText, { color: COLORS.warning }]} maxFontSizeMultiplier={1.35}>{LOCATION_OFF_NOTICE}</Text>
+            <TouchableOpacity onPress={openAppSettings} accessibilityRole="button" hitSlop={12} style={styles.bannerLink}>
+              <Text style={styles.bannerLinkText} maxFontSizeMultiplier={1.35}>Open Settings</Text>
             </TouchableOpacity>
           </View>
         )}
         {workLogId && booking.status === 'in_progress' && !locationOff && (
-          <View style={styles.gpsBanner}>
-            <Ionicons name="navigate" size={12} color="#10B981" />
-            <Text style={styles.gpsBannerText}>
+          <View style={[styles.banner, styles.bannerOk]}>
+            <Ionicons name="navigate" size={14} color={COLORS.success} />
+            <Text style={[styles.bannerText, { color: COLORS.success }]} maxFontSizeMultiplier={1.35}>
               Location tracking active for this job
             </Text>
           </View>
         )}
 
-        {(sessionError || messagesError) && <View style={{ padding: 16 }}><Text style={{ color: COLORS.error }}>{sessionError ? 'Could not restore your work session. ' : ''}{messagesError ? 'Could not load messages.' : ''}</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent} ref={scrollViewRef}>
-          <View style={styles.section}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <Text style={styles.jobType}>
-                {SERVICE_TYPE_LABELS[booking.serviceType] ??
-                  String(booking.serviceType ?? 'Shoot').replace(/_/g, ' ')}
-              </Text>
+        {(sessionError || messagesError) && (
+          <View style={[styles.banner, styles.bannerError]}>
+            <Text style={[styles.bannerText, { color: COLORS.error }]} maxFontSizeMultiplier={1.35}>{sessionError ? 'Could not restore your work session. ' : ''}{messagesError ? 'Could not load messages.' : ''}</Text>
+            <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} style={{ alignSelf: 'stretch', marginTop: 8 }} />
+          </View>
+        )}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent} ref={scrollViewRef} keyboardShouldPersistTaps="handled">
+          {/* Hero: what, when, where */}
+          <View style={[styles.card, styles.heroCard]}>
+            <View style={styles.heroTop}>
+              <Text style={styles.heroTitle} accessibilityRole="header" maxFontSizeMultiplier={1.35}>{serviceLabel}</Text>
               <StatusBadge status={booking.status} />
             </View>
-
-            <View style={styles.infoRow}>
-               <Ionicons name="person-outline" size={18} color={COLORS.accent} />
-               <View style={styles.infoContent}>
-                 <Text style={styles.infoLabel}>CUSTOMER</Text>
-                 <Text style={styles.infoValue}>{booking.customerName}</Text>
-               </View>
-               {booking.customerPhone ? (
-                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Call ${booking.customerName}`} onPress={() => { void Linking.openURL(`tel:${booking.customerPhone}`).catch(() => Alert.alert('Could not open phone', booking.customerPhone)); }} style={styles.callCircle}>
-                   <Ionicons name="call" size={18} color="#10B981" />
-                 </TouchableOpacity>
-               ) : null}
+            {booking.customerName ? <Text style={styles.heroPerson} maxFontSizeMultiplier={1.35}>{booking.customerName}</Text> : null}
+            <View style={styles.heroLine}>
+              <Ionicons name="time-outline" size={17} color={COLORS.textSecondary} />
+              <Text style={styles.heroLineText} maxFontSizeMultiplier={1.35}>{eventDate ? `${formatDate(eventDate)} at ${formatTime(eventDate)}` : 'Date not set'}</Text>
             </View>
-            
-            <View style={styles.infoRow}>
-               <Ionicons name="calendar-outline" size={18} color={COLORS.accent} />
-               <View style={styles.infoContent}>
-                 <Text style={styles.infoLabel}>DATE & TIME</Text>
-                 <Text style={styles.infoValue}>{eventDate ? `${formatDate(eventDate)} at ${formatTime(eventDate)}` : 'Date not set'}</Text>
-               </View>
-            </View>
-
-            <TouchableOpacity style={[styles.infoRow, { borderBottomWidth: 0 }]} onPress={openMaps} activeOpacity={0.7}>
-               <Ionicons name="location-outline" size={18} color={COLORS.accent} />
-               <View style={styles.infoContent}>
-                 <Text style={styles.infoLabel}>LOCATION</Text>
-                 <Text style={[styles.infoValue, { color: COLORS.accent }]}>{booking.eventLocation}</Text>
-               </View>
-            </TouchableOpacity>
-
-            {booking.notes ? (
-              <View style={styles.notesBox}>
-                <Text style={styles.notesLabel}>CLIENT NOTES</Text>
-                <Text style={styles.notesText}>{booking.notes}</Text>
+            {booking.eventLocation ? (
+              <View style={styles.heroLine}>
+                <Ionicons name="location-outline" size={17} color={COLORS.textSecondary} />
+                <Text style={styles.heroLineText} maxFontSizeMultiplier={1.35}>{booking.eventLocation}</Text>
+              </View>
+            ) : null}
+            {(booking.eventLocation || booking.customerPhone) ? (
+              <View style={styles.heroButtons}>
+                {booking.eventLocation ? (
+                  <OutlineButton title="Directions" icon="navigate-outline" onPress={openMaps} style={styles.heroButton} />
+                ) : null}
+                {booking.customerPhone ? (
+                  <OutlineButton title="Call" icon="call-outline" onPress={callCustomer} style={styles.heroButton} />
+                ) : null}
               </View>
             ) : null}
           </View>
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>What to do next</Text>
-            {booking.status === 'confirmed' && (
-              <GoldButton 
-                title="Start Job" 
-                icon="play" 
-                onPress={handleStartJob} 
-                loading={actionLoading} 
-              />
-            )}
-            {booking.status === 'in_progress' && (
-              <OutlineButton
-                title="Complete Job"
-                onPress={() => setShowWorkModal(true)}
-                icon="checkmark"
-                style={{ borderColor: '#10B981' }}
-                textStyle={{ color: '#10B981' }}
-                iconColor="#10B981"
-                disabled={actionLoading}
-              />
-            )}
-            {(booking.status === 'completed' || booking.status === 'delivered') && (
-              <View style={styles.completedNotice}>
-                <Ionicons name="checkmark-circle" size={24} color="#10B981" />
-                <Text style={styles.completedNoticeText}>Job completed and hours logged</Text>
-              </View>
-            )}
-            {booking.status === 'pending' && (
-              <Text style={styles.emptyChat}>The studio hasn’t confirmed this booking yet.</Text>
-            )}
-          </View>
+          {(booking.status === 'completed' || booking.status === 'delivered') && (
+            <View style={[styles.notice, { backgroundColor: COLORS.successBg }]}>
+              <Ionicons name="checkmark-circle" size={22} color={COLORS.success} />
+              <Text style={[styles.noticeText, { color: COLORS.success }]} maxFontSizeMultiplier={1.35}>Job completed and hours logged</Text>
+            </View>
+          )}
+          {booking.status === 'pending' && (
+            <View style={[styles.notice, { backgroundColor: COLORS.bgCard }]}>
+              <Ionicons name="hourglass-outline" size={20} color={COLORS.textSecondary} />
+              <Text style={styles.noticeText} maxFontSizeMultiplier={1.35}>The studio hasn’t confirmed this booking yet.</Text>
+            </View>
+          )}
 
           {stageOptions.length > 0 && (
-            <View style={{ marginBottom: 16 }}>
+            <View style={styles.block}>
               <ProgressStageControl
                 progress={booking.progress}
                 target={{ kind: 'booking', bookingId: booking.id }}
                 allowedStages={stageOptions}
                 hint={booking.status === 'completed'
                   ? 'Record the data hand-off here. Editing and delivery are updated by the studio.'
-                  : 'Use “Complete Job” when the shoot is finished so your hours are logged.'}
+                  : 'Use “Complete & log hours” when the shoot is finished so your hours are logged.'}
               />
             </View>
           )}
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Studio Chat</Text>
-            <View style={styles.chatArea}>
-              {messages.length === 0 ? (
-                <Text style={styles.emptyChat}>No messages yet.</Text>
-              ) : (
-                messages.map((msg) => {
-                  const isMe = !!userDoc?.uid && msg.senderId === userDoc.uid;
-                  return (
-                    <View key={msg.id} style={[styles.chatBubble, isMe ? styles.myBubble : styles.adminBubble]}>
-                      <Text style={[styles.chatText, isMe ? { color: COLORS.accent } : { color: '#FFF' }]}>{msg.text}</Text>
-                      <Text style={styles.chatTime}>{msg.sentAt?.toDate ? formatTime(msg.sentAt.toDate()) : ''}</Text>
-                    </View>
-                  );
-                })
-              )}
+          {booking.notes ? (
+            <View style={styles.block}>
+              <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={1.35}>Customer notes</Text>
+              <View style={styles.card}>
+                <Text style={styles.notesText} maxFontSizeMultiplier={1.35}>{booking.notes}</Text>
+              </View>
             </View>
-            
-            <View style={styles.chatInputRow}>
-              <TextInput
-                style={styles.chatInput}
-                placeholder="Type a message..."
-                placeholderTextColor="#8A8A9A"
-                value={messageText}
-                maxLength={2000}
-                onChangeText={setMessageText}
-                multiline
-              />
-              <TouchableOpacity
-                style={[styles.chatSendBtn, !messageText.trim() && { opacity: 0.5 }]}
-                onPress={sendMessage}
-                disabled={!messageText.trim() || sendingMessage}
-              >
-                {sendingMessage ? <ActivityIndicator size="small" color="#0A0A0F" /> : <Ionicons name="send" size={16} color="#0A0A0F" />}
-              </TouchableOpacity>
+          ) : null}
+
+          <View style={styles.block}>
+            <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={1.35}>Studio chat</Text>
+            <View style={styles.card}>
+              <View style={styles.chatArea}>
+                {messages.length === 0 ? (
+                  <Text style={styles.emptyChat} maxFontSizeMultiplier={1.35}>No messages yet. Questions about this job go to the studio here.</Text>
+                ) : (
+                  messages.map((msg) => {
+                    const isMe = !!userDoc?.uid && msg.senderId === userDoc.uid;
+                    return (
+                      <View key={msg.id} style={[styles.chatBubble, isMe ? styles.myBubble : styles.adminBubble]}>
+                        <Text style={styles.chatText} maxFontSizeMultiplier={1.35}>{msg.text}</Text>
+                        <Text style={styles.chatTime} maxFontSizeMultiplier={1.2}>{msg.sentAt?.toDate ? formatTime(msg.sentAt.toDate()) : ''}</Text>
+                      </View>
+                    );
+                  })
+                )}
+              </View>
+
+              <View style={styles.chatInputRow}>
+                <TextInput
+                  style={styles.chatInput}
+                  placeholder="Message the studio"
+                  placeholderTextColor={COLORS.textTertiary}
+                  value={messageText}
+                  maxLength={2000}
+                  onChangeText={setMessageText}
+                  multiline
+                  accessibilityLabel="Message the studio"
+                  maxFontSizeMultiplier={1.35}
+                />
+                <TouchableOpacity
+                  style={[styles.chatSendBtn, !messageText.trim() && styles.chatSendDisabled]}
+                  onPress={sendMessage}
+                  disabled={!messageText.trim() || sendingMessage}
+                  accessibilityRole="button"
+                  accessibilityLabel="Send message"
+                >
+                  {sendingMessage ? <ActivityIndicator size="small" color={COLORS.bg} /> : <Ionicons name="arrow-up" size={20} color={messageText.trim() ? COLORS.bg : COLORS.textTertiary} />}
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         </ScrollView>
 
+        {primaryAction ? <View style={styles.footer}>{primaryAction}</View> : null}
+
         <Modal visible={showWorkModal} animationType="slide" transparent onRequestClose={() => { if (!actionLoading) setShowWorkModal(false); }}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
             <View style={styles.modalSheet}>
+              <View style={styles.grabber} />
               <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) }}>
-              <Text style={styles.modalTitle}>Complete Job</Text>
-              <Text style={styles.modalSubtitle}>Verify hours worked for payroll context</Text>
+              <Text style={styles.modalTitle} accessibilityRole="header" maxFontSizeMultiplier={1.35}>Complete job</Text>
+              <Text style={styles.modalSubtitle} maxFontSizeMultiplier={1.35}>How many hours did you work on this job?</Text>
 
               <View style={styles.hoursControls}>
-                <TouchableOpacity style={styles.hourBtn} onPress={() => adjustHours(-0.5)}>
-                  <Ionicons name="remove" size={32} color={COLORS.accent} />
+                <TouchableOpacity style={styles.hourBtn} onPress={() => adjustHours(-0.5)} accessibilityRole="button" accessibilityLabel="Half an hour less">
+                  <Ionicons name="remove" size={28} color={COLORS.textPrimary} />
                 </TouchableOpacity>
-                <TextInput 
-                  style={styles.hourDisplay} 
-                  value={hoursWorked} 
+                <TextInput
+                  style={styles.hourDisplay}
+                  value={hoursWorked}
                   onChangeText={setHoursWorked}
                   keyboardType="decimal-pad"
                   maxLength={4}
+                  accessibilityLabel="Hours worked"
+                  maxFontSizeMultiplier={1.2}
                 />
-                <TouchableOpacity style={styles.hourBtn} onPress={() => adjustHours(0.5)}>
-                  <Ionicons name="add" size={32} color={COLORS.accent} />
+                <TouchableOpacity style={styles.hourBtn} onPress={() => adjustHours(0.5)} accessibilityRole="button" accessibilityLabel="Half an hour more">
+                  <Ionicons name="add" size={28} color={COLORS.textPrimary} />
                 </TouchableOpacity>
               </View>
 
-              <Text style={styles.hoursLabel}>HOURS WORKED</Text>
+              <Text style={styles.hoursLabel} maxFontSizeMultiplier={1.35}>Hours worked</Text>
 
+              <Text style={styles.fieldLabel} maxFontSizeMultiplier={1.35}>Notes (optional)</Text>
               <TextInput
                 style={styles.workNotesInput}
-                placeholder="Private completion notes... (optional)"
-                placeholderTextColor="#8A8A9A"
+                placeholder="Anything the studio should know"
+                placeholderTextColor={COLORS.textTertiary}
                 multiline
                 numberOfLines={3}
                 value={workNotes}
                 onChangeText={setWorkNotes}
+                accessibilityLabel="Completion notes"
+                maxFontSizeMultiplier={1.35}
               />
-              
+
               <View style={{ gap: 12, marginTop: 24 }}>
-                <GoldButton title="Submit & Complete Job" onPress={submitWorkHours} loading={actionLoading} />
+                <GoldButton title="Complete job" onPress={submitWorkHours} loading={actionLoading} size="lg" />
                 <OutlineButton title="Cancel" disabled={actionLoading} onPress={() => setShowWorkModal(false)} />
               </View>
               </ScrollView>
@@ -560,76 +565,76 @@ export default function JobDetailScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  centerContainer: { flex: 1, backgroundColor: COLORS.bg, justifyContent: 'center', alignItems: 'center' },
-  errorTitle: { fontSize: 18, fontFamily: FONTS.headingMedium, color: COLORS.textPrimary },
-  scrollContent: { padding: 20, paddingBottom: 40 },
-  section: {
-    backgroundColor: '#12121A',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#2A2A3A',
-    padding: 20,
-    marginBottom: 16,
+  centerContainer: { flex: 1, backgroundColor: COLORS.bg, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  stateIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: COLORS.bgElevated, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  errorTitle: { fontSize: 18, fontFamily: FONTS.headingMedium, color: COLORS.textPrimary, textAlign: 'center', lineHeight: 25 },
+  errorActions: { alignSelf: 'stretch', gap: 12, marginTop: 24 },
+  scrollContent: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 32 },
+  card: {
+    backgroundColor: COLORS.bgCard,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    padding: 18,
   },
-  sectionTitle: { fontSize: 13, fontFamily: FONTS.bodyMedium, color: '#8A8A9A', letterSpacing: 1, marginBottom: 16, textTransform: 'uppercase' },
-  jobType: { fontSize: 18, fontFamily: FONTS.headingMedium, color: COLORS.textPrimary },
-  infoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#2A2A3A', gap: 12 },
-  infoContent: { flex: 1 },
-  infoLabel: { fontSize: 10, fontFamily: FONTS.bodyMedium, color: '#8A8A9A', letterSpacing: 1, marginBottom: 2 },
-  infoValue: { fontSize: 15, fontFamily: FONTS.body, color: COLORS.textPrimary },
-  callCircle: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(16,185,129,0.15)', justifyContent: 'center', alignItems: 'center' },
-  notesBox: { marginTop: 12, padding: 12, backgroundColor: '#1A1A26', borderRadius: 8 },
-  notesLabel: { fontSize: 10, fontFamily: FONTS.headingMedium, color: COLORS.accent, letterSpacing: 0.5, marginBottom: 4 },
-  notesText: { fontSize: 14, fontFamily: FONTS.body, color: COLORS.textSecondary, fontStyle: 'italic' },
-  gpsBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginHorizontal: 20,
-    marginTop: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: 'rgba(16,185,129,0.10)',
-    borderColor: 'rgba(16,185,129,0.30)',
-    borderWidth: 1,
-    borderRadius: 8,
-  },
-  gpsBannerText: { color: '#10B981', fontSize: 11, fontFamily: FONTS.bodyMedium },
-  locationOffBanner: {
+  heroCard: { gap: 8, padding: 20 },
+  heroTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+  heroTitle: { flex: 1, fontSize: 24, fontFamily: FONTS.heading, color: COLORS.textPrimary, letterSpacing: -0.4 },
+  heroPerson: { fontSize: 16, fontFamily: FONTS.bodySemiBold, color: COLORS.textPrimary, marginBottom: 4 },
+  heroLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  heroLineText: { flex: 1, fontSize: 15, fontFamily: FONTS.body, color: COLORS.textSecondary, lineHeight: 21 },
+  heroButtons: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  heroButton: { flex: 1 },
+  block: { marginTop: 28 },
+  sectionTitle: { fontSize: 18, fontFamily: FONTS.headingMedium, color: COLORS.textPrimary, marginBottom: 12 },
+  notesText: { fontSize: 15.5, fontFamily: FONTS.body, color: COLORS.textPrimary, lineHeight: 22 },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 16, marginTop: 12 },
+  noticeText: { flex: 1, fontSize: 15, fontFamily: FONTS.bodySemiBold, color: COLORS.textSecondary },
+  banner: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 8,
     marginHorizontal: 20,
-    marginTop: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: 'rgba(245,158,11,0.10)',
-    borderColor: 'rgba(245,158,11,0.30)',
-    borderWidth: 1,
-    borderRadius: 8,
+    marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
   },
-  locationOffText: { color: '#F59E0B', fontSize: 12, fontFamily: FONTS.bodyMedium, flex: 1, minWidth: 180 },
-  locationOffLink: { color: COLORS.accent, fontSize: 12, fontFamily: FONTS.bodySemiBold, textDecorationLine: 'underline' },
-  completedNotice: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(16,185,129,0.1)', padding: 16, borderRadius: 12, gap: 12 },
-  completedNoticeText: { fontSize: 15, fontFamily: FONTS.headingMedium, color: '#10B981' },
-  chatArea: { marginBottom: 16, minHeight: 120 },
-  emptyChat: { fontSize: 14, fontFamily: FONTS.body, color: '#8A8A9A', fontStyle: 'italic', textAlign: 'center', marginTop: 20 },
-  chatBubble: { maxWidth: '80%', padding: 12, borderRadius: 16, marginBottom: 12 },
-  myBubble: { backgroundColor: 'rgba(201,168,76,0.15)', alignSelf: 'flex-end', borderBottomRightRadius: 4 },
-  adminBubble: { backgroundColor: '#1A1A26', alignSelf: 'flex-start', borderBottomLeftRadius: 4 },
-  chatText: { fontSize: 14, fontFamily: FONTS.body },
-  chatTime: { fontSize: 10, fontFamily: FONTS.body, color: '#4A4A5A', marginTop: 6, alignSelf: 'flex-end' },
+  bannerOk: { backgroundColor: COLORS.successBg },
+  bannerWarn: { backgroundColor: COLORS.warningBg },
+  bannerError: { backgroundColor: COLORS.errorBg },
+  bannerText: { fontSize: 13.5, fontFamily: FONTS.bodyMedium, flex: 1, minWidth: 180, lineHeight: 19 },
+  bannerLink: { minHeight: 40, justifyContent: 'center' },
+  bannerLinkText: { color: COLORS.accent, fontSize: 14, fontFamily: FONTS.bodySemiBold },
+  chatArea: { marginBottom: 14, minHeight: 60 },
+  emptyChat: { fontSize: 14, fontFamily: FONTS.body, color: COLORS.textSecondary, textAlign: 'center', marginVertical: 12, lineHeight: 20 },
+  chatBubble: { maxWidth: '82%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, marginBottom: 8 },
+  myBubble: { backgroundColor: COLORS.accentBg, alignSelf: 'flex-end', borderBottomRightRadius: 6 },
+  adminBubble: { backgroundColor: COLORS.bgElevated, alignSelf: 'flex-start', borderBottomLeftRadius: 6 },
+  chatText: { fontSize: 15.5, fontFamily: FONTS.body, color: COLORS.textPrimary, lineHeight: 21 },
+  chatTime: { fontSize: 12, fontFamily: FONTS.body, color: COLORS.textTertiary, marginTop: 4, alignSelf: 'flex-end' },
   chatInputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  chatInput: { flex: 1, backgroundColor: '#0A0A0F', borderWidth: 1, borderColor: '#2A2A3A', borderRadius: 20, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 14, fontFamily: FONTS.body, color: COLORS.textPrimary, maxHeight: 100 },
-  chatSendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.accent, justifyContent: 'center', alignItems: 'center' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  modalSheet: { backgroundColor: '#12121A', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 24, paddingTop: 24, maxHeight: '90%' },
-  modalTitle: { fontSize: 24, fontFamily: FONTS.heading, color: COLORS.textPrimary, textAlign: 'center' },
-  modalSubtitle: { fontSize: 14, fontFamily: FONTS.body, color: '#8A8A9A', textAlign: 'center', marginTop: 4, marginBottom: 24 },
-  hoursControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24, marginBottom: 8 },
-  hourBtn: { width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(201,168,76,0.15)', justifyContent: 'center', alignItems: 'center' },
-  hourDisplay: { fontSize: 48, fontFamily: FONTS.heading, color: COLORS.accent, minWidth: 100, textAlign: 'center', padding: 0 },
-  hoursLabel: { fontSize: 11, fontFamily: FONTS.bodyMedium, color: '#8A8A9A', letterSpacing: 1, textAlign: 'center', marginBottom: 24 },
-  workNotesInput: { backgroundColor: '#1A1A26', borderRadius: 12, padding: 16, fontSize: 15, fontFamily: FONTS.body, color: COLORS.textPrimary, minHeight: 80, textAlignVertical: 'top' },
+  chatInput: { flex: 1, backgroundColor: COLORS.bgElevated, borderRadius: 24, paddingHorizontal: 18, paddingTop: 13, paddingBottom: 13, minHeight: 48, fontSize: 15.5, fontFamily: FONTS.body, color: COLORS.textPrimary, maxHeight: 120 },
+  chatSendBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.accent, justifyContent: 'center', alignItems: 'center' },
+  chatSendDisabled: { backgroundColor: COLORS.bgElevated },
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 8,
+    backgroundColor: COLORS.bg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
+  },
+  modalOverlay: { flex: 1, backgroundColor: COLORS.bgOverlay, justifyContent: 'flex-end' },
+  modalSheet: { backgroundColor: COLORS.bgCard, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingHorizontal: 24, paddingTop: 10, maxHeight: '90%' },
+  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: COLORS.borderStrong, marginBottom: 16 },
+  modalTitle: { fontSize: 24, fontFamily: FONTS.heading, color: COLORS.textPrimary, letterSpacing: -0.4 },
+  modalSubtitle: { fontSize: 15, fontFamily: FONTS.body, color: COLORS.textSecondary, marginTop: 4, marginBottom: 24 },
+  hoursControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 20, marginBottom: 4 },
+  hourBtn: { width: 56, height: 56, borderRadius: 28, backgroundColor: COLORS.bgElevated, justifyContent: 'center', alignItems: 'center' },
+  hourDisplay: { fontSize: 48, fontFamily: FONTS.heading, color: COLORS.textPrimary, minWidth: 110, textAlign: 'center', padding: 0 },
+  hoursLabel: { fontSize: 14, fontFamily: FONTS.bodyMedium, color: COLORS.textSecondary, textAlign: 'center', marginBottom: 24 },
+  fieldLabel: { fontSize: 13.5, fontFamily: FONTS.bodyMedium, color: COLORS.textSecondary, marginBottom: 8 },
+  workNotesInput: { backgroundColor: COLORS.bgElevated, borderRadius: 14, padding: 16, fontSize: 16, fontFamily: FONTS.body, color: COLORS.textPrimary, minHeight: 96, textAlignVertical: 'top' },
 });

@@ -37,7 +37,7 @@ export default function Input({
     ? COLORS.error
     : focused
       ? COLORS.accent
-      : COLORS.border;
+      : 'transparent';
 
   return (
     <View style={styles.wrapper}>
@@ -73,21 +73,20 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.lg,
   },
   label: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
+    fontSize: 14,
+    color: COLORS.textPrimary,
     fontFamily: FONTS.bodyMedium,
-    letterSpacing: 0.5,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   inputContainer: {
     backgroundColor: COLORS.bgInput,
     borderWidth: 1,
     borderRadius: RADIUS.md,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
   },
   input: {
     color: COLORS.textPrimary,
-    fontSize: 15,
+    fontSize: 16,
     fontFamily: FONTS.body,
     minHeight: 52,
   },

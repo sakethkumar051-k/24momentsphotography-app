@@ -24,7 +24,7 @@ import { db } from '../lib/firebase';
 import { useAuth } from '../hooks/useAuth';
 import { callFn } from '../lib/callFn';
 import { ScreenHeader, OutlineButton } from './ui';
-import { COLORS, FONTS } from '../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE } from '../constants';
 import { log } from '@/lib/log';
 
 interface ChatMsg {
@@ -40,7 +40,7 @@ export default function StudioThreadScreen({
   parentType,
   parentId,
   emptyBody,
-  title = 'Studio Chat',
+  title = 'Studio chat',
   familyFilter = false,
 }: {
   parentType: 'wedding' | 'booking' | 'weddingEvent';
@@ -155,6 +155,8 @@ export default function StudioThreadScreen({
           styles.bubbleRow,
           mine ? { alignItems: 'flex-end' } : { alignItems: 'flex-start' },
         ]}
+        accessible
+        accessibilityLabel={`${mine ? 'You' : item.senderName || 'Studio'}: ${item.text}`}
       >
         <View
           style={[
@@ -163,13 +165,13 @@ export default function StudioThreadScreen({
           ]}
         >
           {!mine && (
-            <Text style={styles.senderName}>{item.senderName || 'Studio'}</Text>
+            <Text style={styles.senderName} maxFontSizeMultiplier={MAX_FONT_SCALE}>{item.senderName || 'Studio'}</Text>
           )}
-          <Text style={[styles.bubbleText, mine && styles.bubbleTextMine]}>
+          <Text style={styles.bubbleText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
             {item.text}
           </Text>
           {time && (
-            <Text style={[styles.bubbleTime, mine && styles.bubbleTimeMine]}>
+            <Text style={styles.bubbleTime} maxFontSizeMultiplier={MAX_FONT_SCALE}>
               {time.toLocaleTimeString('en-IN', {
                 hour: '2-digit',
                 minute: '2-digit',
@@ -182,7 +184,7 @@ export default function StudioThreadScreen({
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <ScreenHeader title={title} onBack={() => router.back()} />
       {familyFilter ? (
         <View style={styles.sideRow}>
@@ -193,8 +195,11 @@ export default function StudioThreadScreen({
                 key={s}
                 onPress={() => setSide(s)}
                 style={[styles.sideChip, on && styles.sideChipOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                hitSlop={{ top: 4, bottom: 4 }}
               >
-                <Text style={[styles.sideChipText, on && styles.sideChipTextOn]}>
+                <Text style={[styles.sideChipText, on && styles.sideChipTextOn]} maxFontSizeMultiplier={MAX_FONT_SCALE}>
                   {s === 'all' ? 'Both' : s === 'bride' ? 'Bride' : 'Groom'}
                 </Text>
               </TouchableOpacity>
@@ -226,26 +231,29 @@ export default function StudioThreadScreen({
           }
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Ionicons
-                name="chatbubbles-outline"
-                size={32}
-                color={COLORS.textTertiary}
-              />
-              <Text style={styles.emptyTitle}>{readError ? 'Messages could not load' : 'No messages yet'}</Text>
-              <Text style={styles.emptyBody}>{readError ? 'Check your connection and try again.' : emptyBody}</Text>
+              <View style={styles.emptyIcon}>
+                <Ionicons
+                  name={readError ? 'cloud-offline-outline' : 'chatbubbles-outline'}
+                  size={26}
+                  color={readError ? COLORS.textSecondary : COLORS.textPrimary}
+                />
+              </View>
+              <Text style={styles.emptyTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{readError ? 'Messages could not load' : 'No messages yet'}</Text>
+              <Text style={styles.emptyBody} maxFontSizeMultiplier={MAX_FONT_SCALE}>{readError ? 'Check your connection and try again.' : emptyBody}</Text>
             </View>
           }
         />
 
         {error && (
           <View style={styles.errorBar}>
-            <Ionicons name="alert-circle" size={12} color={COLORS.error} />
-            <Text style={styles.errorText}>{error}</Text>
+            <Ionicons name="alert-circle-outline" size={16} color={COLORS.error} />
+            <Text style={styles.errorText} maxFontSizeMultiplier={MAX_FONT_SCALE}>{error}</Text>
           </View>
         )}
 
-        {readError && <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>}
+        {readError && <View style={{ paddingHorizontal: 16, paddingBottom: 10 }}><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>}
         <View style={styles.composer}>
+          <View style={styles.inputPill}>
           <TextInput
             accessibilityLabel="Message"
             maxLength={familyFilter && side !== 'all' ? 1992 : 2000}
@@ -259,16 +267,18 @@ export default function StudioThreadScreen({
             placeholderTextColor={COLORS.textTertiary}
             style={styles.input}
             multiline
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
           />
+          </View>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={sending ? 'Sending message' : 'Send message'}
             accessibilityState={{ disabled: sending || !text.trim(), busy: sending }}
             onPress={send}
             disabled={sending || !text.trim()}
-            style={[styles.sendBtn, (!text.trim() || sending) && { opacity: 0.4 }]}
+            style={[styles.sendBtn, (!text.trim() || sending) && styles.sendBtnDisabled]}
           >
-            <Ionicons name="send" size={16} color={COLORS.bg} />
+            <Ionicons name="arrow-up" size={22} color={!text.trim() || sending ? COLORS.textTertiary : COLORS.bg} />
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -281,32 +291,29 @@ const styles = StyleSheet.create({
   sideRow: {
     flexDirection: 'row',
     gap: 8,
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingBottom: 10,
   },
   sideChip: {
     minHeight: 40,
-    paddingHorizontal: 14,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.bgCard,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: COLORS.bgElevated,
     justifyContent: 'center',
   },
   sideChipOn: {
-    borderColor: 'rgba(201,168,76,0.4)',
-    backgroundColor: 'rgba(201,168,76,0.12)',
+    backgroundColor: COLORS.accentBg,
   },
   sideChipText: {
     fontFamily: FONTS.bodyMedium,
-    fontSize: 13,
+    fontSize: 14,
     color: COLORS.textSecondary,
   },
   sideChipTextOn: {
     color: COLORS.textPrimary,
     fontFamily: FONTS.bodySemiBold,
   },
-  listContent: { padding: 16, flexGrow: 1 },
+  listContent: { paddingHorizontal: 16, paddingVertical: 12, flexGrow: 1 },
   empty: {
     flex: 1,
     alignItems: 'center',
@@ -314,105 +321,119 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
     marginTop: 80,
   },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   emptyTitle: {
     fontFamily: FONTS.headingMedium,
-    fontSize: 16,
+    fontSize: 18,
     color: COLORS.textPrimary,
-    marginTop: 10,
-    marginBottom: 4,
+    marginTop: 16,
+    marginBottom: 6,
+    textAlign: 'center',
   },
   emptyBody: {
     fontFamily: FONTS.body,
-    fontSize: 13,
+    fontSize: 15,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 22,
   },
-  bubbleRow: { marginBottom: 8, flexDirection: 'column' },
+  bubbleRow: { marginBottom: 10, flexDirection: 'column' },
   bubble: {
     maxWidth: '80%',
-    borderRadius: 16,
+    borderRadius: 18,
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingTop: 10,
+    paddingBottom: 8,
   },
   bubbleMine: {
-    backgroundColor: COLORS.accent,
-    borderBottomRightRadius: 4,
+    backgroundColor: COLORS.accentBg,
+    borderBottomRightRadius: 6,
   },
   bubbleTheirs: {
     backgroundColor: COLORS.bgElevated,
-    borderBottomLeftRadius: 4,
+    borderBottomLeftRadius: 6,
   },
   senderName: {
     fontFamily: FONTS.bodySemiBold,
-    color: COLORS.accent,
-    fontSize: 10,
-    letterSpacing: 0.5,
-    marginBottom: 2,
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    marginBottom: 3,
   },
   bubbleText: {
     color: COLORS.textPrimary,
     fontFamily: FONTS.body,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  bubbleTextMine: {
-    color: COLORS.bg,
+    fontSize: 15.5,
+    lineHeight: 22,
   },
   bubbleTime: {
-    color: 'rgba(245,242,234,0.35)',
-    fontSize: 10,
-    marginTop: 3,
+    color: COLORS.textTertiary,
+    fontFamily: FONTS.body,
+    fontSize: 12.5,
+    marginTop: 4,
     alignSelf: 'flex-end',
-  },
-  bubbleTimeMine: {
-    color: 'rgba(0,0,0,0.4)',
   },
 
   composer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 8,
-    padding: 12,
-    borderTopWidth: 1,
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: COLORS.border,
     backgroundColor: COLORS.bg,
   },
-  input: {
+  inputPill: {
     flex: 1,
+    minHeight: 48,
+    justifyContent: 'center',
+    backgroundColor: COLORS.bgElevated,
+    borderRadius: 24,
+    paddingHorizontal: 18,
+  },
+  input: {
     maxHeight: 120,
-    minHeight: 40,
-    backgroundColor: COLORS.bgCard,
     color: COLORS.textPrimary,
     fontFamily: FONTS.body,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    fontSize: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
   },
   sendBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  sendBtnDisabled: {
+    backgroundColor: COLORS.bgElevated,
   },
 
   errorBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    backgroundColor: 'rgba(239,68,68,0.1)',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(239,68,68,0.2)',
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: COLORS.errorBg,
   },
   errorText: {
-    color: COLORS.error,
-    fontFamily: FONTS.body,
-    fontSize: 11,
+    flex: 1,
+    color: COLORS.textPrimary,
+    fontFamily: FONTS.bodyMedium,
+    fontSize: 14,
   },
 });

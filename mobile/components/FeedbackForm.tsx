@@ -10,7 +10,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { COLORS, FONTS } from '../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS } from '../constants';
 import { GoldButton } from './ui';
 
 type Target =
@@ -38,18 +38,21 @@ function StarRow({
 }) {
   return (
     <View style={styles.row}>
-      <Text style={styles.rowLabel}>{label}</Text>
+      <Text style={styles.rowLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>{label}</Text>
       <View style={styles.stars}>
         {[1, 2, 3, 4, 5].map((s) => (
           <TouchableOpacity
             key={s}
             onPress={() => onChange(s)}
-            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+            style={styles.starHit}
+            accessibilityRole="button"
+            accessibilityLabel={`${label}: ${s} star${s === 1 ? '' : 's'}`}
+            accessibilityState={{ selected: s === value }}
           >
             <Ionicons
               name={s <= value ? 'star' : 'star-outline'}
-              size={26}
-              color={s <= value ? COLORS.accent : '#4A4A5A'}
+              size={28}
+              color={s <= value ? COLORS.accent : COLORS.textTertiary}
             />
           </TouchableOpacity>
         ))}
@@ -130,6 +133,8 @@ export default function FeedbackForm({
         value={feedback}
         onChangeText={setFeedback}
         textAlignVertical="top"
+        accessibilityLabel="Your feedback"
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
       />
       <GoldButton
         title="Submit feedback"
@@ -146,27 +151,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 8,
+    paddingVertical: 4,
   },
   rowLabel: {
-    fontSize: 13,
+    fontSize: 15.5,
     fontFamily: FONTS.bodyMedium,
     color: COLORS.textPrimary,
   },
   stars: {
     flexDirection: 'row',
-    gap: 4,
+  },
+  starHit: {
+    width: 44,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   input: {
     marginTop: 12,
     backgroundColor: COLORS.bgElevated,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     color: COLORS.textPrimary,
     fontFamily: FONTS.body,
-    minHeight: 90,
+    fontSize: 16,
+    minHeight: 100,
     marginBottom: 14,
   },
 });

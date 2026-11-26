@@ -1,7 +1,7 @@
 import React from 'react';
 import { Text, StyleSheet, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS, RADIUS, TYPE } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS, TYPE } from '../../constants';
 import GoldButton from './GoldButton';
 
 export type HeroTone = 'gold' | 'calm' | 'success' | 'danger';
@@ -20,36 +20,50 @@ interface NextStepHeroProps {
   style?: ViewStyle;
 }
 
+// One soft tint per tone; no hard borders, no glow. Gold is reserved for
+// the card that asks the customer to act.
 const TONE = {
   gold: {
-    bg: 'rgba(201,168,76,0.10)',
-    border: 'rgba(201,168,76,0.32)',
-    icon: 'sparkles' as const,
+    bg: COLORS.accentBg,
+    border: 'rgba(201,168,76,0.18)',
+    icon: 'arrow-forward-circle' as const,
     iconColor: COLORS.accent,
     eyebrow: COLORS.accent,
   },
   calm: {
-    bg: COLORS.bgElevated,
-    border: COLORS.borderStrong,
-    icon: 'time' as const,
+    bg: COLORS.bgCard,
+    border: COLORS.border,
+    icon: 'time-outline' as const,
     iconColor: COLORS.textSecondary,
     eyebrow: COLORS.textSecondary,
   },
   success: {
-    bg: 'rgba(16,185,129,0.09)',
-    border: 'rgba(16,185,129,0.30)',
+    bg: 'rgba(62,157,124,0.12)',
+    border: 'rgba(62,157,124,0.18)',
     icon: 'checkmark-circle' as const,
-    iconColor: '#10B981',
-    eyebrow: '#10B981',
+    iconColor: COLORS.success,
+    eyebrow: COLORS.success,
   },
   danger: {
-    bg: 'rgba(201,90,79,0.09)',
-    border: 'rgba(201,90,79,0.35)',
+    bg: COLORS.errorBg,
+    border: 'rgba(201,90,79,0.20)',
     icon: 'alert-circle' as const,
-    iconColor: '#C95A4F',
-    eyebrow: '#C95A4F',
+    iconColor: COLORS.error,
+    eyebrow: COLORS.error,
   },
 };
+
+/** "STEP 1 · QUOTATION" → "Step 1 · Quotation" (no shouting eyebrows). */
+function sentenceCase(text: string): string {
+  if (text !== text.toUpperCase()) return text;
+  return text
+    .split(' · ')
+    .map((part) => {
+      const lower = part.toLowerCase();
+      return lower.charAt(0).toUpperCase() + lower.slice(1);
+    })
+    .join(' · ');
+}
 
 export default function NextStepHero({
   eyebrow,
@@ -74,16 +88,24 @@ export default function NextStepHero({
         style,
       ]}
     >
-      <View style={styles.iconWrap}>
-        <Ionicons name={t.icon} size={18} color={t.iconColor} />
+      <View style={styles.topRow}>
+        <View style={styles.iconWrap}>
+          <Ionicons name={t.icon} size={20} color={t.iconColor} />
+        </View>
+        <Text
+          style={[styles.eyebrow, { color: t.eyebrow }]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+        >
+          {eyebrow ? sentenceCase(eyebrow) : 'Next step'}
+        </Text>
       </View>
 
       <View style={styles.content}>
-        {!!eyebrow && (
-          <Text style={[styles.eyebrow, { color: t.eyebrow }]}>{eyebrow}</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={MAX_FONT_SCALE}>{title}</Text>
+        {!!amount && (
+          <Text style={styles.amount} maxFontSizeMultiplier={MAX_FONT_SCALE}>{amount}</Text>
         )}
-        <Text style={styles.title}>{title}</Text>
-        {!!amount && <Text style={styles.amount}>{amount}</Text>}
         {!!body && <Text style={styles.body}>{body}</Text>}
 
         {!!ctaLabel && (
@@ -101,6 +123,8 @@ export default function NextStepHero({
             style={styles.secondary}
             onPress={onSecondaryPress}
             suppressHighlighting
+            accessibilityRole="button"
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
           >
             {secondaryLabel}
           </Text>
@@ -113,57 +137,61 @@ export default function NextStepHero({
 const styles = StyleSheet.create({
   hero: {
     borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    padding: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 20,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
   },
   iconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    marginBottom: 12,
+    backgroundColor: 'rgba(255,255,255,0.06)',
   },
   content: {},
   eyebrow: {
+    flex: 1,
     fontFamily: FONTS.bodySemiBold,
-    fontSize: TYPE.label,
-    letterSpacing: 1.2,
-    marginBottom: 7,
+    fontSize: 13.5,
   },
   title: {
-    fontFamily: FONTS.headingMedium,
+    fontFamily: FONTS.heading,
     fontSize: TYPE.title,
-    lineHeight: 29,
+    lineHeight: 28,
+    letterSpacing: -0.3,
     color: COLORS.textPrimary,
   },
   amount: {
-    fontFamily: FONTS.headingMedium,
-    fontSize: 28,
-    lineHeight: 36,
-    color: COLORS.accent,
-    marginTop: 9,
+    fontFamily: FONTS.heading,
+    fontSize: 30,
+    lineHeight: 38,
+    letterSpacing: -0.5,
+    color: COLORS.textPrimary,
+    marginTop: 8,
     fontVariant: ['tabular-nums'],
   },
   body: {
     fontFamily: FONTS.body,
     fontSize: TYPE.body,
-    lineHeight: 23,
-    color: COLORS.textPrimary,
-    opacity: 0.78,
-    marginTop: 9,
+    lineHeight: 22,
+    color: COLORS.textSecondary,
+    marginTop: 8,
   },
   cta: {
     marginTop: 18,
   },
   secondary: {
-    marginTop: 16,
+    marginTop: 14,
     textAlign: 'center',
-    fontFamily: FONTS.bodyMedium,
-    fontSize: TYPE.bodySm,
-    color: COLORS.textSecondary,
-    textDecorationLine: 'underline',
-    paddingVertical: 8,
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 15,
+    color: COLORS.accent,
+    paddingVertical: 12,
   },
 });

@@ -37,7 +37,7 @@ export default function Card({ children, style, onPress, animated }: CardProps) 
 
   const content = onPress ? (
     <TouchableOpacity
-      activeOpacity={0.8}
+      activeOpacity={0.85}
       onPress={onPress}
       style={[styles.card, style]}
     >
@@ -61,16 +61,12 @@ export default function Card({ children, style, onPress, animated }: CardProps) 
 }
 
 const styles = StyleSheet.create({
+  // Flat tonal surface with generous padding; depth from tone, not shadow.
   card: {
-    backgroundColor: 'rgba(18,18,26,0.72)',
-    borderColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
+    backgroundColor: COLORS.bgCard,
+    borderColor: COLORS.border,
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADIUS.lg,
-    padding: SPACING.lg,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 4,
+    padding: SPACING.xl,
   },
 });

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { StyleSheet, Animated, Easing } from 'react-native';
+import { COLORS } from '../../constants';
 
 interface LoadingSkeletonProps {
   width: number | `${number}%`;
@@ -10,7 +11,7 @@ interface LoadingSkeletonProps {
 export default function LoadingSkeleton({
   width,
   height,
-  borderRadius = 8,
+  borderRadius = 10,
 }: LoadingSkeletonProps) {
   const opacity = useRef(new Animated.Value(0.3)).current;
 
@@ -52,6 +53,6 @@ export default function LoadingSkeleton({
 
 const styles = StyleSheet.create({
   skeleton: {
-    backgroundColor: '#1A1A26',
+    backgroundColor: COLORS.bgElevatedHi,
   },
 });

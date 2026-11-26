@@ -17,7 +17,7 @@ import Constants from 'expo-constants';
 
 import { useAuth } from '../../hooks/useAuth';
 import { OutlineButton, ScreenHeader } from '../../components/ui';
-import { COLORS, FONTS, LEGAL_URLS } from '../../constants';
+import { COLORS, FONTS, LEGAL_URLS, MAX_FONT_SCALE, RADIUS } from '../../constants';
 import { log } from '@/lib/log';
 
 export default function AdminProfileScreen() {
@@ -62,7 +62,7 @@ export default function AdminProfileScreen() {
   const appVersion = Constants.expoConfig?.version ?? '—';
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <ScreenHeader title="Profile" onBack={() => router.back()} />
       <ScrollView
         contentContainerStyle={styles.scroll}
@@ -70,59 +70,51 @@ export default function AdminProfileScreen() {
       >
         <View style={styles.headerSection}>
           <View style={styles.avatarWrapper}>
-            <Text style={styles.avatarInitials}>{getInitials()}</Text>
+            <Text style={styles.avatarInitials} maxFontSizeMultiplier={1.2}>{getInitials()}</Text>
           </View>
-          <Text style={styles.nameLabel}>{userDoc?.name || 'Admin'}</Text>
-          <View style={styles.roleBadge}>
-            <Text style={styles.roleBadgeText}>Studio owner</Text>
-          </View>
-        </View>
-
-        <View style={styles.card}>
-          <View style={styles.infoRow}>
-            <View style={styles.iconWrap}>
-              <Ionicons name="person" size={16} color={COLORS.accent} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.infoLabel}>Name</Text>
-              <Text style={styles.infoValue}>{userDoc?.name || '—'}</Text>
-            </View>
-          </View>
-          <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
-            <View style={styles.iconWrap}>
-              <Ionicons name="mail" size={16} color={COLORS.accent} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.infoLabel}>Email</Text>
-              <Text style={[styles.infoValue, { color: COLORS.textSecondary }]}>
-                {userDoc?.email || '—'}
-              </Text>
-            </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.nameLabel} numberOfLines={1} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              {userDoc?.name || 'Admin'}
+            </Text>
+            <Text style={styles.roleText} maxFontSizeMultiplier={MAX_FONT_SCALE}>Studio owner</Text>
           </View>
         </View>
 
+        <Text style={styles.groupTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>Account</Text>
         <View style={styles.card}>
-          <TouchableOpacity style={styles.linkRow} onPress={() => openURL(LEGAL_URLS.privacy)} accessibilityRole="button">
-            <Text style={styles.infoValue}>Privacy Policy</Text>
-            <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
+          <View style={styles.row} accessible accessibilityLabel={`Name: ${userDoc?.name || 'not set'}`}>
+            <Text style={styles.rowKey} maxFontSizeMultiplier={MAX_FONT_SCALE}>Name</Text>
+            <Text style={styles.rowVal} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>{userDoc?.name || '—'}</Text>
+          </View>
+          <View style={[styles.row, styles.rowDivider]} accessible accessibilityLabel={`Email: ${userDoc?.email || 'not set'}`}>
+            <Text style={styles.rowKey} maxFontSizeMultiplier={MAX_FONT_SCALE}>Email</Text>
+            <Text style={styles.rowVal} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>{userDoc?.email || '—'}</Text>
+          </View>
+        </View>
+
+        <Text style={styles.groupTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>About</Text>
+        <View style={styles.card}>
+          <TouchableOpacity style={styles.row} onPress={() => openURL(LEGAL_URLS.privacy)} accessibilityRole="link" accessibilityLabel="Privacy policy" activeOpacity={0.7}>
+            <Text style={styles.linkLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>Privacy policy</Text>
+            <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.linkRow} onPress={() => openURL(LEGAL_URLS.terms)} accessibilityRole="button">
-            <Text style={styles.infoValue}>Terms of Service</Text>
-            <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
+          <TouchableOpacity style={[styles.row, styles.rowDivider]} onPress={() => openURL(LEGAL_URLS.terms)} accessibilityRole="link" accessibilityLabel="Terms of service" activeOpacity={0.7}>
+            <Text style={styles.linkLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>Terms of service</Text>
+            <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
           </TouchableOpacity>
-          <View style={[styles.linkRow, { borderBottomWidth: 0 }]}>
-            <Text style={styles.infoValue}>App Version</Text>
-            <Text style={[styles.infoValue, { color: COLORS.textSecondary }]}>{appVersion}</Text>
+          <View style={[styles.row, styles.rowDivider]} accessible accessibilityLabel={`App version ${appVersion}`}>
+            <Text style={styles.linkLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>App version</Text>
+            <Text style={styles.rowVal} maxFontSizeMultiplier={MAX_FONT_SCALE}>{appVersion}</Text>
           </View>
         </View>
 
         <OutlineButton
-          title="Sign Out"
+          title="Sign out"
           onPress={handleLogout}
           icon="log-out-outline"
           style={styles.logout}
-          textStyle={{ color: '#EF4444' }}
-          iconColor="#EF4444"
+          textStyle={{ color: COLORS.error }}
+          iconColor={COLORS.error}
         />
 
         <TouchableOpacity
@@ -131,7 +123,7 @@ export default function AdminProfileScreen() {
           accessibilityRole="button"
           accessibilityLabel="Delete account permanently"
         >
-          <Text style={styles.deleteText}>Delete my account</Text>
+          <Text style={styles.deleteText} maxFontSizeMultiplier={MAX_FONT_SCALE}>Delete my account</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
@@ -140,98 +132,85 @@ export default function AdminProfileScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  scroll: { paddingBottom: 110 },
+  scroll: { paddingHorizontal: 20, paddingBottom: 110 },
   headerSection: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 16,
     paddingTop: Platform.OS === 'android' ? 8 : 4,
-    paddingBottom: 24,
+    paddingBottom: 4,
   },
   avatarWrapper: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: COLORS.accentBg,
-    borderColor: COLORS.accent,
-    borderWidth: 2,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: COLORS.bgElevated,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
   },
   avatarInitials: {
-    fontSize: 28,
+    fontSize: 22,
     fontFamily: FONTS.heading,
-    color: COLORS.accent,
+    color: COLORS.textPrimary,
   },
   nameLabel: {
     fontSize: 22,
     fontFamily: FONTS.heading,
     color: COLORS.textPrimary,
-    marginBottom: 10,
+    letterSpacing: -0.3,
   },
-  roleBadge: {
-    backgroundColor: COLORS.accentBg,
-    borderWidth: 1,
-    borderColor: COLORS.borderAccent,
-    paddingHorizontal: 16,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
-  roleBadgeText: {
-    fontSize: 12,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.accent,
-  },
-  card: {
-    marginHorizontal: 20,
-    marginBottom: 24,
-    backgroundColor: COLORS.bgCard,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  iconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.bgElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-  infoLabel: {
-    fontSize: 11,
+  roleText: {
+    marginTop: 2,
+    fontSize: 15,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-    marginBottom: 2,
   },
-  infoValue: {
-    fontSize: 16,
-    fontFamily: FONTS.bodyMedium,
+  groupTitle: {
+    fontSize: 18,
+    fontFamily: FONTS.headingMedium,
     color: COLORS.textPrimary,
+    marginTop: 28,
+    marginBottom: 10,
   },
-  linkRow: {
+  card: {
+    backgroundColor: COLORS.bgCard,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    paddingHorizontal: 18,
+  },
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
+    minHeight: 56,
     paddingVertical: 14,
-    minHeight: 48,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
   },
-  deleteRow: { alignItems: 'center', paddingVertical: 16, marginTop: 8, minHeight: 44 },
-  deleteText: { fontSize: 13, fontFamily: FONTS.bodyMedium, color: COLORS.textSecondary, textDecorationLine: 'underline' },
+  rowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
+  },
+  rowKey: {
+    fontSize: 13.5,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+  },
+  rowVal: {
+    flex: 1,
+    textAlign: 'right',
+    fontSize: 15,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.textPrimary,
+  },
+  linkLabel: {
+    fontSize: 16,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.textPrimary,
+  },
+  deleteRow: { alignItems: 'center', justifyContent: 'center', paddingVertical: 16, marginTop: 8, minHeight: 48 },
+  deleteText: { fontSize: 14, fontFamily: FONTS.bodyMedium, color: COLORS.textSecondary, textDecorationLine: 'underline' },
   logout: {
-    marginHorizontal: 20,
-    borderColor: '#EF4444',
-    backgroundColor: 'transparent',
+    marginTop: 28,
   },
 });

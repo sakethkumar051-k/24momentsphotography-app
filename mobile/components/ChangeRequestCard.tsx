@@ -153,7 +153,9 @@ export default function ChangeRequestCard({
   if (pending) {
     return (
       <View style={styles.pendingCard}>
-        <Ionicons name="time-outline" size={20} color={COLORS.accent} />
+        <View style={styles.iconTile}>
+          <Ionicons name="time-outline" size={20} color={COLORS.textPrimary} />
+        </View>
         <View style={styles.pendingText}>
           <Text style={styles.pendingTitle}>
             {pending.kind === 'cancel'
@@ -183,7 +185,7 @@ export default function ChangeRequestCard({
           accessibilityRole="button"
           accessibilityLabel="Ask to change the date"
         >
-          <Ionicons name="calendar-outline" size={19} color={COLORS.accent} />
+          <Ionicons name="calendar-outline" size={19} color={COLORS.textPrimary} />
           <Text style={styles.actionText}>Change the date</Text>
         </Pressable>
         <Pressable
@@ -212,6 +214,7 @@ export default function ChangeRequestCard({
         <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.sheet}>
             <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+              <View style={styles.handle} />
               <Text style={styles.sheetTitle}>
                 {sheet === 'cancel'
                   ? 'Cancel this booking?'
@@ -235,9 +238,9 @@ export default function ChangeRequestCard({
                     accessibilityLabel="Choose a date"
                   >
                     <Ionicons
-                      name="calendar"
+                      name="calendar-outline"
                       size={20}
-                      color={COLORS.accent}
+                      color={COLORS.textPrimary}
                     />
                     <Text style={styles.dateText}>{formatDay(date)}</Text>
                     <Ionicons
@@ -314,7 +317,7 @@ export default function ChangeRequestCard({
 const styles = StyleSheet.create({
   card: {
     borderRadius: RADIUS.lg,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
     backgroundColor: COLORS.bgCard,
     padding: 20,
@@ -345,13 +348,11 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 10,
     borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
     backgroundColor: COLORS.bgElevated,
   },
   actionText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: TYPE.bodySm,
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 15,
     color: COLORS.textPrimary,
     textAlign: 'center',
     flexShrink: 1,
@@ -364,12 +365,29 @@ const styles = StyleSheet.create({
   },
   pendingCard: {
     flexDirection: 'row',
-    gap: 12,
+    alignItems: 'flex-start',
+    gap: 14,
     borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.32)',
-    backgroundColor: 'rgba(201,168,76,0.08)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bgCard,
     padding: 18,
+  },
+  iconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  handle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: COLORS.borderStrong,
+    marginBottom: 16,
   },
   pendingText: {
     flex: 1,
@@ -393,12 +411,11 @@ const styles = StyleSheet.create({
   },
   sheet: {
     maxHeight: '88%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
     backgroundColor: COLORS.bgCard,
-    borderTopWidth: 1,
-    borderColor: COLORS.borderStrong,
-    padding: 22,
+    padding: 20,
+    paddingTop: 12,
     paddingBottom: 34,
   },
   sheetTitle: {
@@ -421,8 +438,6 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
     backgroundColor: COLORS.bgElevated,
   },
   dateText: {
@@ -442,7 +457,7 @@ const styles = StyleSheet.create({
     minHeight: 92,
     borderRadius: RADIUS.md,
     borderWidth: 1,
-    borderColor: COLORS.borderStrong,
+    borderColor: COLORS.border,
     backgroundColor: COLORS.bgElevated,
     padding: 14,
     fontFamily: FONTS.body,

@@ -26,6 +26,7 @@ import {
   COLORS,
   FONTS,
   SERVICE_TYPE_LABELS,
+  MAX_FONT_SCALE,
   TAP_MIN,
   TYPE,
   formatPrice,
@@ -40,6 +41,26 @@ import { log } from '@/lib/log';
 import { useScreenLayout } from '../../lib/layout';
 import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
 import { bookingPill } from '../../lib/nextStep';
+import ProgressBar from '../../components/ui/ProgressBar';
+import EmptyState from '../../components/ui/EmptyState';
+
+/** Where a booking is in its journey, for the thin progress bar on each card. */
+const JOURNEY: Partial<Record<BookingStatus, { step: number; label: string }>> = {
+  pending: { step: 1, label: 'Request sent' },
+  confirmed: { step: 2, label: 'Confirmed' },
+  in_progress: { step: 3, label: 'Shoot day' },
+  completed: { step: 4, label: 'Editing' },
+  delivered: { step: 5, label: 'Photos ready' },
+};
+const JOURNEY_STEPS = 5;
+
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'leads', label: 'Enquiries' },
+  { key: 'active', label: 'Confirmed' },
+  { key: 'completed', label: 'Completed' },
+  { key: 'closed', label: 'Closed' },
+] as const;
 
 const SERVICE_ICON: Record<ServiceType, keyof typeof Ionicons.glyphMap> = {
   birthday_pre_shoot: 'gift-outline',
@@ -190,51 +211,49 @@ export default function CustomerBookingsScreen() {
       >
         {/* Header */}
         <View style={styles.headerBlock}>
-          <Text style={styles.heading}>Bookings</Text>
-          <Text style={styles.headerSub}>
+          <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            Bookings
+          </Text>
+          <Text style={styles.headerSub} maxFontSizeMultiplier={MAX_FONT_SCALE}>
             Your shoots and what happens next. Weddings live on the Weddings tab.
           </Text>
         </View>
 
-        {/* Filter tabs */}
+        {/* Filter pills */}
         {bookings.length > 0 && (
-          <View style={styles.filterRow}>
-            {(['all', 'leads', 'active', 'completed', 'closed'] as const).map((f) => (
-              <TouchableOpacity
-                key={f}
-                onPress={() => setFilter(f)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: filter === f }}
-                activeOpacity={0.85}
-                style={[
-                  styles.filterPill,
-                  filter === f && styles.filterPillActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.filterPillText,
-                    filter === f && styles.filterPillTextActive,
-                  ]}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterRow}
+          >
+            {FILTERS.map(({ key, label }) => {
+              const active = filter === key;
+              return (
+                <TouchableOpacity
+                  key={key}
+                  onPress={() => setFilter(key)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Show ${label.toLowerCase()} bookings`}
+                  accessibilityState={{ selected: active }}
+                  activeOpacity={0.85}
+                  style={[styles.filterPill, active && styles.filterPillActive]}
                 >
-                  {f === 'all'
-                    ? 'All'
-                    : f === 'leads'
-                    ? 'Enquiries'
-                    : f === 'active'
-                    ? 'Confirmed'
-                    : f === 'completed'
-                    ? 'Completed'
-                    : 'Closed'}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+                  <Text
+                    style={[styles.filterPillText, active && styles.filterPillTextActive]}
+                    maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  >
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         )}
 
         {error ? (
-          <View style={styles.filterEmpty}>
-            <Text style={[styles.filterEmptyText, { color: '#F87171' }]}>
+          <View style={styles.errorBox}>
+            <Ionicons name="cloud-offline-outline" size={20} color={COLORS.error} />
+            <Text style={styles.errorText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
               {error}
             </Text>
           </View>
@@ -242,7 +261,7 @@ export default function CustomerBookingsScreen() {
           <EmptyBookings onBook={() => router.push('/(customer)/book')} />
         ) : filtered.length === 0 ? (
           <View style={styles.filterEmpty}>
-            <Text style={styles.filterEmptyText}>
+            <Text style={styles.filterEmptyText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
               No {filter === 'leads' ? 'enquiries' : filter === 'active' ? 'confirmed bookings' : filter === 'completed' ? 'completed bookings' : 'cancelled or declined bookings'}.
             </Text>
           </View>
@@ -250,7 +269,9 @@ export default function CustomerBookingsScreen() {
           groups.map((g) => (
             <View key={g.key}>
               <View style={styles.monthHeader}>
-                <Text style={styles.monthLabel}>{g.label}</Text>
+                <Text style={styles.monthLabel} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                  {g.label}
+                </Text>
               </View>
               {g.items.map((b) => (
                 <BookingRow
@@ -271,27 +292,13 @@ export default function CustomerBookingsScreen() {
 
 function EmptyBookings({ onBook }: { onBook: () => void }) {
   return (
-    <View style={styles.emptyWrap}>
-      <View style={styles.emptyConcentric}>
-        <View style={styles.emptyConcentric1} />
-        <View style={styles.emptyConcentric2} />
-        <View style={styles.emptyConcentric3}>
-          <Ionicons name="calendar-outline" size={20} color={COLORS.accent} />
-        </View>
-      </View>
-      <Text style={styles.emptyTitle}>Nothing booked yet</Text>
-      <Text style={styles.emptySub}>
-        Schedule a session and we&apos;ll handle the rest.
-      </Text>
-      <TouchableOpacity
-        style={styles.emptyCta}
-        onPress={onBook}
-        activeOpacity={0.85}
-      >
-        <Text style={styles.emptyCtaText}>Book a session</Text>
-        <Ionicons name="arrow-forward" size={13} color="#1a1408" />
-      </TouchableOpacity>
-    </View>
+    <EmptyState
+      icon="calendar-outline"
+      title="Nothing booked yet"
+      subtitle="Schedule a session and we'll handle the rest."
+      actionLabel="Book a session"
+      onAction={onBook}
+    />
   );
 }
 
@@ -306,48 +313,55 @@ function BookingRow({
   const live = isLive(booking);
   const status = statusFor(booking);
   const Icon = SERVICE_ICON[booking.serviceType] ?? 'image-outline';
-  const dayNum = d.getDate();
-  const dayName = d
-    .toLocaleDateString('en-IN', { weekday: 'short' })
-    .toUpperCase();
+  const title = serviceTypeLabel(booking.serviceType);
+  const dateLabel = d.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  const place = booking.eventLocation || 'Location to be confirmed';
+  const journey = JOURNEY[booking.status];
 
   return (
     <TouchableOpacity
       style={styles.row}
       activeOpacity={0.85}
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, ${dateLabel}, ${place}. ${status.label}`}
+      accessibilityHint="Opens booking details"
     >
-      {/* date block */}
-      <View style={styles.dateBlock}>
-        <Text style={[styles.dateNum, live && styles.dateNumLive]}>
-          {dayNum}
-        </Text>
-        <Text style={styles.dateDay}>{dayName}</Text>
-      </View>
-      <View
-        style={[
-          styles.rowDivider,
-          live && { backgroundColor: COLORS.accent },
-        ]}
-      />
-      <View style={styles.rowBody}>
-        <View style={styles.rowTitleRow}>
+      <View style={styles.rowTop}>
+        <View style={[styles.iconTile, live && styles.iconTileLive]}>
           <Ionicons
             name={Icon}
-            size={16}
-            color={COLORS.textSecondary}
+            size={20}
+            color={live ? COLORS.accent : COLORS.textPrimary}
           />
-          <Text style={styles.rowTitle}>
-            {serviceTypeLabel(booking.serviceType)}
+        </View>
+        <View style={styles.rowBody}>
+          <Text style={styles.rowTitle} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            {title}
+          </Text>
+          <Text style={styles.rowSub} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            {dateLabel} · {place}
           </Text>
         </View>
-        <Text style={styles.rowSub} numberOfLines={2}>
-          {booking.eventLocation || 'Location to be confirmed'}
-        </Text>
-        <View style={{ alignItems: 'flex-start', marginTop: 8 }}>
-          <StatusPill tone={status.tone} live={live}>{status.label}</StatusPill>
-        </View>
+        <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
       </View>
+
+      <View style={styles.rowMeta}>
+        <StatusPill tone={status.tone} live={live}>{status.label}</StatusPill>
+      </View>
+
+      {journey && (
+        <ProgressBar
+          step={journey.step}
+          total={JOURNEY_STEPS}
+          label={journey.label}
+          style={styles.rowProgress}
+        />
+      )}
     </TouchableOpacity>
   );
 }
@@ -362,41 +376,22 @@ function StatusPill({
   children: React.ReactNode;
 }) {
   const palette = {
-    green: {
-      bg: COLORS.successBg,
-      fg: COLORS.success,
-      br: 'rgba(62,157,124,0.25)',
-    },
-    gold: {
-      bg: COLORS.accentBg,
-      fg: COLORS.accent,
-      br: 'rgba(201,168,76,0.25)',
-    },
-    warn: {
-      bg: COLORS.warningBg,
-      fg: COLORS.warning,
-      br: 'rgba(217,162,74,0.25)',
-    },
-    red: {
-      bg: 'rgba(201,90,79,0.12)',
-      fg: '#E07B72',
-      br: 'rgba(201,90,79,0.28)',
-    },
-    dim: {
-      bg: COLORS.bgElevated,
-      fg: COLORS.textSecondary,
-      br: COLORS.border,
-    },
+    green: { bg: 'rgba(62,157,124,0.16)', fg: COLORS.success },
+    gold: { bg: COLORS.accentBg, fg: COLORS.accent },
+    warn: { bg: 'rgba(217,162,74,0.16)', fg: COLORS.warning },
+    red: { bg: 'rgba(201,90,79,0.16)', fg: '#E07B72' },
+    dim: { bg: COLORS.bgElevated, fg: COLORS.textSecondary },
   }[tone];
   return (
-    <View
-      style={[
-        styles.pill,
-        { backgroundColor: palette.bg, borderColor: palette.br },
-      ]}
-    >
+    <View style={[styles.pill, { backgroundColor: palette.bg }]}>
       {live && <View style={styles.liveDot} />}
-      <Text style={[styles.pillText, { color: palette.fg }]}>{children}</Text>
+      <Text
+        style={[styles.pillText, { color: palette.fg }]}
+        numberOfLines={1}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+      >
+        {children}
+      </Text>
     </View>
   );
 }
@@ -411,237 +406,155 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerBlock: {
-    paddingHorizontal: 22,
-    paddingBottom: 12,
+    paddingHorizontal: 20,
+    paddingBottom: 16,
   },
   heading: {
-    fontFamily: FONTS.serif,
+    fontFamily: FONTS.heading,
     fontSize: TYPE.hero,
     color: COLORS.textPrimary,
-    letterSpacing: -0.4,
+    letterSpacing: -0.6,
   },
   headerSub: {
-    marginTop: 8,
+    marginTop: 6,
     fontSize: TYPE.body,
     lineHeight: 22,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-    maxWidth: 320,
+    maxWidth: 340,
   },
 
   filterRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 22,
-    paddingBottom: 14,
+    paddingHorizontal: 20,
+    paddingBottom: 8,
     gap: 8,
-  },
-  filterPillActive: {
-    backgroundColor: COLORS.accentBg,
-    borderColor: 'rgba(201,168,76,0.32)',
   },
   filterPill: {
     minHeight: 44,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.bgCard,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    backgroundColor: COLORS.bgElevated,
     justifyContent: 'center',
   },
+  filterPillActive: {
+    backgroundColor: COLORS.textPrimary,
+  },
   filterPillText: {
-    fontSize: TYPE.caption,
+    fontSize: 14.5,
     fontFamily: FONTS.bodySemiBold,
-    letterSpacing: 0.3,
     color: COLORS.textSecondary,
   },
   filterPillTextActive: {
-    color: COLORS.accent,
+    color: COLORS.bg,
   },
   filterEmpty: {
-    paddingHorizontal: 22,
-    paddingVertical: 28,
+    paddingHorizontal: 20,
+    paddingVertical: 40,
     alignItems: 'center',
   },
   filterEmptyText: {
-    fontSize: 12.5,
-    color: COLORS.textTertiary,
+    fontSize: TYPE.body,
+    color: COLORS.textSecondary,
+    fontFamily: FONTS.body,
+    textAlign: 'center',
+  },
+  errorBox: {
+    marginHorizontal: 20,
+    marginTop: 16,
+    padding: 16,
+    borderRadius: 14,
+    backgroundColor: COLORS.errorBg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: TYPE.body,
+    lineHeight: 22,
+    color: COLORS.textPrimary,
     fontFamily: FONTS.body,
   },
 
   monthHeader: {
-    paddingHorizontal: 22,
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 10,
   },
   monthLabel: {
-    fontSize: TYPE.caption,
-    fontFamily: FONTS.bodySemiBold,
-    letterSpacing: 1.1,
-    textTransform: 'uppercase',
-    color: COLORS.textTertiary,
+    fontSize: 18,
+    fontFamily: FONTS.headingMedium,
+    color: COLORS.textPrimary,
+    letterSpacing: -0.2,
   },
 
   row: {
-    marginHorizontal: 16,
-    marginBottom: 10,
-    paddingVertical: 16,
-    paddingHorizontal: 14,
+    marginHorizontal: 20,
+    marginBottom: 12,
+    padding: 18,
     minHeight: TAP_MIN + 12,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
     backgroundColor: COLORS.bgCard,
-    borderRadius: 16,
+    borderRadius: 20,
+  },
+  rowTop: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
   },
-  dateBlock: {
-    width: 42,
+  iconTile: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
     alignItems: 'center',
-    flexShrink: 0,
+    justifyContent: 'center',
   },
-  dateNum: {
-    fontFamily: FONTS.headingMedium,
-    fontSize: 22,
-    color: COLORS.textPrimary,
-    lineHeight: 22,
-    letterSpacing: -0.5,
-  },
-  dateNumLive: {
-    color: COLORS.accent,
-  },
-  dateDay: {
-    fontSize: TYPE.caption,
-    color: COLORS.textSecondary,
-    marginTop: 3,
-    letterSpacing: 0.5,
-    fontFamily: FONTS.body,
-  },
-  rowDivider: {
-    width: 1,
-    alignSelf: 'stretch',
-    backgroundColor: COLORS.border,
+  iconTileLive: {
+    backgroundColor: COLORS.accentBg,
   },
   rowBody: {
     flex: 1,
     minWidth: 0,
   },
-  rowTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   rowTitle: {
-    fontSize: TYPE.bodyLg,
+    fontSize: 16.5,
     fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
-    flexShrink: 1,
   },
   rowSub: {
     fontSize: TYPE.bodySm,
     color: COLORS.textSecondary,
-    marginTop: 4,
+    marginTop: 3,
     lineHeight: 20,
     fontFamily: FONTS.body,
   },
-  rowNext: {
-    marginTop: 6,
-    fontSize: TYPE.bodySm,
-    lineHeight: 20,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.textPrimary,
+  rowMeta: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  rowProgress: {
+    marginTop: 14,
   },
 
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
+    gap: 6,
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 99,
-    borderWidth: 1,
+    borderRadius: 999,
   },
   pillText: {
     fontSize: TYPE.caption,
     fontFamily: FONTS.bodySemiBold,
-    letterSpacing: 0.2,
   },
   liveDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: COLORS.success,
-  },
-
-  emptyWrap: {
-    paddingHorizontal: 30,
-    paddingTop: 60,
-    alignItems: 'center',
-  },
-  emptyConcentric: {
-    width: 130,
-    height: 130,
-    marginBottom: 22,
-  },
-  emptyConcentric1: {
-    position: 'absolute',
-    width: 130,
-    height: 130,
-    borderRadius: 65,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  emptyConcentric2: {
-    position: 'absolute',
-    top: 20,
-    left: 20,
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
-  },
-  emptyConcentric3: {
-    position: 'absolute',
-    top: 40,
-    left: 40,
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: 'rgba(201,168,76,0.10)',
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.28)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyTitle: {
-    fontFamily: FONTS.headingMedium,
-    fontSize: 18,
-    color: COLORS.textPrimary,
-  },
-  emptySub: {
-    marginTop: 6,
-    fontSize: 12.5,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-    fontFamily: FONTS.body,
-  },
-  emptyCta: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: COLORS.accent,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderRadius: 11,
-  },
-  emptyCtaText: {
-    color: '#1a1408',
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 12.5,
   },
 });

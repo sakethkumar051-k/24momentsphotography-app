@@ -32,7 +32,7 @@ import {
   EmptyState,
   StatusBadge,
 } from '../../components/ui';
-import { COLORS, FONTS, formatDate, formatTime, SERVICE_TYPE_LABELS, WEDDING_EVENT_STATUS_LABELS } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS, formatDate, formatTime, SERVICE_TYPE_LABELS, WEDDING_EVENT_STATUS_LABELS } from '../../constants';
 import type { BookingDocument, WeddingEventDocument } from '../../types';
 import { WEDDING_EVENT_LABELS } from '../../types';
 import { log } from '@/lib/log';
@@ -138,7 +138,7 @@ export default function AdminHomeScreen() {
   const queryError = bookingsError || eventsError;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
@@ -154,54 +154,92 @@ export default function AdminHomeScreen() {
         }
       >
         <View style={styles.header}>
-          <Text style={styles.greeting}>Good day, {firstName}</Text>
-          <Text style={styles.roleLabel}>Studio owner</Text>
-          <Text style={styles.dateLine}>{todayStr}</Text>
-          {unreadCount > 0 && (
-            <TouchableOpacity
-              style={styles.unreadHint}
-              onPress={() => router.push('/(admin)/notifications')}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="notifications" size={14} color={COLORS.accent} />
-              <Text style={styles.unreadText}>
-                {unreadCount} unread alert{unreadCount === 1 ? '' : 's'}
-              </Text>
-            </TouchableOpacity>
-          )}
+          <View style={styles.headerText}>
+            <Text style={styles.dateLine} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              {todayStr}
+            </Text>
+            <Text style={styles.greeting} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              Good day, {firstName}
+            </Text>
+            <Text style={styles.roleLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              Studio owner
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.bellBtn}
+            onPress={() => router.push('/(admin)/notifications')}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={
+              unreadCount > 0
+                ? `Alerts, ${unreadCount} unread`
+                : 'Alerts'
+            }
+          >
+            <Ionicons name="notifications-outline" size={22} color={COLORS.textPrimary} />
+            {unreadCount > 0 ? (
+              <View style={styles.bellBadge}>
+                <Text style={styles.bellBadgeText} maxFontSizeMultiplier={1}>
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </Text>
+              </View>
+            ) : null}
+          </TouchableOpacity>
         </View>
 
+        <View style={styles.kpiRow}>
+          <Kpi value={loading ? '–' : String(todayBookings.length)} label="Shoots today" />
+          <Kpi value={loading ? '–' : String(todayEvents.length)} label="Wedding events" />
+          <Kpi
+            value={String(unreadCount)}
+            label="Unread alerts"
+            onPress={() => router.push('/(admin)/notifications')}
+          />
+        </View>
+
+        <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          Shortcuts
+        </Text>
         <View style={styles.quickRow}>
           {QUICK_LINKS.map((link) => (
             <TouchableOpacity
               key={link.href}
               style={styles.quickCard}
               onPress={() => router.push(link.href as any)}
-              activeOpacity={0.85}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={link.label}
             >
-              <Ionicons name={link.icon} size={20} color={COLORS.accent} />
-              <Text style={styles.quickLabel}>{link.label}</Text>
+              <View style={styles.quickIcon}>
+                <Ionicons name={link.icon} size={20} color={COLORS.textPrimary} />
+              </View>
+              <Text style={styles.quickLabel} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                {link.label}
+              </Text>
             </TouchableOpacity>
           ))}
         </View>
 
         {queryError ? (
           <View style={styles.errorBox}>
-            <Text style={styles.errorText}>
+            <Ionicons name="alert-circle-outline" size={18} color={COLORS.error} />
+            <Text style={styles.errorText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
               Couldn’t load today’s schedule. Pull down to try again.
             </Text>
           </View>
         ) : null}
 
-        <Text style={styles.sectionLabel}>TODAY’S BOOKINGS</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          Today’s bookings
+        </Text>
         {loading ? (
-          <View style={{ gap: 10, marginBottom: 20 }}>
+          <View style={styles.skeletons}>
             {[1, 2].map((k) => (
-              <LoadingSkeleton key={k} width="100%" height={88} borderRadius={14} />
+              <LoadingSkeleton key={k} width="100%" height={88} borderRadius={RADIUS.lg} />
             ))}
           </View>
         ) : bookingsError ? null : todayBookings.length === 0 ? (
-          <View style={{ marginBottom: 16 }}>
+          <View style={styles.emptyCard}>
             <EmptyState
               title="No bookings today"
               subtitle="Confirmed shoots for today will show here"
@@ -212,42 +250,36 @@ export default function AdminHomeScreen() {
           todayBookings.map((b) => {
             const d = b.eventDate?.toDate?.() ?? null;
             return (
-              <TouchableOpacity
+              <JobRow
                 key={b.id}
-                style={styles.card}
+                time={d ? formatTime(d) : 'No time'}
+                title={serviceTypeLabel(b.serviceType)}
+                subtitle={b.customerName}
+                place={b.eventLocation}
+                chip={<StatusBadge status={b.status} size="sm" />}
                 onPress={() => router.push(`/(admin)/booking/${b.id}`)}
-                activeOpacity={0.85}
-              >
-                <View style={styles.cardTop}>
-                  <Text style={styles.cardTitle}>
-                    {serviceTypeLabel(b.serviceType)}
-                  </Text>
-                  <StatusBadge status={b.status} size="sm" />
-                </View>
-                <Text style={styles.cardMeta}>{b.customerName}</Text>
-                <Text style={styles.cardMeta}>
-                  {d ? formatTime(d) : 'Time not set'} · {b.eventLocation}
-                </Text>
-              </TouchableOpacity>
+              />
             );
           })
         )}
 
-        <Text style={[styles.sectionLabel, { marginTop: 8 }]}>
-          TODAY’S WEDDING EVENTS
+        <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          Today’s wedding events
         </Text>
         {loading ? (
-          <View style={{ gap: 10 }}>
+          <View style={styles.skeletons}>
             {[1, 2].map((k) => (
-              <LoadingSkeleton key={k} width="100%" height={88} borderRadius={14} />
+              <LoadingSkeleton key={k} width="100%" height={88} borderRadius={RADIUS.lg} />
             ))}
           </View>
         ) : eventsError ? null : todayEvents.length === 0 ? (
-          <EmptyState
-            title="No wedding events today"
-            subtitle="Ceremony days on the calendar will appear here"
-            icon="heart-outline"
-          />
+          <View style={styles.emptyCard}>
+            <EmptyState
+              title="No wedding events today"
+              subtitle="Ceremony days on the calendar will appear here"
+              icon="heart-outline"
+            />
+          </View>
         ) : (
           todayEvents.map((ev) => {
             const d = ev.eventDate?.toDate?.() ?? null;
@@ -256,29 +288,25 @@ export default function AdminHomeScreen() {
               WEDDING_EVENT_LABELS[ev.eventType] ||
               ev.eventType;
             return (
-              <TouchableOpacity
+              <JobRow
                 key={`${ev.weddingId}-${ev.id}`}
-                style={styles.card}
-                onPress={() => router.push(`/(admin)/wedding/${ev.weddingId}`)}
-                activeOpacity={0.85}
-              >
-                <View style={styles.cardTop}>
-                  <Text style={styles.cardTitle}>{label}</Text>
+                time={d ? ev.startTime || formatTime(d) : 'No time'}
+                title={label}
+                subtitle={
+                  ev.brideName && ev.groomName
+                    ? `${ev.brideName} & ${ev.groomName}`
+                    : ev.customerName || 'Wedding'
+                }
+                place={d ? formatDate(d) : 'Date not set'}
+                chip={
                   <View style={styles.chip}>
-                    <Text style={styles.chipText}>
+                    <Text style={styles.chipText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
                       {WEDDING_EVENT_STATUS_LABELS[ev.status] || ev.status}
                     </Text>
                   </View>
-                </View>
-                <Text style={styles.cardMeta}>
-                  {ev.brideName && ev.groomName
-                    ? `${ev.brideName} & ${ev.groomName}`
-                    : ev.customerName || 'Wedding'}
-                </Text>
-                <Text style={styles.cardMeta}>
-                  {d ? `${formatDate(d)} · ${ev.startTime || formatTime(d)}` : 'Date not set'}
-                </Text>
-              </TouchableOpacity>
+                }
+                onPress={() => router.push(`/(admin)/wedding/${ev.weddingId}`)}
+              />
             );
           })
         )}
@@ -287,126 +315,300 @@ export default function AdminHomeScreen() {
   );
 }
 
+function Kpi({ value, label, onPress }: { value: string; label: string; onPress?: () => void }) {
+  const body = (
+    <>
+      <Text style={styles.kpiValue} maxFontSizeMultiplier={MAX_FONT_SCALE}>{value}</Text>
+      <Text style={styles.kpiLabel} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        {label}
+      </Text>
+    </>
+  );
+  if (onPress) {
+    return (
+      <TouchableOpacity
+        style={styles.kpi}
+        onPress={onPress}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value}`}
+      >
+        {body}
+      </TouchableOpacity>
+    );
+  }
+  return (
+    <View style={styles.kpi} accessible accessibilityLabel={`${label}: ${value}`}>
+      {body}
+    </View>
+  );
+}
+
+function JobRow({
+  time,
+  title,
+  subtitle,
+  place,
+  chip,
+  onPress,
+}: {
+  time: string;
+  title: string;
+  subtitle?: string;
+  place?: string;
+  chip: React.ReactNode;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      style={styles.card}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={[time, title, subtitle, place].filter(Boolean).join(', ')}
+    >
+      <View style={styles.timeCol}>
+        <Text style={styles.timeText} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          {time}
+        </Text>
+      </View>
+      <View style={styles.cardBody}>
+        <Text style={styles.cardTitle} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={styles.cardMeta} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            {subtitle}
+          </Text>
+        ) : null}
+        {place ? (
+          <View style={styles.placeRow}>
+            <Ionicons name="location-outline" size={14} color={COLORS.textTertiary} />
+            <Text style={styles.cardMeta} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              {place}
+            </Text>
+          </View>
+        ) : null}
+        <View style={styles.cardFooter}>
+          {chip}
+          <View style={styles.openLink}>
+            <Text style={styles.openLinkText} maxFontSizeMultiplier={MAX_FONT_SCALE}>Open</Text>
+            <Ionicons name="chevron-forward" size={16} color={COLORS.accent} />
+          </View>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  scroll: { paddingHorizontal: 16, paddingBottom: 110 },
+  scroll: { paddingHorizontal: 20, paddingBottom: 120 },
   header: {
-    paddingTop: Platform.OS === 'android' ? 28 : 12,
-    paddingBottom: 16,
-    paddingHorizontal: 4,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    paddingTop: Platform.OS === 'android' ? 20 : 12,
+    paddingBottom: 20,
+    gap: 12,
+  },
+  headerText: { flex: 1 },
+  dateLine: {
+    fontSize: 14,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.textSecondary,
+    marginBottom: 4,
   },
   greeting: {
-    fontSize: 28,
+    fontSize: 30,
     fontFamily: FONTS.heading,
     color: COLORS.textPrimary,
+    letterSpacing: -0.6,
   },
   roleLabel: {
     marginTop: 4,
-    fontSize: 13,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.accent,
-    letterSpacing: 0.4,
-  },
-  dateLine: {
-    marginTop: 6,
-    fontSize: 14,
+    fontSize: 15,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
-  unreadHint: {
-    marginTop: 12,
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
+  bellBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: COLORS.bgElevated,
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: COLORS.accentBg,
-    borderWidth: 1,
-    borderColor: COLORS.borderAccent,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
+    justifyContent: 'center',
   },
-  unreadText: {
-    fontSize: 12,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.accent,
+  bellBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: COLORS.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bellBadgeText: {
+    fontSize: 11,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.bg,
+  },
+  kpiRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 28,
+  },
+  kpi: {
+    flex: 1,
+    minHeight: 92,
+    backgroundColor: COLORS.bgCard,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.lg,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    justifyContent: 'space-between',
+  },
+  kpiValue: {
+    fontSize: 28,
+    fontFamily: FONTS.heading,
+    color: COLORS.textPrimary,
+    letterSpacing: -0.5,
+  },
+  kpiLabel: {
+    marginTop: 6,
+    fontSize: 13,
+    fontFamily: FONTS.body,
+    color: COLORS.textSecondary,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontFamily: FONTS.headingMedium,
+    color: COLORS.textPrimary,
+    marginBottom: 12,
   },
   quickRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
-    marginBottom: 24,
+    marginBottom: 28,
   },
   quickCard: {
-    width: '47%',
+    flexBasis: '47%',
+    flexGrow: 1,
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    borderRadius: 14,
-    paddingVertical: 16,
-    paddingHorizontal: 14,
-    gap: 8,
+    borderRadius: RADIUS.lg,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 10,
+  },
+  quickIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   quickLabel: {
-    fontSize: 13,
-    fontFamily: FONTS.bodyMedium,
+    flex: 1,
+    fontSize: 15,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
   },
-  sectionLabel: {
-    fontSize: 11,
-    letterSpacing: 1.4,
-    fontFamily: FONTS.bodySemiBold,
-    color: COLORS.textSecondary,
-    marginBottom: 10,
+  skeletons: { gap: 12, marginBottom: 28 },
+  emptyCard: {
+    backgroundColor: COLORS.bgCard,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.lg,
+    marginBottom: 28,
   },
   card: {
-    backgroundColor: COLORS.bgCard,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 14,
-    marginBottom: 10,
-  },
-  cardTop: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-    gap: 8,
+    backgroundColor: COLORS.bgCard,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    padding: 16,
+    marginBottom: 12,
+    gap: 14,
   },
+  timeCol: {
+    width: 64,
+    paddingRight: 12,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: COLORS.border,
+  },
+  timeText: {
+    fontSize: 15,
+    fontFamily: FONTS.headingMedium,
+    color: COLORS.textPrimary,
+  },
+  cardBody: { flex: 1, minWidth: 0 },
   cardTitle: {
-    flex: 1,
-    fontSize: 16,
+    fontSize: 16.5,
     fontFamily: FONTS.headingMedium,
     color: COLORS.textPrimary,
   },
   cardMeta: {
-    fontSize: 13,
+    flexShrink: 1,
+    fontSize: 14,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
     marginTop: 2,
   },
+  placeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    gap: 8,
+  },
+  openLink: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  openLinkText: {
+    fontSize: 14,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.accent,
+  },
   errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     backgroundColor: COLORS.errorBg,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 16,
+    borderRadius: RADIUS.md,
+    padding: 14,
+    marginBottom: 20,
   },
   errorText: {
+    flex: 1,
     color: COLORS.error,
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: FONTS.body,
   },
   chip: {
-    backgroundColor: COLORS.accentBg,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    backgroundColor: COLORS.statusConfirmedBg,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
   },
   chipText: {
-    color: COLORS.accent,
-    fontSize: 10,
-    fontFamily: FONTS.bodyMedium,
-    letterSpacing: 0.3,
+    color: COLORS.statusConfirmed,
+    fontSize: 12.5,
+    fontFamily: FONTS.bodySemiBold,
   },
 });

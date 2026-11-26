@@ -3,7 +3,6 @@ import {
   Animated,
   DeviceEventEmitter,
   PanResponder,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -24,11 +23,10 @@ import {
 import { onAuthStateChanged } from 'firebase/auth';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { BlurView } from 'expo-blur';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { auth, db } from '../lib/firebase';
-import { COLORS, FONTS } from '../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE } from '../constants';
 import type { UserDocument } from '../types';
 import {
   alreadyOnNotificationTarget,
@@ -255,34 +253,31 @@ export function InAppMessageBanner() {
               /* ignore */
             }
           }}
-          style={({ pressed }) => [styles.cardShadow, pressed && { opacity: 0.92 }]}
+          accessibilityRole="button"
+          accessibilityLabel={`${payload.title}. ${payload.body}`}
+          accessibilityHint="Opens this alert"
+          style={({ pressed }) => [styles.card, pressed && { opacity: 0.92 }]}
         >
-          <BlurView
-            intensity={Platform.OS === 'ios' ? 48 : 28}
-            tint="dark"
-            style={styles.card}
-          >
-            <View style={[styles.avatar, { backgroundColor: visual.bg }]}>
-              <Ionicons
-                name={visual.icon}
-                size={18}
-                color={visual.iconColor}
-              />
-            </View>
-            <View style={styles.copy}>
-              <Text style={styles.title} numberOfLines={1}>
-                {payload.title}
-              </Text>
-              <Text style={styles.body} numberOfLines={2}>
-                {payload.body}
-              </Text>
-            </View>
+          <View style={styles.avatar}>
             <Ionicons
-              name="chevron-forward"
-              size={16}
-              color="rgba(245,242,234,0.45)"
+              name={visual.icon}
+              size={20}
+              color={COLORS.textPrimary}
             />
-          </BlurView>
+          </View>
+          <View style={styles.copy}>
+            <Text style={styles.title} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              {payload.title}
+            </Text>
+            <Text style={styles.body} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              {payload.body}
+            </Text>
+          </View>
+          <Ionicons
+            name="chevron-forward"
+            size={18}
+            color={COLORS.textTertiary}
+          />
         </Pressable>
       </View>
     </Animated.View>
@@ -298,46 +293,43 @@ const styles = StyleSheet.create({
     zIndex: 80,
     paddingHorizontal: 12,
   },
-  cardShadow: {
-    borderRadius: 20,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.45,
-    shadowRadius: 24,
-    elevation: 18,
-  },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: 'rgba(18,18,22,0.72)',
+    minHeight: 68,
+    backgroundColor: COLORS.bgElevated,
     borderRadius: 20,
     paddingVertical: 12,
     paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.28)',
-    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.borderStrong,
+    // A soft lift so the floating banner separates from the screen below.
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 14,
+    elevation: 8,
   },
   avatar: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevatedHi,
     alignItems: 'center',
     justifyContent: 'center',
   },
   copy: { flex: 1, minWidth: 0 },
   title: {
-    fontFamily: FONTS.headingMedium,
-    fontSize: 14,
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 15.5,
     color: COLORS.textPrimary,
-    letterSpacing: -0.2,
   },
   body: {
     marginTop: 2,
     fontFamily: FONTS.body,
-    fontSize: 13,
-    lineHeight: 18,
-    color: 'rgba(245,242,234,0.72)',
+    fontSize: 14,
+    lineHeight: 19,
+    color: COLORS.textSecondary,
   },
 });

@@ -99,11 +99,18 @@ export default function HelpCard({ context, style, compact }: HelpCardProps) {
 
   return (
     <View style={[styles.card, style]}>
-      <Text style={styles.title}>Need help?</Text>
-      <Text style={styles.body}>
+      <View style={styles.head}>
+        <View style={styles.iconTile}>
+          <Ionicons name="chatbubbles-outline" size={20} color={COLORS.textPrimary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title} maxFontSizeMultiplier={MAX_FONT_SCALE}>Need help?</Text>
+          <Text style={styles.hours} maxFontSizeMultiplier={MAX_FONT_SCALE}>{studio.hours}</Text>
+        </View>
+      </View>
+      <Text style={styles.body} maxFontSizeMultiplier={MAX_FONT_SCALE}>
         Talk to a real person. We will explain anything you are unsure about.
       </Text>
-      <Text style={styles.hours}>{studio.hours}</Text>
 
       <View style={styles.row}>
         {!!phone && (
@@ -117,7 +124,7 @@ export default function HelpCard({ context, style, compact }: HelpCardProps) {
             accessibilityRole="button"
             accessibilityLabel={`Call the studio on ${studio.phone}`}
           >
-            <Ionicons name="call" size={16} color="#1a1408" />
+            <Ionicons name="call" size={18} color={COLORS.textPrimary} />
             <Text
               style={styles.primaryBtnText}
               numberOfLines={1}
@@ -138,7 +145,7 @@ export default function HelpCard({ context, style, compact }: HelpCardProps) {
             accessibilityRole="button"
             accessibilityLabel="Message the studio on WhatsApp"
           >
-            <Ionicons name="logo-whatsapp" size={16} color={COLORS.success} />
+            <Ionicons name="logo-whatsapp" size={18} color={COLORS.success} />
             <Text
               style={styles.secondaryBtnText}
               numberOfLines={1}
@@ -169,7 +176,7 @@ function CompactButton({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Ionicons name={icon} size={16} color={COLORS.accent} />
+      <Ionicons name={icon} size={18} color={icon === 'logo-whatsapp' ? COLORS.success : COLORS.textPrimary} />
       <Text
         style={styles.compactBtnText}
         numberOfLines={1}
@@ -184,10 +191,23 @@ function CompactButton({
 const styles = StyleSheet.create({
   card: {
     borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
     backgroundColor: COLORS.bgCard,
     padding: 18,
+  },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  iconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     fontFamily: FONTS.headingMedium,
@@ -195,23 +215,23 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
   },
   body: {
-    marginTop: 8,
+    marginTop: 12,
     fontFamily: FONTS.body,
     fontSize: TYPE.body,
-    lineHeight: 23,
+    lineHeight: 22,
     color: COLORS.textSecondary,
   },
   hours: {
-    marginTop: 8,
-    fontFamily: FONTS.bodyMedium,
+    marginTop: 2,
+    fontFamily: FONTS.body,
     fontSize: TYPE.bodySm,
-    color: COLORS.textTertiary,
+    color: COLORS.textSecondary,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    gap: 8,
-    marginTop: 14,
+    gap: 10,
+    marginTop: 16,
   },
   actionBtn: {
     flex: 1,
@@ -222,33 +242,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 8,
     borderRadius: RADIUS.md,
+    backgroundColor: COLORS.bgElevated,
   },
-  primaryBtn: {
-    backgroundColor: COLORS.accent,
-  },
+  primaryBtn: {},
   primaryBtnText: {
     flexShrink: 1,
-    fontFamily: FONTS.headingMedium,
+    fontFamily: FONTS.bodySemiBold,
     fontSize: TYPE.body,
-    color: '#1a1408',
+    color: COLORS.textPrimary,
   },
-  secondaryBtn: {
-    borderWidth: 1,
-    borderColor: 'rgba(62,157,124,0.4)',
-    backgroundColor: COLORS.successBg,
-  },
+  secondaryBtn: {},
   secondaryBtnText: {
     flexShrink: 1,
-    fontFamily: FONTS.headingMedium,
+    fontFamily: FONTS.bodySemiBold,
     fontSize: TYPE.body,
-    color: COLORS.success,
+    color: COLORS.textPrimary,
   },
   compactRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    gap: 8,
+    gap: 10,
   },
   compactBtn: {
     flex: 1,
@@ -259,16 +274,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 8,
     borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
     backgroundColor: COLORS.bgElevated,
   },
   compactBtnText: {
     flexShrink: 1,
-    fontFamily: FONTS.bodyMedium,
-    fontSize: TYPE.bodySm,
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 15,
     color: COLORS.textPrimary,
   },
   pressed: {

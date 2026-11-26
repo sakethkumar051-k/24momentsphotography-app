@@ -22,7 +22,7 @@ export default function EmptyState({
   return (
     <View style={styles.container}>
       <View style={styles.iconCircle}>
-        <Ionicons name={icon} size={32} color={COLORS.textSecondary} />
+        <Ionicons name={icon} size={26} color={COLORS.textPrimary} />
       </View>
       <Text style={styles.title} maxFontSizeMultiplier={MAX_FONT_SCALE}>
         {title}
@@ -45,13 +45,13 @@ const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: SPACING.xxxl * 2,
+    paddingVertical: SPACING.xxxl * 1.5,
     paddingHorizontal: SPACING.xl,
   },
   iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: COLORS.bgElevated,
     alignItems: 'center',
     justifyContent: 'center',
@@ -65,12 +65,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: 15,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    maxWidth: 260,
-    lineHeight: 20,
+    maxWidth: 290,
+    lineHeight: 22,
   },
   actionButton: {
     marginTop: SPACING.xxl,

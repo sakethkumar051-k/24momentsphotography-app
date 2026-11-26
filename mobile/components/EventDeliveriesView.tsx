@@ -18,7 +18,7 @@ import { callFn } from '../lib/callFn';
 import { db } from '../lib/firebase';
 import { OutlineButton } from './ui';
 import PhotoGallery from './PhotoGallery';
-import { COLORS, FONTS } from '../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS } from '../constants';
 import type { DeliveryDocument } from '../types';
 
 
@@ -78,7 +78,7 @@ export default function EventDeliveriesView({ parentId, weddingId }: Props) {
     [delivery?.selectedPhotoUrls],
   );
 
-  if (loadError) return <View style={styles.wrap}><Text style={styles.selectingHint}>Could not load your photos and videos.</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>;
+  if (loadError) return <View style={styles.wrap}><Text style={styles.selectingHint} maxFontSizeMultiplier={MAX_FONT_SCALE}>Could not load your photos and videos.</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>;
   if (!delivery) return null;
 
   const photos = delivery.photoUrls ?? [];
@@ -124,16 +124,24 @@ export default function EventDeliveriesView({ parentId, weddingId }: Props) {
             }}
             disabled={submittingSelection}
             activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel selection"
           >
-            <Text style={styles.selectBtnGhostText}>Cancel</Text>
+            <Text style={styles.selectBtnGhostText} maxFontSizeMultiplier={MAX_FONT_SCALE}>Cancel</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.selectBtn, styles.selectBtnPrimary]}
+            style={[
+              styles.selectBtn,
+              styles.selectBtnPrimary,
+              (submittingSelection || draftSelection.size === 0) && styles.selectBtnDisabled,
+            ]}
             onPress={submit}
             disabled={submittingSelection || draftSelection.size === 0}
             activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: submittingSelection || draftSelection.size === 0, busy: submittingSelection }}
           >
-            <Text style={styles.selectBtnPrimaryText}>
+            <Text style={styles.selectBtnPrimaryText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
               {submittingSelection
                 ? 'Submitting…'
                 : `Submit (${draftSelection.size})`}
@@ -145,7 +153,7 @@ export default function EventDeliveriesView({ parentId, weddingId }: Props) {
   return (
     <View style={styles.wrap}>
       <View style={styles.headRow}>
-        <Text style={styles.label}>DELIVERABLES</Text>
+        <Text style={styles.label} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>Photos and videos</Text>
         {photos.length > 0 && !selectMode && (
           <TouchableOpacity
             activeOpacity={0.85}
@@ -154,9 +162,10 @@ export default function EventDeliveriesView({ parentId, weddingId }: Props) {
               setDraftSelection(new Set(delivery.selectedPhotoUrls ?? []));
             }}
             style={styles.selectModeBtn}
+            accessibilityRole="button"
           >
-            <Ionicons name="checkmark-circle-outline" size={14} color={COLORS.accent} />
-            <Text style={styles.selectModeText}>
+            <Ionicons name="checkmark-circle-outline" size={17} color={COLORS.accent} />
+            <Text style={styles.selectModeText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
               {submittedSelection.size > 0 ? 'Edit selection' : 'Select for album'}
             </Text>
           </TouchableOpacity>
@@ -164,16 +173,19 @@ export default function EventDeliveriesView({ parentId, weddingId }: Props) {
       </View>
 
       {submittedSelection.size > 0 && !selectMode && (
-        <Text style={styles.submittedHint}>
-          ✓ {submittedSelection.size} photo
-          {submittedSelection.size === 1 ? '' : 's'} sent for the album
-        </Text>
+        <View style={styles.submittedRow}>
+          <Ionicons name="checkmark-circle" size={17} color={COLORS.success} />
+          <Text style={styles.submittedHint} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            {submittedSelection.size} photo
+            {submittedSelection.size === 1 ? '' : 's'} sent for the album
+          </Text>
+        </View>
       )}
 
       {selectMode && (
-        <Text style={styles.selectingHint}>
+        <Text style={styles.selectingHint} maxFontSizeMultiplier={MAX_FONT_SCALE}>
           Tap each photo you want in your album. Selected:{' '}
-          <Text style={{ color: COLORS.accent }}>{draftSelection.size}</Text>
+          <Text style={{ color: COLORS.textPrimary, fontFamily: FONTS.bodySemiBold }}>{draftSelection.size}</Text>
         </Text>
       )}
 
@@ -208,16 +220,20 @@ export default function EventDeliveriesView({ parentId, weddingId }: Props) {
               key={idx}
               style={styles.videoRow}
               activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Open video ${idx + 1}`}
               onPress={() => { void Linking.openURL(url).catch(() => Alert.alert('Could not open video', 'Please try again or ask the studio for help.')); }}
             >
-              <Ionicons name="play-circle" size={20} color={COLORS.accent} />
-              <Text style={styles.videoLabel}>
+              <View style={styles.videoIcon}>
+                <Ionicons name="play" size={18} color={COLORS.textPrimary} />
+              </View>
+              <Text style={styles.videoLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>
                 Video {idx + 1}
               </Text>
               <Ionicons
                 name="open-outline"
-                size={14}
-                color={COLORS.textSecondary}
+                size={17}
+                color={COLORS.textTertiary}
               />
             </TouchableOpacity>
           ))}
@@ -230,48 +246,52 @@ export default function EventDeliveriesView({ parentId, weddingId }: Props) {
 
 const styles = StyleSheet.create({
   wrap: {
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: 1,
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: COLORS.border,
   },
   label: {
     fontFamily: FONTS.bodySemiBold,
-    color: COLORS.textSecondary,
-    letterSpacing: 1.2,
-    fontSize: 10,
-    marginBottom: 10,
+    color: COLORS.textPrimary,
+    fontSize: 15,
   },
   headRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 10,
   },
   selectModeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.3)',
-    backgroundColor: 'rgba(201,168,76,0.06)',
+    gap: 6,
+    paddingHorizontal: 14,
+    minHeight: 44,
+    borderRadius: 999,
+    backgroundColor: COLORS.accentBg,
   },
   selectModeText: {
-    fontSize: 11,
-    fontFamily: FONTS.bodyMedium,
+    fontSize: 14,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.accent,
   },
+  submittedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 10,
+  },
   submittedHint: {
-    marginBottom: 8,
-    fontSize: 11,
+    fontSize: 14,
     fontFamily: FONTS.bodyMedium,
-    color: '#10B981',
+    color: COLORS.success,
   },
   selectingHint: {
-    marginBottom: 8,
-    fontSize: 12,
+    marginBottom: 10,
+    fontSize: 14.5,
+    lineHeight: 21,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
@@ -282,49 +302,55 @@ const styles = StyleSheet.create({
   },
   selectBtn: {
     flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
+    minHeight: 52,
+    borderRadius: RADIUS.md,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
   },
   selectBtnGhost: {
-    borderColor: COLORS.border,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: COLORS.bgElevated,
   },
   selectBtnGhostText: {
-    fontFamily: FONTS.bodyMedium,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
-    fontSize: 13,
+    fontSize: 16,
   },
   selectBtnPrimary: {
-    borderColor: COLORS.accent,
     backgroundColor: COLORS.accent,
+  },
+  selectBtnDisabled: {
+    opacity: 0.45,
   },
   selectBtnPrimaryText: {
     fontFamily: FONTS.bodySemiBold,
-    color: '#0A0A0F',
-    fontSize: 13,
+    color: '#17130A',
+    fontSize: 16,
   },
   videoList: {
-    marginTop: 10,
-    gap: 6,
+    marginTop: 12,
+    gap: 8,
   },
   videoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    gap: 12,
+    minHeight: 56,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.bgElevated,
+  },
+  videoIcon: {
+    width: 36,
+    height: 36,
     borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    backgroundColor: COLORS.bgElevatedHi,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   videoLabel: {
     flex: 1,
-    fontFamily: FONTS.bodyMedium,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
-    fontSize: 13,
+    fontSize: 15.5,
   },
 });

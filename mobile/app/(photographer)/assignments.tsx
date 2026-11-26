@@ -28,8 +28,8 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../hooks/useAuth';
-import { COLORS, FONTS, formatDate } from '../../constants';
-import { Card, ScreenHeader, GoldButton, OutlineButton } from '../../components/ui';
+import { COLORS, FONTS, MAX_FONT_SCALE, formatDate } from '../../constants';
+import { Card, GoldButton, OutlineButton } from '../../components/ui';
 import type {
   WorkAssignmentDocument,
   WorkAssignmentStatus,
@@ -40,18 +40,35 @@ import { assignmentNextStep, groupAssignments, parseWorkHours } from '../../lib/
 import { crewWorkCapabilities } from '../../lib/crew-capabilities';
 
 const STATUS_LABEL: Record<WorkAssignmentStatus, string> = {
-  pending: 'Pending',
+  pending: 'To do',
   in_progress: 'In progress',
   done: 'Done',
   blocked: 'Blocked',
 };
 
-const STATUS_COLOR: Record<WorkAssignmentStatus, string> = {
-  pending: '#8A8A9A',
-  in_progress: '#F59E0B',
-  done: '#10B981',
-  blocked: '#EF4444',
-};
+/** Tonal status chips: coloured text on a ~12% tint of the same colour. */
+function statusTone(status: WorkAssignmentStatus): { fg: string; bg: string } {
+  switch (status) {
+    case 'in_progress': return { fg: COLORS.warning, bg: COLORS.warningBg };
+    case 'done': return { fg: COLORS.success, bg: COLORS.successBg };
+    case 'blocked': return { fg: COLORS.error, bg: COLORS.errorBg };
+    default: return { fg: COLORS.textSecondary, bg: COLORS.bgElevated };
+  }
+}
+
+function localDayKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/** Friendly group title: "Today", "Tomorrow", or the formatted date. */
+function dayTitle(day: string): string {
+  if (day === 'Undated') return 'No date set';
+  const now = new Date();
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (day === localDayKey(now)) return 'Today';
+  if (day === localDayKey(tomorrow)) return 'Tomorrow';
+  return formatDate(new Date(`${day}T12:00:00`));
+}
 
 export default function AssignmentsScreen() {
   const { user, userDoc } = useAuth();
@@ -128,21 +145,54 @@ export default function AssignmentsScreen() {
   const groups = React.useMemo(() => groupAssignments(assignments, view), [assignments, view]);
   const activeCount = assignments.filter(a => a.status !== 'done').length;
 
+  function confirmDone(a: WorkAssignmentDocument) {
+    Alert.alert(
+      'Mark this task done?',
+      'The studio will be told it’s finished. Log your hours too if you haven’t yet.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Mark done', onPress: () => { void setStatus(a, 'done'); } },
+      ],
+    );
+  }
+
   return (
-    <SafeAreaView style={styles.container}>
-      <ScreenHeader title="My Tasks" subtitle="Your next steps, day by day" />
-      <View style={styles.tabs}>
-        {(['active', 'completed'] as const).map(tab => (
-          <TouchableOpacity key={tab} accessibilityRole="tab" accessibilityState={{ selected: view === tab }} onPress={() => setView(tab)} style={[styles.filter, view === tab && styles.filterSelected]}>
-            <Text style={styles.filterText}>{loading || loadError ? (tab === 'active' ? 'Active' : 'Completed') : (tab === 'active' ? `Active (${activeCount})` : `Completed (${assignments.length - activeCount})`)}</Text>
-          </TouchableOpacity>
-        ))}
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <View style={styles.header}>
+        <Text style={styles.screenTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>Tasks</Text>
+        <Text style={styles.screenSubtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>Your next steps, day by day</Text>
+      </View>
+      <View style={styles.segment} accessibilityRole="tablist">
+        {(['active', 'completed'] as const).map(tab => {
+          const selected = view === tab;
+          const label = loading || loadError
+            ? (tab === 'active' ? 'Active' : 'Completed')
+            : (tab === 'active' ? `Active (${activeCount})` : `Completed (${assignments.length - activeCount})`);
+          return (
+            <TouchableOpacity
+              key={tab}
+              accessibilityRole="tab"
+              accessibilityLabel={label}
+              accessibilityState={{ selected }}
+              onPress={() => setView(tab)}
+              style={[styles.segmentItem, selected && styles.segmentItemSelected]}
+              activeOpacity={0.85}
+            >
+              <Text style={[styles.segmentText, selected && styles.segmentTextSelected]} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                {label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
       {loadError ? (
         <View style={styles.center}>
-          <Text style={styles.emptyTitle}>Tasks couldn’t load</Text>
-          <Text style={styles.emptyBody}>Check your connection and try again. Your assignments have not changed.</Text>
-          <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} style={{ marginTop: 16 }} />
+          <View style={styles.emptyIcon}>
+            <Ionicons name="cloud-offline-outline" size={26} color={COLORS.textSecondary} />
+          </View>
+          <Text style={styles.emptyTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>Tasks couldn’t load</Text>
+          <Text style={styles.emptyBody} maxFontSizeMultiplier={MAX_FONT_SCALE}>Check your connection and try again. Your assignments have not changed.</Text>
+          <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} style={{ marginTop: 20, alignSelf: 'stretch' }} />
         </View>
       ) : loading ? (
         <View style={styles.center}>
@@ -150,9 +200,11 @@ export default function AssignmentsScreen() {
         </View>
       ) : groups.length === 0 ? (
         <View style={styles.center}>
-          <Ionicons name="checkmark-done" size={36} color={COLORS.accent} />
-          <Text style={styles.emptyTitle}>{view === 'completed' ? 'No completed work yet' : 'You’re all clear'}</Text>
-          <Text style={styles.emptyBody}>
+          <View style={styles.emptyIcon}>
+            <Ionicons name="checkmark-done" size={26} color={COLORS.textPrimary} />
+          </View>
+          <Text style={styles.emptyTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{view === 'completed' ? 'No completed work yet' : 'You’re all clear'}</Text>
+          <Text style={styles.emptyBody} maxFontSizeMultiplier={MAX_FONT_SCALE}>
             {view === 'completed' ? 'Finished assignments stay here for reference and work logs.' : 'New assignments will appear here as soon as the studio schedules them.'}
           </Text>
         </View>
@@ -160,122 +212,123 @@ export default function AssignmentsScreen() {
         <ScrollView contentContainerStyle={styles.scroll}>
           {groups.map(([day, items]) => (
             <View key={day} style={styles.daySection}>
-              <Text style={styles.dayHeader}>
-                {day === 'Undated'
-                  ? 'Undated'
-                  : formatDate(new Date(`${day}T12:00:00`))}
+              <Text style={styles.dayHeader} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                {dayTitle(day)}
               </Text>
-              {items.map((a) => (
-                <Card key={a.id} style={styles.card}>
-                  <View style={styles.cardHead}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.cardTitle}>{a.title}</Text>
-                      <Text style={styles.cardParent}>{a.parentType === 'weddingEvent' ? 'Wedding event' : 'Booking'} · {a.parentLabel || 'Studio assignment'}</Text>
+              {items.map((a) => {
+                const tone = statusTone(a.status);
+                const busy = pendingIds.has(a.id);
+                const workDate = a.workDate?.toDate?.();
+                const dueLine = a.status === 'done'
+                  ? `Completed${a.completedAt?.toDate ? ` ${formatDate(a.completedAt.toDate())}` : ''}`
+                  : workDate && Number.isFinite(workDate.getTime())
+                    ? `Scheduled for ${formatDate(workDate)}`
+                    : 'No date set yet';
+                return (
+                  <Card key={a.id} style={styles.card}>
+                    <View style={styles.cardHead}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.cardTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>{a.title}</Text>
+                        <Text style={styles.cardParent} maxFontSizeMultiplier={MAX_FONT_SCALE}>{a.parentType === 'weddingEvent' ? 'Wedding event' : 'Booking'} · {a.parentLabel || 'Studio assignment'}</Text>
+                      </View>
+                      <View style={[styles.statusPill, { backgroundColor: tone.bg }]}>
+                        <Text style={[styles.statusPillText, { color: tone.fg }]} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                          {STATUS_LABEL[a.status]}
+                        </Text>
+                      </View>
                     </View>
-                    <View
-                      style={[
-                        styles.statusPill,
-                        {
-                          backgroundColor: `${STATUS_COLOR[a.status]}22`,
-                          borderColor: `${STATUS_COLOR[a.status]}55`,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.statusPillText,
-                          { color: STATUS_COLOR[a.status] },
-                        ]}
-                      >
-                        {STATUS_LABEL[a.status]}
-                      </Text>
+                    <View style={styles.dueRow}>
+                      <Ionicons
+                        name={a.status === 'done' ? 'checkmark-circle-outline' : 'calendar-outline'}
+                        size={16}
+                        color={a.status === 'done' ? COLORS.success : COLORS.textSecondary}
+                      />
+                      <Text style={styles.dueText} maxFontSizeMultiplier={MAX_FONT_SCALE}>{dueLine}</Text>
                     </View>
-                  </View>
-                  {a.description ? (
-                    <Text style={styles.cardDesc}>{a.description}</Text>
-                  ) : null}
-                  <Text style={styles.nextStep}>{assignmentNextStep(a.status)}</Text>
-                  {a.blockedReason ? <Text style={styles.cardDesc}>Blocker: {a.blockedReason}</Text> : null}
-                  {pendingIds.has(a.id) ? <Text accessibilityLiveRegion="polite" style={styles.nextStep}>Updating status…</Text> : null}
-                  <DiskInfo parentId={a.parentId} />
-                  <View style={styles.actionsRow}>
-                    {a.status !== 'in_progress' && a.status !== 'done' && (
-                      <ActionBtn
+                    {a.description ? (
+                      <Text style={styles.cardDesc} maxFontSizeMultiplier={MAX_FONT_SCALE}>{a.description}</Text>
+                    ) : null}
+                    {a.blockedReason ? (
+                      <View style={styles.blocker}>
+                        <Ionicons name="alert-circle-outline" size={16} color={COLORS.error} />
+                        <Text style={styles.blockerText} maxFontSizeMultiplier={MAX_FONT_SCALE}>Blocker: {a.blockedReason}</Text>
+                      </View>
+                    ) : null}
+                    <Text style={styles.nextStep} maxFontSizeMultiplier={MAX_FONT_SCALE}>{assignmentNextStep(a.status)}</Text>
+                    {busy ? <Text accessibilityLiveRegion="polite" style={styles.nextStep} maxFontSizeMultiplier={MAX_FONT_SCALE}>Updating status…</Text> : null}
+                    <DiskInfo parentId={a.parentId} />
+
+                    {a.status === 'pending' || a.status === 'blocked' ? (
+                      <GoldButton
+                        title={a.status === 'blocked' ? 'Resume task' : 'Start task'}
                         icon="play"
-                        label={a.status === 'blocked' ? 'Resume' : 'Start'}
-                        disabled={pendingIds.has(a.id)}
+                        disabled={busy}
                         onPress={() => setStatus(a, 'in_progress')}
+                        style={styles.primaryBtn}
                       />
-                    )}
-                    {a.status !== 'done' && (
-                      <ActionBtn
+                    ) : a.status === 'in_progress' ? (
+                      <GoldButton
+                        title="Mark done"
                         icon="checkmark"
-                        label="Done"
-                        disabled={pendingIds.has(a.id)}
-                        primary
-                        onPress={() =>
-                          Alert.alert(
-                            'Mark this task done?',
-                            'The studio will be told it’s finished. Log your hours too if you haven’t yet.',
-                            [
-                              { text: 'Cancel', style: 'cancel' },
-                              { text: 'Mark done', onPress: () => { void setStatus(a, 'done'); } },
-                            ],
-                          )
-                        }
-                      />
-                    )}
-                    {a.status !== 'blocked' && a.status !== 'done' && (
-                      <ActionBtn
-                        icon="alert-circle"
-                        label="Blocked"
-                        disabled={pendingIds.has(a.id)}
-                        onPress={() => setBlockTarget(a)}
-                      />
-                    )}
-                    {a.status === 'done' && (
-                      <Text style={styles.completedHint}>
-                        ✓ Completed
-                        {a.completedAt?.toDate
-                          ? ` ${formatDate(a.completedAt.toDate())}`
-                          : ''}
-                      </Text>
-                    )}
-                    <ActionBtn
-                      icon="document-text-outline"
-                      label="Log work"
-                      onPress={() => setLogTarget(a)}
-                    />
-                    {canOpenParent && a.parentType === 'booking' && a.bookingId ? (
-                      <ActionBtn
-                        icon="open-outline"
-                        label="Open job"
-                        onPress={() => router.push(`/(photographer)/job/${a.bookingId}` as never)}
+                        disabled={busy}
+                        onPress={() => confirmDone(a)}
+                        style={styles.primaryBtn}
                       />
                     ) : null}
-                    {canOpenParent && a.parentType === 'weddingEvent' && a.weddingId && a.weddingEventId ? (
+
+                    <View style={styles.actionsRow}>
+                      {a.status === 'pending' || a.status === 'blocked' ? (
+                        <ActionBtn
+                          icon="checkmark"
+                          label="Mark done"
+                          disabled={busy}
+                          onPress={() => confirmDone(a)}
+                        />
+                      ) : null}
+                      {a.status !== 'blocked' && a.status !== 'done' && (
+                        <ActionBtn
+                          icon="alert-circle-outline"
+                          label="Flag blocker"
+                          disabled={busy}
+                          onPress={() => setBlockTarget(a)}
+                        />
+                      )}
                       <ActionBtn
-                        icon="open-outline"
-                        label="Open event"
-                        onPress={() => router.push(`/(photographer)/wedding-event/${a.weddingId}/${a.weddingEventId}` as never)}
+                        icon="document-text-outline"
+                        label="Log work"
+                        onPress={() => setLogTarget(a)}
                       />
-                    ) : null}
-                    {a.parentType === 'weddingEvent' &&
-                    a.weddingId &&
-                    a.weddingEventId ? (
-                      <ActionBtn
-                        icon="chatbubbles-outline"
-                        label="Crew chat"
-                        onPress={() =>
-                          router.push(
-                            `/(photographer)/wedding-event/${a.weddingId}/${a.weddingEventId}/chat` as never,
-                          )
-                        }
-                      />
-                    ) : null}
-                  </View>
-                </Card>
-              ))}
+                      {canOpenParent && a.parentType === 'booking' && a.bookingId ? (
+                        <ActionBtn
+                          icon="open-outline"
+                          label="Open job"
+                          onPress={() => router.push(`/(photographer)/job/${a.bookingId}` as never)}
+                        />
+                      ) : null}
+                      {canOpenParent && a.parentType === 'weddingEvent' && a.weddingId && a.weddingEventId ? (
+                        <ActionBtn
+                          icon="open-outline"
+                          label="Open event"
+                          onPress={() => router.push(`/(photographer)/wedding-event/${a.weddingId}/${a.weddingEventId}` as never)}
+                        />
+                      ) : null}
+                      {a.parentType === 'weddingEvent' &&
+                      a.weddingId &&
+                      a.weddingEventId ? (
+                        <ActionBtn
+                          icon="chatbubbles-outline"
+                          label="Crew chat"
+                          onPress={() =>
+                            router.push(
+                              `/(photographer)/wedding-event/${a.weddingId}/${a.weddingEventId}/chat` as never,
+                            )
+                          }
+                        />
+                      ) : null}
+                    </View>
+                  </Card>
+                );
+              })}
             </View>
           ))}
         </ScrollView>
@@ -342,14 +395,14 @@ function BlockedReasonModal({
         <View style={logStyles.sheet}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) }}>
             <View style={logStyles.head}>
-              <Text style={logStyles.title}>What’s blocking this?</Text>
-              <TouchableOpacity accessibilityLabel="Close" disabled={submitting} onPress={onClose} hitSlop={10}>
-                <Ionicons name="close" size={20} color={COLORS.textSecondary} />
+              <Text style={logStyles.title} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>What’s blocking this?</Text>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" disabled={submitting} onPress={onClose} style={logStyles.close}>
+                <Ionicons name="close" size={20} color={COLORS.textPrimary} />
               </TouchableOpacity>
             </View>
-            <Text style={logStyles.parent}>{assignment.title}</Text>
-            <Text style={logStyles.parentSub}>The studio sees this reason. You can resume the task later.</Text>
-            <Text style={logStyles.label}>REASON</Text>
+            <Text style={logStyles.parent} maxFontSizeMultiplier={MAX_FONT_SCALE}>{assignment.title}</Text>
+            <Text style={logStyles.parentSub} maxFontSizeMultiplier={MAX_FONT_SCALE}>The studio sees this reason. You can resume the task later.</Text>
+            <Text style={logStyles.label} maxFontSizeMultiplier={MAX_FONT_SCALE}>Reason</Text>
             <TextInput
               accessibilityLabel="Blocked reason"
               style={[logStyles.input, logStyles.textarea]}
@@ -451,17 +504,18 @@ function WorkLogModal({
         <View style={logStyles.sheet}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) }}>
           <View style={logStyles.head}>
-            <Text style={logStyles.title}>Log work</Text>
-            <TouchableOpacity accessibilityLabel="Close work log" disabled={submitting} onPress={onClose} hitSlop={10}>
-              <Ionicons name="close" size={20} color={COLORS.textSecondary} />
+            <Text style={logStyles.title} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>Log work</Text>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close work log" disabled={submitting} onPress={onClose} style={logStyles.close}>
+              <Ionicons name="close" size={20} color={COLORS.textPrimary} />
             </TouchableOpacity>
           </View>
 
-          <Text style={logStyles.parent}>{assignment.title}</Text>
-          <Text style={logStyles.parentSub}>{assignment.parentLabel}</Text>
+          <Text style={logStyles.parent} maxFontSizeMultiplier={MAX_FONT_SCALE}>{assignment.title}</Text>
+          <Text style={logStyles.parentSub} maxFontSizeMultiplier={MAX_FONT_SCALE}>{assignment.parentLabel}</Text>
 
-          <Text style={logStyles.label}>HOURS WORKED</Text>
+          <Text style={logStyles.label} maxFontSizeMultiplier={MAX_FONT_SCALE}>Hours worked</Text>
           <TextInput
+            accessibilityLabel="Hours worked"
             style={logStyles.input}
             keyboardType="numeric"
             placeholder="e.g. 4.5"
@@ -470,8 +524,9 @@ function WorkLogModal({
             onChangeText={setHours}
           />
 
-          <Text style={logStyles.label}>NOTES</Text>
+          <Text style={logStyles.label} maxFontSizeMultiplier={MAX_FONT_SCALE}>Notes</Text>
           <TextInput
+            accessibilityLabel="Notes"
             style={[logStyles.input, logStyles.textarea]}
             placeholder="What did you complete? Anything blocked?"
             placeholderTextColor={COLORS.textTertiary}
@@ -505,64 +560,73 @@ function WorkLogModal({
 const logStyles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: COLORS.bgOverlay,
     justifyContent: 'flex-end',
   },
   sheet: {
     backgroundColor: COLORS.bgCard,
-    paddingTop: 18,
+    paddingTop: 20,
     paddingHorizontal: 20,
     maxHeight: '90%',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderTopWidth: 1,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
   },
   head: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 4,
+  },
+  close: {
+    width: 48,
+    height: 48,
+    marginRight: -8,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
-    fontSize: 16,
-    fontFamily: FONTS.headingMedium,
+    fontSize: 21,
+    fontFamily: FONTS.heading,
+    letterSpacing: -0.3,
     color: COLORS.textPrimary,
   },
   parent: {
-    marginTop: 4,
-    fontSize: 14,
-    fontFamily: FONTS.bodyMedium,
+    fontSize: 16,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
   },
   parentSub: {
-    marginTop: 2,
-    marginBottom: 16,
-    fontSize: 11,
+    marginTop: 4,
+    marginBottom: 12,
+    fontSize: 14,
+    lineHeight: 20,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
   label: {
-    marginTop: 10,
-    marginBottom: 6,
-    fontSize: 10,
-    letterSpacing: 1.4,
+    marginTop: 14,
+    marginBottom: 8,
+    fontSize: 14,
     fontFamily: FONTS.bodySemiBold,
-    color: COLORS.accent,
+    color: COLORS.textSecondary,
   },
   input: {
+    minHeight: 52,
     backgroundColor: COLORS.bgElevated,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     color: COLORS.textPrimary,
     fontFamily: FONTS.body,
-    fontSize: 14,
+    fontSize: 16,
   },
   textarea: {
-    minHeight: 80,
+    minHeight: 104,
   },
 });
 
@@ -593,31 +657,39 @@ function DiskInfo({ parentId }: { parentId: string }) {
     };
   }, [parentId, retry]);
 
-  if (error) return <View style={diskStyles.wrap}><Text style={diskStyles.muted}>Could not load disk information.</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>;
+  if (error) {
+    return (
+      <View style={diskStyles.wrap}>
+        <Text style={diskStyles.muted} maxFontSizeMultiplier={MAX_FONT_SCALE}>Could not load disk information.</Text>
+        <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} style={{ marginTop: 10, backgroundColor: COLORS.bgElevatedHi }} />
+      </View>
+    );
+  }
   if (loading) return <View style={diskStyles.wrap}><ActivityIndicator color={COLORS.accent} /></View>;
   if (records.length === 0) return null;
   return (
     <View style={diskStyles.wrap}>
-      <Text style={diskStyles.label}>HARD DISKS</Text>
-      {records.map((r) => (
-        <View key={r.id} style={diskStyles.row}>
+      <Text style={diskStyles.label} maxFontSizeMultiplier={MAX_FONT_SCALE}>Hard disks</Text>
+      {records.map((r, index) => (
+        <View key={r.id} style={[diskStyles.row, index > 0 && diskStyles.rowDivider]}>
           <Ionicons
             name="server-outline"
-            size={14}
-            color={COLORS.accent}
+            size={16}
+            color={COLORS.textSecondary}
+            style={{ marginTop: 2 }}
           />
           <View style={{ flex: 1 }}>
-            <Text style={diskStyles.disk}>
+            <Text style={diskStyles.disk} maxFontSizeMultiplier={MAX_FONT_SCALE}>
               {r.diskName}{' '}
               {r.driveNumber ? (
                 <Text style={diskStyles.muted}>#{r.driveNumber}</Text>
               ) : null}
             </Text>
             {r.physicalLocation ? (
-              <Text style={diskStyles.muted}>{r.physicalLocation}</Text>
+              <Text style={diskStyles.muted} maxFontSizeMultiplier={MAX_FONT_SCALE}>{r.physicalLocation}</Text>
             ) : null}
             {r.folderPath ? (
-              <Text style={diskStyles.path} numberOfLines={2}>
+              <Text style={diskStyles.path} numberOfLines={2} maxFontSizeMultiplier={MAX_FONT_SCALE}>
                 {r.folderPath}
               </Text>
             ) : null}
@@ -631,36 +703,26 @@ function DiskInfo({ parentId }: { parentId: string }) {
 function ActionBtn({
   icon,
   label,
-  primary,
   disabled,
   onPress,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
-  primary?: boolean;
   disabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <TouchableOpacity
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
-      style={[styles.actionBtn, primary && styles.actionBtnPrimary, disabled && { opacity: 0.45 }]}
+      style={[styles.actionBtn, disabled && { opacity: 0.45 }]}
       onPress={onPress}
       activeOpacity={0.85}
     >
-      <Ionicons
-        name={icon}
-        size={14}
-        color={primary ? '#0A0A0F' : COLORS.accent}
-      />
-      <Text
-        style={[
-          styles.actionBtnText,
-          primary && styles.actionBtnTextPrimary,
-        ]}
-      >
+      <Ionicons name={icon} size={16} color={COLORS.textSecondary} />
+      <Text style={styles.actionBtnText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
         {label}
       </Text>
     </TouchableOpacity>
@@ -669,161 +731,222 @@ function ActionBtn({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  tabs: { flexDirection: 'row', paddingHorizontal: 18, gap: 8, paddingBottom: 8 },
-  filter: { flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', padding: 8, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border },
-  filterSelected: { borderColor: COLORS.accent, backgroundColor: COLORS.accentBg },
-  filterText: { fontFamily: FONTS.bodyMedium, color: COLORS.textPrimary, textAlign: 'center' },
-  nextStep: { marginTop: 10, fontFamily: FONTS.body, fontSize: 12, lineHeight: 18, color: COLORS.accent },
+  header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 },
+  screenTitle: {
+    fontFamily: FONTS.heading,
+    fontSize: 30,
+    letterSpacing: -0.6,
+    color: COLORS.textPrimary,
+  },
+  screenSubtitle: {
+    marginTop: 4,
+    fontFamily: FONTS.body,
+    fontSize: 15,
+    color: COLORS.textSecondary,
+  },
+  segment: {
+    flexDirection: 'row',
+    marginHorizontal: 20,
+    marginBottom: 8,
+    padding: 4,
+    gap: 4,
+    borderRadius: 16,
+    backgroundColor: COLORS.bgCard,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+  },
+  segmentItem: {
+    flex: 1,
+    minHeight: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    borderRadius: 12,
+  },
+  segmentItemSelected: { backgroundColor: COLORS.bgElevatedHi },
+  segmentText: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 15,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+  },
+  segmentTextSelected: { color: COLORS.textPrimary },
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 30,
+    paddingHorizontal: 32,
     paddingVertical: 60,
   },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   emptyTitle: {
-    marginTop: 14,
+    marginTop: 16,
     fontSize: 18,
     fontFamily: FONTS.headingMedium,
     color: COLORS.textPrimary,
+    textAlign: 'center',
   },
   emptyBody: {
     marginTop: 6,
-    fontSize: 13,
+    fontSize: 15,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 22,
   },
-  scroll: { padding: 18, paddingBottom: 120 },
-  daySection: { marginBottom: 18 },
+  scroll: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 120 },
+  daySection: { marginBottom: 28 },
   dayHeader: {
-    fontSize: 11,
-    letterSpacing: 1.4,
-    fontFamily: FONTS.bodySemiBold,
-    color: COLORS.accent,
-    marginBottom: 8,
+    fontSize: 18,
+    fontFamily: FONTS.headingMedium,
+    letterSpacing: -0.2,
+    color: COLORS.textPrimary,
+    marginBottom: 12,
   },
   card: {
-    padding: 14,
-    marginBottom: 10,
-    backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
+    padding: 18,
+    marginBottom: 12,
   },
   cardHead: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 10,
+    gap: 12,
   },
   cardTitle: {
-    fontSize: 14,
+    fontSize: 17,
+    lineHeight: 23,
     fontFamily: FONTS.headingMedium,
     color: COLORS.textPrimary,
   },
   cardParent: {
-    marginTop: 2,
-    fontSize: 11,
+    marginTop: 3,
+    fontSize: 14,
+    lineHeight: 20,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
+  dueRow: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dueText: {
+    flex: 1,
+    fontSize: 14.5,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.textPrimary,
+  },
   cardDesc: {
-    marginTop: 8,
-    fontSize: 13,
+    marginTop: 12,
+    fontSize: 15,
     fontFamily: FONTS.body,
     color: COLORS.textPrimary,
-    lineHeight: 18,
+    lineHeight: 22,
+  },
+  blocker: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: COLORS.errorBg,
+  },
+  blockerText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: FONTS.bodyMedium,
+    color: COLORS.textPrimary,
+  },
+  nextStep: {
+    marginTop: 10,
+    fontFamily: FONTS.body,
+    fontSize: 14,
+    lineHeight: 20,
+    color: COLORS.textSecondary,
   },
   statusPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 99,
-    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
   },
   statusPillText: {
-    fontSize: 10,
-    letterSpacing: 0.5,
+    fontSize: 12.5,
     fontFamily: FONTS.bodySemiBold,
   },
+  primaryBtn: { marginTop: 16 },
   actionsRow: {
     marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
     alignItems: 'center',
   },
   actionBtn: {
-    minHeight: 44,
+    minHeight: 48,
     maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.4)',
-  },
-  actionBtnPrimary: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
+    gap: 6,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: COLORS.bgElevated,
   },
   actionBtnText: {
     flexShrink: 1,
-    fontSize: 12,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.accent,
-  },
-  actionBtnTextPrimary: { color: '#0A0A0F' },
-  completedHint: {
-    fontSize: 12,
-    fontFamily: FONTS.bodyMedium,
-    color: '#10B981',
+    fontSize: 14.5,
+    fontFamily: FONTS.bodySemiBold,
+    color: COLORS.textPrimary,
   },
 });
 
 const diskStyles = StyleSheet.create({
   wrap: {
-    marginTop: 10,
-    paddingTop: 10,
-    paddingHorizontal: 10,
-    paddingBottom: 8,
-    borderRadius: 10,
-    backgroundColor: 'rgba(201,168,76,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.18)',
+    marginTop: 12,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: COLORS.bgElevated,
   },
   label: {
-    fontSize: 10,
-    letterSpacing: 1.2,
+    fontSize: 13.5,
     fontFamily: FONTS.bodySemiBold,
-    color: COLORS.accent,
-    marginBottom: 6,
+    color: COLORS.textSecondary,
+    marginBottom: 4,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 8,
-    paddingVertical: 4,
+    gap: 10,
+    paddingVertical: 8,
+  },
+  rowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
   disk: {
-    fontSize: 13,
+    fontSize: 15,
     fontFamily: FONTS.bodyMedium,
     color: COLORS.textPrimary,
   },
   muted: {
-    fontSize: 11,
+    fontSize: 13.5,
+    lineHeight: 19,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },
   path: {
     marginTop: 2,
-    fontSize: 11,
+    fontSize: 13,
     fontFamily: FONTS.body,
-    color: COLORS.textSecondary,
+    color: COLORS.textTertiary,
   },
 });

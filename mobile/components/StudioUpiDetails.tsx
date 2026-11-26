@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { doc, getDoc } from 'firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
 import { db } from '../lib/firebase';
-import { COLORS, FONTS } from '../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS } from '../constants';
 
 /** Studio information only: no payment intent, link, QR or status mutation. */
 export default function StudioUpiDetails() {
@@ -23,9 +23,9 @@ export default function StudioUpiDetails() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>Studio UPI ID</Text>
-      <Text selectable style={styles.value}>{upiId}</Text>
-      <Text style={styles.note}>
+      <Text style={styles.label} maxFontSizeMultiplier={MAX_FONT_SCALE}>Studio UPI ID</Text>
+      <Text selectable style={styles.value} maxFontSizeMultiplier={MAX_FONT_SCALE}>{upiId}</Text>
+      <Text style={styles.note} maxFontSizeMultiplier={MAX_FONT_SCALE}>
         For your photography service booking. Pay the studio directly by UPI or cash —
         we&apos;ll mark it here once received.
       </Text>
@@ -34,8 +34,8 @@ export default function StudioUpiDetails() {
 }
 
 const styles = StyleSheet.create({
-  container: { marginVertical: 14, padding: 14, borderWidth: 1, borderColor: COLORS.borderStrong, borderRadius: 12 },
-  label: { fontFamily: FONTS.bodyMedium, fontSize: 12.5, color: COLORS.textSecondary },
-  value: { fontFamily: FONTS.bodySemiBold, fontSize: 17, color: COLORS.textPrimary, marginTop: 6 },
-  note: { fontFamily: FONTS.body, fontSize: 12.5, lineHeight: 18, color: COLORS.textSecondary, marginTop: 8 },
+  container: { marginVertical: 14, padding: 16, backgroundColor: COLORS.bgElevated, borderRadius: RADIUS.md },
+  label: { fontFamily: FONTS.body, fontSize: 13.5, color: COLORS.textSecondary },
+  value: { fontFamily: FONTS.bodySemiBold, fontSize: 17, color: COLORS.textPrimary, marginTop: 4 },
+  note: { fontFamily: FONTS.body, fontSize: 14, lineHeight: 20, color: COLORS.textSecondary, marginTop: 8 },
 });

@@ -24,14 +24,16 @@ import {
 } from 'firebase/firestore';
 import DateTimePicker from '@react-native-community/datetimepicker';
 
-import { LinearGradient } from 'expo-linear-gradient';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../hooks/useAuth';
 import { callFn } from '../../lib/callFn';
-import { ScreenHeader, GoldButton, GlassView } from '../../components/ui';
+import { ScreenHeader, GoldButton } from '../../components/ui';
+import ProgressBar from '../../components/ui/ProgressBar';
 import {
   COLORS,
   FONTS,
+  MAX_FONT_SCALE,
+  RADIUS,
   WEDDING_EVENT_FULL_LABELS,
   WEDDING_EVENT_ICONS,
   formatDate,
@@ -319,13 +321,7 @@ export default function WeddingInquiryScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View pointerEvents="none" style={styles.ambient}>
-        <LinearGradient
-          colors={['rgba(201,168,76,0.16)', 'rgba(201,168,76,0)']}
-          style={StyleSheet.absoluteFill}
-        />
-      </View>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <ScreenHeader
         title="Wedding enquiry"
         onBack={() => (step === 1 ? router.back() : setStep((step - 1) as Step))}
@@ -388,8 +384,10 @@ export default function WeddingInquiryScreen() {
       <View style={styles.footer}>
         {step < 3 ? (
           <GoldButton
-            title="Next"
+            title="Continue"
             onPress={proceed}
+            icon="arrow-forward"
+            size="lg"
           />
         ) : (
           <GoldButton
@@ -397,6 +395,7 @@ export default function WeddingInquiryScreen() {
             onPress={handleSubmit}
             loading={submitting || !userDoc}
             icon="send"
+            size="lg"
           />
         )}
       </View>
@@ -417,36 +416,17 @@ export default function WeddingInquiryScreen() {
 // Sub-components
 // ───────────────────────────────────────────────────────────
 
+const STEP_NAMES: Record<Step, string> = {
+  1: 'The couple',
+  2: 'Functions',
+  3: 'Review',
+};
+
+/** "Step 2 of 3 · Functions" with a thin progress bar. */
 function ProgressPills({ step }: { step: Step }) {
-  const labels: Record<Step, string> = {
-    1: 'Couple Info',
-    2: 'Events',
-    3: 'Review',
-  };
   return (
     <View style={styles.progressWrap}>
-      {[1, 2, 3].map((i) => {
-        const active = step >= i;
-        return (
-          <View key={i} style={styles.progressItem}>
-            <View
-              style={[styles.progressDot, active ? styles.dotActive : styles.dotInactive]}
-            >
-              <Text style={[styles.dotText, active && styles.dotTextActive]}>
-                {i}
-              </Text>
-            </View>
-            <Text
-              style={[
-                styles.progressLabel,
-                active && styles.progressLabelActive,
-              ]}
-            >
-              {labels[i as Step]}
-            </Text>
-          </View>
-        );
-      })}
+      <ProgressBar step={step} total={3} label={STEP_NAMES[step]} />
     </View>
   );
 }
@@ -480,69 +460,84 @@ function Step1({
 }) {
   return (
     <View>
-      <Text style={styles.stepTitle}>Tell us about the couple</Text>
-      <Text style={styles.stepSubtitle}>
+      <Text style={styles.stepTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>Tell us about the couple</Text>
+      <Text style={styles.stepSubtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>
         Bride and groom families share one login. After you send this, both
         sides open the same wedding: tap Bride to see her team, Groom to see
         his.
       </Text>
       <View style={styles.previewBox}>
-        <Text style={styles.previewKicker}>WHAT EACH SIDE WILL SEE</Text>
-        <Text style={styles.previewLine}>
-          Bride tab — {brideName.trim() || 'bride'}&apos;s photographers
-        </Text>
-        <Text style={styles.previewLine}>
-          Groom tab — {groomName.trim() || 'groom'}&apos;s photographers
-        </Text>
+        <Text style={styles.previewKicker} maxFontSizeMultiplier={MAX_FONT_SCALE}>What each side will see</Text>
+        <View style={styles.previewRow}>
+          <Ionicons name="person-outline" size={17} color={COLORS.textSecondary} />
+          <Text style={styles.previewLine} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            Bride tab — {brideName.trim() || 'bride'}&apos;s photographers
+          </Text>
+        </View>
+        <View style={styles.previewRow}>
+          <Ionicons name="person-outline" size={17} color={COLORS.textSecondary} />
+          <Text style={styles.previewLine} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            Groom tab — {groomName.trim() || 'groom'}&apos;s photographers
+          </Text>
+        </View>
       </View>
 
-      <SectionLabel text="BRIDE" />
+      <SectionLabel text="Bride" />
       <LabeledInput
-        label="Bride Name"
+        label="Bride name"
         required
         value={brideName}
         onChangeText={setBrideName}
         placeholder="e.g. Ananya"
       />
       <LabeledInput
-        label="Bride Side Contact"
+        label="Bride side contact"
         value={brideSideContact}
         onChangeText={(value) => setBrideSideContact(digitsOnly(value).slice(0, 10))}
         placeholder="10-digit mobile (optional)"
         keyboardType="phone-pad"
       />
 
-      <SectionLabel text="GROOM" />
+      <SectionLabel text="Groom" />
       <LabeledInput
-        label="Groom Name"
+        label="Groom name"
         required
         value={groomName}
         onChangeText={setGroomName}
         placeholder="e.g. Rahul"
       />
       <LabeledInput
-        label="Groom Side Contact"
+        label="Groom side contact"
         value={groomSideContact}
         onChangeText={(value) => setGroomSideContact(digitsOnly(value).slice(0, 10))}
         placeholder="10-digit mobile (optional)"
         keyboardType="phone-pad"
       />
 
-      <SectionLabel text="WEDDING" />
-      <Text style={styles.fieldLabel}>
-        Main Wedding Date <Text style={{ color: COLORS.error }}>*</Text>
+      <SectionLabel text="Wedding" />
+      <Text style={styles.fieldLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        Main wedding date <Text style={{ color: COLORS.error }}>*</Text>
       </Text>
-      <TouchableOpacity onPress={onPickDate} style={styles.datePickBtn}>
-        <Ionicons name="calendar-outline" size={18} color={COLORS.accent} />
-        <Text style={styles.datePickText}>
+      <TouchableOpacity
+        onPress={onPickDate}
+        style={styles.datePickBtn}
+        accessibilityRole="button"
+        accessibilityLabel={weddingDate ? `Main wedding date, ${formatDate(weddingDate)}. Change date` : 'Pick the main wedding date'}
+      >
+        <Ionicons name="calendar-outline" size={20} color={COLORS.textPrimary} />
+        <Text
+          style={[styles.datePickText, !weddingDate && { color: COLORS.textTertiary }]}
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+        >
           {weddingDate ? formatDate(weddingDate) : 'Pick a date'}
         </Text>
+        <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
       </TouchableOpacity>
 
       <View style={{ height: 16 }} />
 
       <LabeledInput
-        label="Primary Venue / Location"
+        label="Main venue or location"
         required
         value={primaryLocation}
         onChangeText={setPrimaryLocation}
@@ -593,8 +588,8 @@ function Step2({
 }) {
   return (
     <View>
-      <Text style={styles.stepTitle}>Which events need coverage?</Text>
-      <Text style={styles.stepSubtitle}>
+      <Text style={styles.stepTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>Which events need coverage?</Text>
+      <Text style={styles.stepSubtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>
         Select every function you want us to shoot. The main Wedding is
         included by default.
       </Text>
@@ -626,7 +621,7 @@ function Step2({
                   checked && styles.eventCheckboxActive,
                 ]}
                 >
-                  {checked && <Ionicons name="checkmark" size={14} color={COLORS.bg} />}
+                  {checked && <Ionicons name="checkmark" size={16} color={COLORS.bg} />}
                 </View>
               </TouchableOpacity>
               <TouchableOpacity
@@ -635,31 +630,33 @@ function Step2({
                 accessibilityRole="button"
                 accessibilityState={{ expanded: checked && expandedEvent === key }}
               >
-              <Ionicons
-                name={
-                  WEDDING_EVENT_ICONS[key] as keyof typeof Ionicons.glyphMap
-                }
-                size={18}
-                color={checked ? COLORS.accent : COLORS.textSecondary}
-                style={{ marginRight: 10 }}
-              />
+              <View style={[styles.eventIconTile, checked && styles.eventIconTileOn]}>
+                <Ionicons
+                  name={
+                    WEDDING_EVENT_ICONS[key] as keyof typeof Ionicons.glyphMap
+                  }
+                  size={19}
+                  color={checked ? COLORS.accent : COLORS.textPrimary}
+                />
+              </View>
               <Text
                 style={[
                   styles.eventName,
                   checked && { color: COLORS.textPrimary },
                 ]}
+                maxFontSizeMultiplier={MAX_FONT_SCALE}
               >
                 {WEDDING_EVENT_FULL_LABELS[key]}
               </Text>
               {isRequired && (
-                <Text style={styles.requiredTag}>Required</Text>
+                <Text style={styles.requiredTag} maxFontSizeMultiplier={MAX_FONT_SCALE}>Required</Text>
               )}
-              {checked && <Ionicons name={expandedEvent === key ? 'chevron-up' : 'chevron-down'} size={17} color={COLORS.textSecondary} />}
+              {checked && <Ionicons name={expandedEvent === key ? 'chevron-up' : 'chevron-down'} size={20} color={COLORS.textTertiary} />}
               </TouchableOpacity>
             </View>
 
             {checked && expandedEvent !== key && (
-              <Text style={styles.eventSummary}>
+              <Text style={[styles.eventSummary, !draft.date && { color: COLORS.warning }]} maxFontSizeMultiplier={MAX_FONT_SCALE}>
                 {draft.date ? formatDate(draft.date) : 'Date needed'}
                 {draft.location.trim() ? ` · ${draft.location.trim()}` : ''}
               </Text>
@@ -669,54 +666,66 @@ function Step2({
               <View style={styles.eventInner}>
                 {key === 'other' && <TextInput accessibilityLabel="Other event name" placeholder="Name your special event" placeholderTextColor={COLORS.textTertiary} value={draft.customLabel} maxLength={120} onChangeText={v=>updateEvent(key,'customLabel',v)} style={styles.input}/>}
                 <ShootRequirements type={key} value={draft.serviceRequirements} onChange={v=>updateEvent(key,'serviceRequirements',v)} side={draft.coverageSide} onSideChange={v=>updateEvent(key,'coverageSide',v)}/>
-                <Text style={styles.fieldLabelSmall}>Date</Text>
+                <Text style={styles.fieldLabelSmall} maxFontSizeMultiplier={MAX_FONT_SCALE}>Date</Text>
                 <TouchableOpacity
                   onPress={() => openEventDate(key)}
                   style={styles.datePickBtnSmall}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${WEDDING_EVENT_FULL_LABELS[key]} date, ${draft.date ? formatDate(draft.date) : 'not set'}`}
                 >
                   <Ionicons
                     name="calendar-outline"
-                    size={14}
-                    color={COLORS.accent}
+                    size={19}
+                    color={COLORS.textPrimary}
                   />
-                  <Text style={styles.datePickTextSmall}>
+                  <Text
+                    style={[styles.datePickTextSmall, !draft.date && { color: COLORS.textTertiary }]}
+                    maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  >
                     {draft.date ? formatDate(draft.date) : 'Pick date'}
                   </Text>
+                  <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
                 </TouchableOpacity>
 
                 <View style={styles.timeRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabelSmall}>Start</Text>
+                    <Text style={styles.fieldLabelSmall} maxFontSizeMultiplier={MAX_FONT_SCALE}>Start</Text>
                     <TextInput
                       value={draft.startTime}
                       onChangeText={(v) => updateEvent(key, 'startTime', v)}
                       placeholder="14:00"
                       placeholderTextColor={COLORS.textTertiary}
                       style={styles.inputSmall}
+                      accessibilityLabel="Start time"
+                      maxFontSizeMultiplier={MAX_FONT_SCALE}
                     />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabelSmall}>End</Text>
+                    <Text style={styles.fieldLabelSmall} maxFontSizeMultiplier={MAX_FONT_SCALE}>End</Text>
                     <TextInput
                       value={draft.endTime}
                       onChangeText={(v) => updateEvent(key, 'endTime', v)}
                       placeholder="22:00"
                       placeholderTextColor={COLORS.textTertiary}
                       style={styles.inputSmall}
+                      accessibilityLabel="End time"
+                      maxFontSizeMultiplier={MAX_FONT_SCALE}
                     />
                   </View>
                 </View>
-                <Text style={styles.fieldHintSmall}>
+                <Text style={styles.fieldHintSmall} maxFontSizeMultiplier={MAX_FONT_SCALE}>
                   Times are optional. If known, enter both in 24-hour time, like 14:00.
                 </Text>
 
-                <Text style={styles.fieldLabelSmall}>Location</Text>
+                <Text style={styles.fieldLabelSmall} maxFontSizeMultiplier={MAX_FONT_SCALE}>Location</Text>
                 <TextInput
                   value={draft.location}
                   onChangeText={(v) => updateEvent(key, 'location', v)}
                   placeholder={primaryLocation || 'Event location'}
                   placeholderTextColor={COLORS.textTertiary}
                   style={styles.input}
+                  accessibilityLabel={`${WEDDING_EVENT_FULL_LABELS[key]} location`}
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
                 />
               </View>
             )}
@@ -725,37 +734,51 @@ function Step2({
       })}
 
       <HelpCard context="Help me choose services and prepare my wedding quotation"/>
-      <SectionLabel text="DELIVERABLES" />
+      <SectionLabel text="What you would like delivered" />
       {(
         [
-          ['photos', 'Photos'],
-          ['videos', 'Videos'],
-          ['album', 'Traditional Album'],
-          ['droneShots', 'Drone Shots'],
-          ['cinematicFilm', 'Cinematic Film'],
+          ['photos', 'Photos', 'camera-outline'],
+          ['videos', 'Videos', 'videocam-outline'],
+          ['album', 'Traditional album', 'book-outline'],
+          ['droneShots', 'Drone shots', 'paper-plane-outline'],
+          ['cinematicFilm', 'Cinematic film', 'film-outline'],
         ] as const
-      ).map(([key, label]) => (
-        <TouchableOpacity
-          key={key}
-          style={styles.deliverableRow}
-          onPress={() =>
-            setDeliverables((d) => ({ ...d, [key]: !d[key] }))
-          }
-          activeOpacity={0.85}
-        >
-          <View
-            style={[
-              styles.eventCheckbox,
-              deliverables[key] && styles.eventCheckboxActive,
-            ]}
+      ).map(([key, label, icon]) => {
+        const on = deliverables[key];
+        return (
+          <TouchableOpacity
+            key={key}
+            style={[styles.deliverableRow, on && styles.optionOn]}
+            onPress={() =>
+              setDeliverables((d) => ({ ...d, [key]: !d[key] }))
+            }
+            activeOpacity={0.85}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={label}
           >
-            {deliverables[key] && (
-              <Ionicons name="checkmark" size={14} color={COLORS.bg} />
-            )}
-          </View>
-          <Text style={styles.deliverableText}>{label}</Text>
-        </TouchableOpacity>
-      ))}
+            <View style={[styles.eventIconTile, on && styles.eventIconTileOn]}>
+              <Ionicons
+                name={icon as keyof typeof Ionicons.glyphMap}
+                size={19}
+                color={on ? COLORS.accent : COLORS.textPrimary}
+              />
+            </View>
+            <Text style={styles.deliverableText} maxFontSizeMultiplier={MAX_FONT_SCALE}>{label}</Text>
+            <View
+              style={[
+                styles.eventCheckbox,
+                styles.checkboxTrailing,
+                on && styles.eventCheckboxActive,
+              ]}
+            >
+              {on && (
+                <Ionicons name="checkmark" size={16} color={COLORS.bg} />
+              )}
+            </View>
+          </TouchableOpacity>
+        );
+      })}
     </View>
   );
 }
@@ -791,11 +814,11 @@ function Step3({
         case 'videos':
           return 'Videos';
         case 'album':
-          return 'Traditional Album';
+          return 'Traditional album';
         case 'droneShots':
-          return 'Drone Shots';
+          return 'Drone shots';
         case 'cinematicFilm':
-          return 'Cinematic Film';
+          return 'Cinematic film';
         default:
           return k;
       }
@@ -803,36 +826,52 @@ function Step3({
 
   return (
     <View>
-      <Text style={styles.stepTitle}>Review your enquiry</Text>
+      <Text style={styles.stepTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>Review your enquiry</Text>
+      <Text style={styles.stepSubtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        Check the details below, then send. You can still change things with the studio later.
+      </Text>
 
       <View style={styles.reviewCard}>
-        <Text style={styles.reviewLabel}>COUPLE</Text>
-        <Text style={styles.reviewCouple}>
+        <Text style={styles.reviewLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>The couple</Text>
+        <Text style={styles.reviewCouple} maxFontSizeMultiplier={MAX_FONT_SCALE}>
           {brideName} & {groomName}
         </Text>
         {weddingDate && (
-          <Text style={styles.reviewSub}>
-            Wedding on {formatDate(weddingDate)}
-          </Text>
+          <View style={styles.reviewMetaRow}>
+            <Ionicons name="calendar-outline" size={16} color={COLORS.textSecondary} />
+            <Text style={styles.reviewSub} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              Wedding on {formatDate(weddingDate)}
+            </Text>
+          </View>
         )}
-        <Text style={styles.reviewSub}>{primaryLocation}</Text>
+        <View style={styles.reviewMetaRow}>
+          <Ionicons name="location-outline" size={16} color={COLORS.textSecondary} />
+          <Text style={[styles.reviewSub, { flex: 1 }]} maxFontSizeMultiplier={MAX_FONT_SCALE}>{primaryLocation}</Text>
+        </View>
       </View>
 
       <View style={styles.reviewCard}>
-        <Text style={styles.reviewLabel}>EVENTS</Text>
-        {chosen.map((k) => (
-          <View key={k} style={styles.reviewEventRow}>
-            <Ionicons
-              name={
-                WEDDING_EVENT_ICONS[k] as keyof typeof Ionicons.glyphMap
-              }
-              size={14}
-              color={COLORS.accent}
-            />
-            <Text style={styles.reviewEventName}>
-              {events[k].customLabel || WEDDING_EVENT_FULL_LABELS[k]}{'\n'}<Text style={styles.reviewSub}>{requirementsSummary(events[k].serviceRequirements)}{events[k].coverageSide ? ` · ${events[k].coverageSide} side` : ''}</Text>
-            </Text>
-            <Text style={styles.reviewEventDate}>
+        <Text style={styles.reviewLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>Functions</Text>
+        {chosen.map((k, index) => (
+          <View key={k} style={[styles.reviewEventRow, index > 0 && styles.reviewDivider]}>
+            <View style={styles.eventIconTile}>
+              <Ionicons
+                name={
+                  WEDDING_EVENT_ICONS[k] as keyof typeof Ionicons.glyphMap
+                }
+                size={18}
+                color={COLORS.textPrimary}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.reviewEventName} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                {events[k].customLabel || WEDDING_EVENT_FULL_LABELS[k]}
+              </Text>
+              <Text style={styles.reviewSub} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                {requirementsSummary(events[k].serviceRequirements)}{events[k].coverageSide ? ` · ${events[k].coverageSide} side` : ''}
+              </Text>
+            </View>
+            <Text style={styles.reviewEventDate} maxFontSizeMultiplier={MAX_FONT_SCALE}>
               {events[k].date ? formatDate(events[k].date!) : '—'}
             </Text>
           </View>
@@ -840,15 +879,15 @@ function Step3({
       </View>
 
       <View style={styles.reviewCard}>
-        <Text style={styles.reviewLabel}>DELIVERABLES</Text>
-        <Text style={styles.reviewSub}>
+        <Text style={styles.reviewLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>Deliverables</Text>
+        <Text style={styles.reviewBody} maxFontSizeMultiplier={MAX_FONT_SCALE}>
           {chosenDeliverables.join(', ') || 'None selected'}
         </Text>
       </View>
 
       <View style={styles.noteBox}>
-        <Ionicons name="sparkles" size={14} color={COLORS.accent} />
-        <Text style={styles.noteText}>
+        <Ionicons name="information-circle-outline" size={20} color={COLORS.textSecondary} />
+        <Text style={styles.noteText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
           We&apos;ll send your price within 24 hours. You only pay after
           accepting it.
         </Text>
@@ -860,7 +899,11 @@ function Step3({
 // Presentational helpers
 
 function SectionLabel({ text }: { text: string }) {
-  return <Text style={styles.sectionLabel}>{text}</Text>;
+  return (
+    <Text style={styles.sectionLabel} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+      {text}
+    </Text>
+  );
 }
 
 function LabeledInput(props: {
@@ -872,8 +915,8 @@ function LabeledInput(props: {
   keyboardType?: 'default' | 'phone-pad' | 'email-address';
 }) {
   return (
-    <View style={{ marginBottom: 12 }}>
-      <Text style={styles.fieldLabel}>
+    <View style={{ marginBottom: 14 }}>
+      <Text style={styles.fieldLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>
         {props.label}
         {props.required && <Text style={{ color: COLORS.error }}> *</Text>}
       </Text>
@@ -884,6 +927,8 @@ function LabeledInput(props: {
         placeholderTextColor={COLORS.textTertiary}
         keyboardType={props.keyboardType ?? 'default'}
         style={styles.input}
+        accessibilityLabel={props.label}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
       />
     </View>
   );
@@ -919,12 +964,12 @@ function DatePickerModal({
       <View style={styles.modalBackdrop}>
         <View style={styles.modalCard}>
           <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={onCancel}>
-              <Text style={styles.modalCancel}>Cancel</Text>
+            <TouchableOpacity onPress={onCancel} style={styles.modalBtn} accessibilityRole="button">
+              <Text style={styles.modalCancel} maxFontSizeMultiplier={MAX_FONT_SCALE}>Cancel</Text>
             </TouchableOpacity>
-            <Text style={styles.modalTitle}>Select Date</Text>
-            <TouchableOpacity onPress={() => onConfirm()}>
-              <Text style={styles.modalDone}>Done</Text>
+            <Text style={styles.modalTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>Select date</Text>
+            <TouchableOpacity onPress={() => onConfirm()} style={[styles.modalBtn, { alignItems: 'flex-end' }]} accessibilityRole="button">
+              <Text style={styles.modalDone} maxFontSizeMultiplier={MAX_FONT_SCALE}>Done</Text>
             </TouchableOpacity>
           </View>
           <DateTimePicker
@@ -944,184 +989,168 @@ function DatePickerModal({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#080808' },
-  ambient: {
-    position: 'absolute',
-    top: -120,
-    left: -80,
-    right: -80,
-    height: 380,
-  },
-  scrollContent: { paddingHorizontal: 20, paddingVertical: 20, paddingBottom: 60 },
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  scrollContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 40 },
 
   progressWrap: {
-    flexDirection: 'row',
     paddingHorizontal: 20,
-    paddingVertical: 8,
-    gap: 8,
+    paddingBottom: 12,
   },
-  progressItem: { flex: 1, alignItems: 'center', gap: 6 },
-  progressDot: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  dotActive: { backgroundColor: COLORS.accent },
-  dotInactive: { backgroundColor: '#1A1A26', borderWidth: 1, borderColor: '#2A2A3A' },
-  dotText: {
-    color: COLORS.textSecondary,
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 12,
-  },
-  dotTextActive: { color: COLORS.bg },
-  progressLabel: {
-    color: COLORS.textTertiary,
-    fontFamily: FONTS.body,
-    fontSize: 11,
-  },
-  progressLabelActive: { color: COLORS.textPrimary },
 
   stepTitle: {
     fontFamily: FONTS.heading,
-    fontSize: 22,
+    fontSize: 24,
+    letterSpacing: -0.4,
     color: COLORS.textPrimary,
     marginBottom: 6,
   },
   stepSubtitle: {
     fontFamily: FONTS.body,
-    fontSize: 13,
+    fontSize: 15.5,
     color: COLORS.textSecondary,
-    marginBottom: 14,
-    lineHeight: 20,
+    marginBottom: 18,
+    lineHeight: 22,
   },
   previewBox: {
-    marginBottom: 18,
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
+    marginBottom: 8,
+    padding: 16,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
     backgroundColor: COLORS.bgCard,
+    gap: 8,
   },
   previewKicker: {
     fontFamily: FONTS.bodySemiBold,
-    fontSize: 12.5,
-    letterSpacing: 1,
-    color: COLORS.accent,
-    marginBottom: 8,
-  },
-  previewLine: {
-    fontFamily: FONTS.body,
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: 15,
     color: COLORS.textPrimary,
-    marginBottom: 4,
+    marginBottom: 2,
+  },
+  previewRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  previewLine: {
+    flex: 1,
+    fontFamily: FONTS.body,
+    fontSize: 14.5,
+    lineHeight: 21,
+    color: COLORS.textSecondary,
   },
 
   sectionLabel: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 11,
-    color: COLORS.textSecondary,
-    letterSpacing: 1.5,
-    marginTop: 20,
-    marginBottom: 10,
+    fontFamily: FONTS.headingMedium,
+    fontSize: 18,
+    color: COLORS.textPrimary,
+    marginTop: 24,
+    marginBottom: 12,
   },
 
   fieldLabel: {
     fontFamily: FONTS.bodyMedium,
-    fontSize: 12,
+    fontSize: 14,
     color: COLORS.textSecondary,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   fieldLabelSmall: {
     fontFamily: FONTS.bodyMedium,
-    fontSize: 11,
+    fontSize: 14,
     color: COLORS.textSecondary,
-    marginBottom: 4,
-    marginTop: 8,
+    marginBottom: 8,
+    marginTop: 14,
   },
   fieldHintSmall: {
     fontFamily: FONTS.body,
-    fontSize: 11,
+    fontSize: 13,
+    lineHeight: 18,
     color: COLORS.textTertiary,
-    marginTop: 6,
+    marginTop: 8,
   },
   input: {
-    backgroundColor: COLORS.bgCard,
+    backgroundColor: COLORS.bgElevated,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: Platform.OS === 'ios' ? 12 : 10,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 16,
+    minHeight: 52,
+    paddingVertical: Platform.OS === 'ios' ? 14 : 10,
     color: COLORS.textPrimary,
     fontFamily: FONTS.body,
-    fontSize: 14,
+    fontSize: 16,
   },
   inputSmall: {
-    backgroundColor: COLORS.bgCard,
+    backgroundColor: COLORS.bgElevated,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: Platform.OS === 'ios' ? 10 : 8,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 14,
+    minHeight: 52,
+    paddingVertical: Platform.OS === 'ios' ? 14 : 10,
     color: COLORS.textPrimary,
     fontFamily: FONTS.body,
-    fontSize: 13,
+    fontSize: 16,
   },
 
   datePickBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    backgroundColor: COLORS.bgCard,
+    gap: 12,
+    backgroundColor: COLORS.bgElevated,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 16,
+    minHeight: 56,
   },
-  datePickText: { color: COLORS.textPrimary, fontFamily: FONTS.bodyMedium },
+  datePickText: { flex: 1, color: COLORS.textPrimary, fontFamily: FONTS.bodyMedium, fontSize: 16 },
   datePickBtnSmall: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 12,
+    backgroundColor: COLORS.bgElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 16,
+    minHeight: 52,
+  },
+  datePickTextSmall: { flex: 1, color: COLORS.textPrimary, fontFamily: FONTS.bodyMedium, fontSize: 16 },
+
+  // Option cards: tonal surface, gold border + tint when selected.
+  eventCard: {
     backgroundColor: COLORS.bgCard,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderRadius: RADIUS.lg,
+    paddingHorizontal: 14,
     paddingVertical: 10,
-  },
-  datePickTextSmall: { color: COLORS.textPrimary, fontFamily: FONTS.bodyMedium, fontSize: 13 },
-
-  eventCard: {
-    backgroundColor: 'rgba(18,18,26,0.62)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 18,
-    padding: 14,
     marginBottom: 10,
-    overflow: 'hidden',
   },
   eventCardActive: {
-    borderColor: 'rgba(201,168,76,0.40)',
-    backgroundColor: 'rgba(201,168,76,0.05)',
+    borderColor: 'rgba(201,168,76,0.45)',
+    backgroundColor: COLORS.accentBgSofter,
   },
   eventHeader: { flexDirection: 'row', alignItems: 'center' },
-  eventCheckTouch: { minWidth: 38, minHeight: 42, justifyContent: 'center' },
-  eventTitleTouch: { flex: 1, minHeight: 42, flexDirection: 'row', alignItems: 'center' },
-  eventSummary: { color: COLORS.textSecondary, fontFamily: FONTS.body, fontSize: 12, marginLeft: 38, marginTop: 2 },
+  eventCheckTouch: { minWidth: 40, minHeight: 52, justifyContent: 'center' },
+  eventTitleTouch: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  eventSummary: { color: COLORS.textSecondary, fontFamily: FONTS.body, fontSize: 14, marginLeft: 92, marginBottom: 6 },
+  eventIconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  eventIconTileOn: { backgroundColor: COLORS.accentBg },
   eventCheckbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: '#3A3A4A',
-    marginRight: 10,
+    borderColor: COLORS.borderStrong,
+    marginRight: 12,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  checkboxTrailing: { marginRight: 0, marginLeft: 'auto' },
   eventCheckboxActive: {
     backgroundColor: COLORS.accent,
     borderColor: COLORS.accent,
@@ -1129,115 +1158,134 @@ const styles = StyleSheet.create({
   eventName: {
     flex: 1,
     color: COLORS.textSecondary,
-    fontFamily: FONTS.bodyMedium,
-    fontSize: 15,
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 16,
   },
   requiredTag: {
-    color: COLORS.accent,
-    fontFamily: FONTS.bodyMedium,
-    fontSize: 10,
-    backgroundColor: 'rgba(201,168,76,0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+    color: COLORS.textSecondary,
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 12.5,
+    backgroundColor: COLORS.bgElevated,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    overflow: 'hidden',
   },
-  eventInner: { marginTop: 12 },
+  eventInner: { marginTop: 6, marginBottom: 8 },
   timeRow: { flexDirection: 'row', gap: 10 },
 
   deliverableRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 14,
     backgroundColor: COLORS.bgCard,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 8,
+    minHeight: 64,
+    marginBottom: 10,
+  },
+  optionOn: {
+    borderColor: 'rgba(201,168,76,0.45)',
+    backgroundColor: COLORS.accentBgSofter,
   },
   deliverableText: {
+    flex: 1,
     color: COLORS.textPrimary,
-    fontFamily: FONTS.body,
-    fontSize: 14,
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 16,
   },
 
   reviewCard: {
-    backgroundColor: 'rgba(18,18,26,0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 18,
+    backgroundColor: COLORS.bgCard,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.lg,
     padding: 18,
     marginBottom: 12,
   },
   reviewLabel: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 10,
+    fontFamily: FONTS.bodyMedium,
+    fontSize: 14,
     color: COLORS.textSecondary,
-    letterSpacing: 1.5,
     marginBottom: 8,
   },
   reviewCouple: {
     fontFamily: FONTS.heading,
-    fontSize: 20,
+    fontSize: 22,
+    letterSpacing: -0.3,
     color: COLORS.textPrimary,
-    marginBottom: 4,
+    marginBottom: 10,
   },
+  reviewMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   reviewSub: {
     fontFamily: FONTS.body,
-    fontSize: 13,
+    fontSize: 14,
+    lineHeight: 20,
     color: COLORS.textSecondary,
+  },
+  reviewBody: {
+    fontFamily: FONTS.body,
+    fontSize: 15.5,
+    lineHeight: 22,
+    color: COLORS.textPrimary,
   },
   reviewEventRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 6,
-    gap: 10,
+    paddingVertical: 12,
+    gap: 12,
+  },
+  reviewDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
   reviewEventName: {
-    flex: 1,
-    fontFamily: FONTS.bodyMedium,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
-    fontSize: 14,
+    fontSize: 15.5,
   },
   reviewEventDate: {
-    fontFamily: FONTS.body,
+    fontFamily: FONTS.bodyMedium,
     color: COLORS.textSecondary,
-    fontSize: 13,
+    fontSize: 14,
   },
 
   noteBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    backgroundColor: 'rgba(201,168,76,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.25)',
-    borderRadius: 12,
-    padding: 14,
-    marginTop: 8,
+    backgroundColor: COLORS.bgElevated,
+    borderRadius: RADIUS.md,
+    padding: 16,
+    marginTop: 4,
   },
   noteText: {
     flex: 1,
     fontFamily: FONTS.body,
-    fontSize: 12,
+    fontSize: 15,
     color: COLORS.textSecondary,
-    lineHeight: 17,
+    lineHeight: 21,
   },
 
+  // Sticky bottom action
   footer: {
-    padding: 20,
+    paddingHorizontal: 20,
     paddingTop: 12,
-    borderTopWidth: 1,
+    paddingBottom: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: COLORS.border,
     backgroundColor: COLORS.bg,
   },
 
-  modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
+  modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: COLORS.bgOverlay },
   modalCard: {
     backgroundColor: COLORS.bgCard,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
     padding: 16,
+    paddingBottom: 28,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1245,7 +1293,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
-  modalTitle: { color: COLORS.textPrimary, fontFamily: FONTS.bodySemiBold },
-  modalCancel: { color: COLORS.textSecondary, fontFamily: FONTS.bodyMedium },
-  modalDone: { color: COLORS.accent, fontFamily: FONTS.bodySemiBold },
+  modalBtn: { minWidth: 72, minHeight: 48, justifyContent: 'center' },
+  modalTitle: { color: COLORS.textPrimary, fontFamily: FONTS.headingMedium, fontSize: 17 },
+  modalCancel: { color: COLORS.textSecondary, fontFamily: FONTS.bodyMedium, fontSize: 16 },
+  modalDone: { color: COLORS.accent, fontFamily: FONTS.bodySemiBold, fontSize: 16 },
 });

@@ -12,6 +12,7 @@ import { callFn } from '../lib/callFn';
 import {
   COLORS,
   FONTS,
+  MAX_FONT_SCALE,
 } from '../constants';
 import {
   PROGRESS_STAGE_LABELS,
@@ -42,7 +43,7 @@ interface Props {
 export default function ProgressStageControl({
   progress,
   target,
-  title = 'LIVE STAGES',
+  title = 'Live progress',
   allowedStages,
   hint,
 }: Props) {
@@ -91,28 +92,40 @@ export default function ProgressStageControl({
     );
   }
 
+  const step = Math.max(0, currentIdx) + 1;
+  const total = PROGRESS_STAGE_ORDER.length;
+  const pct = Math.min(100, Math.max(0, (step / total) * 100));
+
   return (
     <View style={styles.wrap}>
-      <Text style={styles.title}>{title}</Text>
-      <View style={styles.currentRow}>
-        <View style={styles.currentDot} />
-        <Text style={styles.currentLabel}>
-          {PROGRESS_STAGE_LABELS[current] ?? current}
-        </Text>
+      <View style={styles.headRow}>
+        <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>{title}</Text>
         {busy && <ActivityIndicator size="small" color={COLORS.accent} />}
       </View>
+      <View
+        style={styles.track}
+        accessibilityRole="progressbar"
+        accessibilityValue={{ min: 1, max: total, now: step }}
+        accessibilityLabel={`Step ${step} of ${total}, ${PROGRESS_STAGE_LABELS[current] ?? current}`}
+      >
+        <View style={[styles.fill, { width: `${pct}%` }]} />
+      </View>
+      <Text style={styles.stepLine} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        Step {step} of {total} · <Text style={styles.currentLabel}>{PROGRESS_STAGE_LABELS[current] ?? current}</Text>
+      </Text>
 
       {nextStage && (
         <TouchableOpacity
-          style={styles.nextBtn}
+          style={[styles.nextBtn, busy && { opacity: 0.6 }]}
           onPress={() => confirmStage(nextStage)}
           accessibilityRole="button"
+          accessibilityLabel={`Move to ${PROGRESS_STAGE_LABELS[nextStage]}`}
           disabled={busy}
           activeOpacity={0.85}
         >
-          <Ionicons name="arrow-forward-circle" size={18} color="#1a1408" />
-          <Text style={styles.nextBtnText}>
-            Advance to {PROGRESS_STAGE_LABELS[nextStage]}
+          <Ionicons name="arrow-forward" size={18} color={COLORS.textPrimary} />
+          <Text style={styles.nextBtnText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            Move to {PROGRESS_STAGE_LABELS[nextStage]}
           </Text>
         </TouchableOpacity>
       )}
@@ -124,11 +137,11 @@ export default function ProgressStageControl({
         style={styles.chooseButton}
         activeOpacity={0.7}
       >
-        <Text style={styles.chooseText}>{expanded ? 'Close stage options' : 'Choose a different stage'}</Text>
-        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} color={COLORS.accent} size={16} />
+        <Text style={styles.chooseText} maxFontSizeMultiplier={MAX_FONT_SCALE}>{expanded ? 'Hide stages' : 'Choose a different stage'}</Text>
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} color={COLORS.textSecondary} size={18} />
       </TouchableOpacity>}
-      {expanded && <View style={styles.chipRow}>
-        {choices.map((stage) => {
+      {expanded && <View style={styles.list}>
+        {choices.map((stage, index) => {
           const active = stage === current;
           const past =
             PROGRESS_STAGE_ORDER.indexOf(stage) < currentIdx;
@@ -139,61 +152,73 @@ export default function ProgressStageControl({
               onPress={() => confirmStage(stage)}
               accessibilityRole="button"
               accessibilityState={{ selected: active, disabled: busy || active }}
-              style={[
-                styles.chip,
-                active && styles.chipActive,
-                past && styles.chipPast,
-              ]}
+              style={[styles.row, index > 0 && styles.rowDivider]}
+              activeOpacity={0.7}
             >
+              <Ionicons
+                name={active ? 'radio-button-on' : past ? 'checkmark-circle' : 'ellipse-outline'}
+                size={20}
+                color={active ? COLORS.accent : past ? COLORS.success : COLORS.textTertiary}
+              />
               <Text
                 style={[
-                  styles.chipText,
-                  active && styles.chipTextActive,
-                  past && styles.chipTextPast,
+                  styles.rowText,
+                  active && styles.rowTextActive,
+                  past && styles.rowTextPast,
                 ]}
+                maxFontSizeMultiplier={MAX_FONT_SCALE}
               >
                 {PROGRESS_STAGE_LABELS[stage]}
               </Text>
+              {active ? <Text style={styles.nowTag} maxFontSizeMultiplier={MAX_FONT_SCALE}>Now</Text> : null}
             </TouchableOpacity>
           );
         })}
       </View>}
-      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+      {hint ? <Text style={styles.hint} maxFontSizeMultiplier={MAX_FONT_SCALE}>{hint}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: {
-    backgroundColor: COLORS.bgElevated,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: COLORS.bgCard,
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
   },
-  title: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 10,
-    letterSpacing: 1.2,
-    color: COLORS.textSecondary,
-    marginBottom: 10,
-  },
-  currentRow: {
+  headRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
+    justifyContent: 'space-between',
+    marginBottom: 14,
   },
-  currentDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  title: {
+    fontFamily: FONTS.headingMedium,
+    fontSize: 18,
+    color: COLORS.textPrimary,
+  },
+  track: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.bgElevated,
+    overflow: 'hidden',
+  },
+  fill: {
+    height: 6,
+    borderRadius: 3,
     backgroundColor: COLORS.accent,
   },
+  stepLine: {
+    fontFamily: FONTS.body,
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    marginTop: 10,
+    marginBottom: 14,
+  },
   currentLabel: {
-    flex: 1,
-    fontFamily: FONTS.headingMedium,
-    fontSize: 15,
+    fontFamily: FONTS.bodySemiBold,
     color: COLORS.textPrimary,
   },
   nextBtn: {
@@ -201,49 +226,53 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: COLORS.accent,
-    borderRadius: 12,
-    paddingVertical: 12,
+    backgroundColor: COLORS.bgElevated,
+    borderRadius: 14,
+    minHeight: 52,
     paddingHorizontal: 14,
-    marginBottom: 14,
   },
   nextBtnText: {
     fontFamily: FONTS.bodySemiBold,
-    fontSize: 13,
+    fontSize: 15.5,
     flexShrink: 1,
     textAlign: 'center',
-    color: '#1a1408',
+    color: COLORS.textPrimary,
   },
-  chooseButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44 },
-  hint: { fontFamily: FONTS.body, fontSize: 12, color: COLORS.textSecondary, marginTop: 10, lineHeight: 17 },
-  chooseText: { fontFamily: FONTS.bodyMedium, fontSize: 13, color: COLORS.accent, flex: 1 },
-  chipRow: { gap: 8, paddingTop: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    minHeight: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+  chooseButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 48, marginTop: 4 },
+  chooseText: { fontFamily: FONTS.bodyMedium, fontSize: 15, color: COLORS.textSecondary, flex: 1 },
+  hint: { fontFamily: FONTS.body, fontSize: 13.5, color: COLORS.textSecondary, marginTop: 10, lineHeight: 19 },
+  list: {
+    borderRadius: 14,
+    backgroundColor: COLORS.bgElevated,
+    marginTop: 4,
+    overflow: 'hidden',
   },
-  chipActive: {
-    borderColor: COLORS.accent,
-    backgroundColor: 'rgba(201,168,76,0.15)',
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 52,
+    paddingHorizontal: 14,
   },
-  chipPast: {
-    borderColor: 'rgba(62,157,124,0.35)',
+  rowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
-  chipText: {
+  rowText: {
+    flex: 1,
     fontFamily: FONTS.body,
-    fontSize: 13,
-    color: COLORS.textSecondary,
+    fontSize: 15,
+    color: COLORS.textPrimary,
   },
-  chipTextActive: {
-    color: COLORS.accent,
+  rowTextActive: {
     fontFamily: FONTS.bodySemiBold,
   },
-  chipTextPast: {
-    color: COLORS.success,
+  rowTextPast: {
+    color: COLORS.textSecondary,
+  },
+  nowTag: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: 12.5,
+    color: COLORS.accent,
   },
 });

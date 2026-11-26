@@ -111,7 +111,6 @@ export default function CustomerHomeScreen() {
   const { data, isLoading, isError, refetch } = useCustomerSummary();
 
   const [refreshing, setRefreshing] = useState(false);
-  const [shopOpen, setShopOpen] = useState(false);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -145,13 +144,19 @@ export default function CustomerHomeScreen() {
   const activeBookings = data?.activeBookings ?? [];
   const hasLiveWork = !!activeWedding || activeBookings.length > 0;
 
+  const initials = (userDoc?.name ?? '?')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('') || '?';
+  const showTopAction =
+    !!topAction &&
+    !(activeWedding && topAction.href === `/(customer)/wedding/${activeWedding.wedding.id}`);
+
   return (
     <View style={styles.container}>
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent
-      />
+      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -160,13 +165,10 @@ export default function CustomerHomeScreen() {
           paddingTop: Math.max(insets.top + 8, 50),
         }}
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={COLORS.accent}
-          />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.accent} />
         }
       >
+        {/* Header: who you are, one tap to your profile */}
         <View style={[styles.topRow, { paddingHorizontal: layout.pad }]}>
           <View style={{ flex: 1 }}>
             <Text style={styles.greeting}>{greeting()}</Text>
@@ -174,115 +176,74 @@ export default function CustomerHomeScreen() {
               {firstName(userDoc?.name)}
             </Text>
           </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open your profile"
+            onPress={() => router.push('/(customer)/profile')}
+            style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
+          >
+            <Text style={styles.avatarText}>{initials}</Text>
+          </Pressable>
         </View>
 
-        {!!studio.aboutText && <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
-          <Text style={styles.blockLabel}>BEHIND THE CAMERA</Text>
-          <View style={styles.actionCard}>
-            <Text style={styles.actionTitle}>{studio.ownerName || studio.name}</Text>
-            <Text style={styles.actionBody}>{studio.aboutText}</Text>
-          </View>
-        </View>}
-
-        <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
-          <Text style={styles.blockLabel}>Shortcuts</Text>
-          <View style={styles.grid}>
-            {([
-              ['New enquiry', 'add-circle-outline', '/(customer)/book'],
-              ['My shoots', 'camera-outline', '/(customer)/bookings'],
-              ['My weddings', 'heart-outline', '/(customer)/weddings'],
-            ] as const).map(([label, icon, path]) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={() => router.push(path)} style={({ pressed }) => [styles.serviceCard, pressed && styles.pressed]}>
-              <Ionicons name={icon} size={22} color={COLORS.accent} />
-              <Text style={styles.serviceLabel}>{label}</Text>
-            </Pressable>)}
-          </View>
-          <HelpCard compact context="creating a quotation for a shoot" style={{ marginTop: 12 }} />
+        {/* Quick actions: four round buttons, like a banking app */}
+        <View style={[styles.quickRow, { paddingHorizontal: layout.pad }]}>
+          {([
+            ['Book a shoot', 'camera', () => router.push('/(customer)/book')],
+            ['Wedding', 'heart', () => goToBook('wedding')],
+            ['My shoots', 'images', () => router.push('/(customer)/bookings')],
+            ['My weddings', 'albums', () => router.push('/(customer)/weddings')],
+          ] as const).map(([label, icon, onPress]) => (
+            <Pressable
+              key={label}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              onPress={onPress}
+              style={({ pressed }) => [styles.quickItem, pressed && styles.pressed]}
+            >
+              <View style={styles.quickIcon}>
+                <Ionicons name={icon} size={22} color={COLORS.accent} />
+              </View>
+              <Text style={styles.quickLabel} numberOfLines={2} maxFontSizeMultiplier={1.2}>
+                {label}
+              </Text>
+            </Pressable>
+          ))}
         </View>
 
-        {isError ? <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
-          <Text style={styles.actionBody}>We couldn’t load your bookings. Your saved enquiries and photos are still available.</Text>
-          <GoldButton title="Try again" onPress={() => { void refetch(); }} style={{ marginTop: 14 }} />
-        </View> : isLoading ? (
+        {isError ? (
+          <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Couldn’t load your bookings</Text>
+              <Text style={styles.cardBody}>Check your connection. Your enquiries and photos are safe.</Text>
+              <GoldButton title="Try again" onPress={() => { void refetch(); }} style={{ marginTop: 16 }} />
+            </View>
+          </View>
+        ) : isLoading ? (
           <View style={styles.loadingBlock}>
-            <LoadingSkeleton width="100%" height={22} borderRadius={8} />
+            <LoadingSkeleton width="100%" height={150} borderRadius={20} />
             <View style={{ height: 14 }} />
-            <LoadingSkeleton width="70%" height={34} borderRadius={8} />
-            <View style={{ height: 22 }} />
-            <LoadingSkeleton width="100%" height={180} borderRadius={16} />
+            <LoadingSkeleton width="100%" height={84} borderRadius={20} />
+            <View style={{ height: 10 }} />
+            <LoadingSkeleton width="100%" height={84} borderRadius={20} />
           </View>
         ) : (
           <>
-            {activeWedding ? (
+            {/* The one thing to do next */}
+            {showTopAction && topAction ? (
               <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
-                <Text style={styles.blockLabel}>Your wedding</Text>
-                <WeddingCard
-                  summary={activeWedding}
-                  nextTitle={
-                    topAction?.href === `/(customer)/wedding/${activeWedding.wedding.id}`
-                      ? topAction.step.title
-                      : null
-                  }
-                  onPress={() =>
-                    router.push(
-                      `/(customer)/wedding/${activeWedding.wedding.id}` as never,
-                    )
-                  }
-                />
-              </View>
-            ) : (
-              <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
-                <Text style={styles.blockLabel}>Planning a wedding?</Text>
-                <Pressable
-                  onPress={() => goToBook('wedding')}
-                  style={({ pressed }) => [
-                    styles.inviteCard,
-                    pressed && styles.pressed,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Tell us about your wedding"
-                >
-                  <Text style={styles.inviteKicker}>ENQUIRY</Text>
-                  <Text style={styles.inviteTitle}>
-                    Tell us about your wedding
-                  </Text>
-                  <Text style={styles.inviteBody}>
-                    Share dates and events. We'll send your price within 24 hours.
-                    Nothing to pay now.
-                  </Text>
-                  <View style={styles.inviteCta}>
-                    <Text style={styles.inviteCtaText}>Start</Text>
-                    <Ionicons
-                      name="arrow-forward"
-                      size={18}
-                      color="#1a1408"
-                    />
+                <View style={styles.nextCard}>
+                  <View style={styles.nextHeader}>
+                    <View style={styles.nextDot} />
+                    <Text style={styles.nextKicker}>Next step</Text>
+                    <Text style={styles.nextContext} numberOfLines={1}>
+                      {topAction.contextLabel}
+                    </Text>
                   </View>
-                </Pressable>
-              </View>
-            )}
-
-            {/* Always show the one next action, unless the wedding card
-                above is already showing that same step. */}
-            {topAction &&
-            !(activeWedding && topAction.href === `/(customer)/wedding/${activeWedding.wedding.id}`) ? (
-              <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
-                <Text style={styles.blockLabel}>Do this next</Text>
-                <View style={styles.actionCard}>
-                  <Text style={styles.actionContext} numberOfLines={1}>
-                    {topAction.contextLabel}
-                  </Text>
-                  <Text style={styles.actionTitle}>
-                    {topAction.step.title}
-                  </Text>
-                  {!!topAction.step.body && (
-                    <Text style={styles.actionBody}>
-                      {topAction.step.body}
-                    </Text>
-                  )}
+                  <Text style={styles.nextTitle}>{topAction.step.title}</Text>
+                  {!!topAction.step.body && <Text style={styles.cardBody}>{topAction.step.body}</Text>}
                   {topAction.step.amountPaise ? (
-                    <Text style={styles.actionAmount}>
-                      {formatPrice(topAction.step.amountPaise)}
-                    </Text>
+                    <Text style={styles.nextAmount}>{formatPrice(topAction.step.amountPaise)}</Text>
                   ) : null}
                   <GoldButton
                     title={ctaLabelFor(topAction.step.action)}
@@ -293,70 +254,84 @@ export default function CustomerHomeScreen() {
               </View>
             ) : null}
 
+            {activeWedding ? (
+              <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
+                <Text style={styles.sectionTitle}>Your wedding</Text>
+                <WeddingCard
+                  summary={activeWedding}
+                  nextTitle={
+                    topAction?.href === `/(customer)/wedding/${activeWedding.wedding.id}`
+                      ? topAction.step.title
+                      : null
+                  }
+                  onPress={() => router.push(`/(customer)/wedding/${activeWedding.wedding.id}` as never)}
+                />
+              </View>
+            ) : null}
+
             {activeBookings.length > 0 ? (
               <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
-                <Text style={styles.blockLabel}>Your shoots</Text>
-                <View style={{ gap: 10 }}>
-                  {activeBookings.slice(0, 4).map((b) => (
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>Your shoots</Text>
+                  {activeBookings.length > 3 ? (
+                    <Pressable accessibilityRole="link" onPress={() => router.push('/(customer)/bookings')} hitSlop={10}>
+                      <Text style={styles.seeAllText}>See all</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                <View style={styles.listCard}>
+                  {activeBookings.slice(0, 3).map((b, i) => (
                     <BookingRow
                       key={b.booking.id}
                       summary={b}
-                      onPress={() =>
-                        router.push(
-                          `/(customer)/booking/${b.booking.id}` as never,
-                        )
-                      }
+                      first={i === 0}
+                      onPress={() => router.push(`/(customer)/booking/${b.booking.id}` as never)}
                     />
                   ))}
                 </View>
-                {activeBookings.length > 4 && (
-                  <Pressable
-                    onPress={() => router.push('/(customer)/bookings')}
-                    style={({ pressed }) => [
-                      styles.seeAll,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text style={styles.seeAllText}>
-                      See all {activeBookings.length} shoots
-                    </Text>
-                  </Pressable>
-                )}
               </View>
             ) : null}
 
-            {hasLiveWork ? (
+            {!activeWedding ? (
               <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
                 <Pressable
-                  onPress={() => setShopOpen((v) => !v)}
-                  style={({ pressed }) => [
-                    styles.shopToggle,
-                    pressed && styles.pressed,
-                  ]}
+                  onPress={() => goToBook('wedding')}
+                  style={({ pressed }) => [styles.inviteCard, pressed && styles.pressed]}
                   accessibilityRole="button"
-                  accessibilityState={{ expanded: shopOpen }}
+                  accessibilityLabel="Plan your wedding with us"
                 >
-                  <Text style={styles.shopToggleText}>Book another shoot</Text>
-                  <Ionicons
-                    name={shopOpen ? 'chevron-up' : 'chevron-down'}
-                    size={18}
-                    color={COLORS.textSecondary}
-                  />
+                  <View style={styles.inviteIcon}>
+                    <Ionicons name="heart" size={22} color={COLORS.accent} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.cardTitle}>Planning a wedding?</Text>
+                    <Text style={styles.cardBody}>Share your dates and functions. We send your price within 24 hours. Nothing to pay now.</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color={COLORS.textTertiary} />
                 </Pressable>
-                {shopOpen ? <ServiceGrid onPick={goToBook} /> : null}
               </View>
-            ) : (
+            ) : null}
+
+            <View style={styles.block}>
+              <Text style={[styles.sectionTitle, { paddingHorizontal: layout.pad }]}>
+                {hasLiveWork ? 'Book another shoot' : 'Book a shoot'}
+              </Text>
+              <ServiceGrid onPick={goToBook} pad={layout.pad} />
+            </View>
+
+            {!!studio.aboutText && (
               <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
-                <Text style={styles.blockLabel}>Book a shoot</Text>
-                <ServiceGrid onPick={goToBook} />
+                <Text style={styles.sectionTitle}>Behind the camera</Text>
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>{studio.ownerName || studio.name}</Text>
+                  <Text style={styles.cardBody}>{studio.aboutText}</Text>
+                </View>
               </View>
             )}
 
-            {!hasLiveWork ? (
-              <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
-                <HelpCard />
-              </View>
-            ) : null}
+            <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
+              <HelpCard compact context="creating a quotation for a shoot" />
+            </View>
           </>
         )}
       </ScrollView>
@@ -366,32 +341,32 @@ export default function CustomerHomeScreen() {
 
 function ServiceGrid({
   onPick,
+  pad,
 }: {
   onPick: (t: ServiceType) => void;
+  pad: number;
 }) {
   return (
-    <View style={styles.grid}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ paddingHorizontal: pad, gap: 10 }}
+    >
       {SERVICE_TYPES.map((t) => (
         <Pressable
           key={t}
           onPress={() => onPick(t)}
-          style={({ pressed }) => [
-            styles.serviceCard,
-            pressed && styles.pressed,
-          ]}
+          style={({ pressed }) => [styles.serviceCard, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel={`Book ${SERVICE_LABELS[t]}. ${SERVICE_PRICE[t]}`}
         >
-          <Ionicons
-            name={SERVICE_ICON[t]}
-            size={20}
-            color={COLORS.textSecondary}
-          />
-          <Text style={styles.serviceLabel}>{SERVICE_LABELS[t]}</Text>
-          <Text style={styles.servicePrice}>{SERVICE_PRICE[t]}</Text>
+          <View style={styles.serviceIcon}>
+            <Ionicons name={SERVICE_ICON[t]} size={20} color={COLORS.textPrimary} />
+          </View>
+          <Text style={styles.serviceLabel} numberOfLines={2}>{SERVICE_LABELS[t]}</Text>
         </Pressable>
       ))}
-    </View>
+    </ScrollView>
   );
 }
 
@@ -407,6 +382,7 @@ function WeddingCard({
   const { wedding, money, eventsTotal, eventsDone } = summary;
   const date = wedding.weddingDate?.toDate?.() ?? null;
   const daysAway = calendarDaysUntil(date);
+  const paidPct = money.totalPaise > 0 ? Math.max(0, Math.min(100, money.paidPct)) : 0;
 
   return (
     <Pressable
@@ -415,40 +391,43 @@ function WeddingCard({
       accessibilityRole="button"
       accessibilityLabel={`Open the wedding of ${wedding.brideName} and ${wedding.groomName}`}
     >
-      <Text style={styles.weddingCouple}>
-        {wedding.brideName} <Text style={styles.amp}>&</Text>{' '}
-        {wedding.groomName}
-      </Text>
-      <Text style={styles.weddingDate}>
-        {date ? formatDate(date) : 'Date not fixed yet'}
-        {daysAway != null && daysAway > 0 ? ` · ${daysAway} ${daysAway === 1 ? 'day' : 'days'} to go` : ''}
-      </Text>
+      <View style={styles.weddingTop}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.weddingCouple} numberOfLines={2}>
+            {wedding.brideName} & {wedding.groomName}
+          </Text>
+          <Text style={styles.weddingDate}>{date ? formatDate(date) : 'Date not fixed yet'}</Text>
+        </View>
+        {daysAway != null && daysAway > 0 ? (
+          <View style={styles.countdown}>
+            <Text style={styles.countdownValue}>{daysAway}</Text>
+            <Text style={styles.countdownLabel}>{daysAway === 1 ? 'day' : 'days'}</Text>
+          </View>
+        ) : null}
+      </View>
 
       {nextTitle ? (
-        <Text style={styles.weddingNext} numberOfLines={2}>
-          {nextTitle}
-        </Text>
+        <View style={styles.weddingNextRow}>
+          <View style={styles.nextDot} />
+          <Text style={styles.weddingNext} numberOfLines={2}>{nextTitle}</Text>
+        </View>
       ) : null}
 
+      <View style={styles.progressTrack}>
+        <View style={[styles.progressFill, { width: `${paidPct}%` }]} />
+      </View>
       <View style={styles.weddingStats}>
-        <View style={styles.stat}>
-          <Text style={styles.statValue}>
-            {money.totalPaise > 0 ? `${money.paidPct}%` : '—'}
-          </Text>
-          <Text style={styles.statLabel}>Paid</Text>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.stat}>
-          <Text style={styles.statValue}>
-            {eventsTotal != null ? `${eventsDone}/${eventsTotal}` : '—'}
-          </Text>
-          <Text style={styles.statLabel}>Events done</Text>
-        </View>
+        <Text style={styles.statText}>
+          {money.totalPaise > 0 ? `${money.paidPct}% paid` : 'Price on its way'}
+        </Text>
+        <Text style={styles.statText}>
+          {eventsTotal != null ? `${eventsDone} of ${eventsTotal} functions done` : ''}
+        </Text>
       </View>
 
       <View style={styles.weddingOpen}>
         <Text style={styles.weddingOpenText}>Open wedding</Text>
-        <Ionicons name="arrow-forward" size={18} color="#1a1408" />
+        <Ionicons name="chevron-forward" size={18} color={COLORS.accent} />
       </View>
     </Pressable>
   );
@@ -457,17 +436,20 @@ function WeddingCard({
 function BookingRow({
   summary,
   onPress,
+  first,
 }: {
   summary: BookingSummary;
   onPress: () => void;
+  first?: boolean;
 }) {
   const { booking, step } = summary;
   const date = booking.eventDate?.toDate?.() ?? null;
+  const urgent = step.tone === 'gold';
 
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.bookingRow, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.bookingRow, !first && styles.rowDivider, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={`${serviceTypeLabel(booking.serviceType)}. ${step.title}`}
     >
@@ -475,23 +457,17 @@ function BookingRow({
         <Ionicons
           name={SERVICE_ICON[booking.serviceType] || 'camera-outline'}
           size={20}
-          color={COLORS.textSecondary}
+          color={urgent ? COLORS.accent : COLORS.textPrimary}
         />
       </View>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.bookingTitle}>
-          {serviceTypeLabel(booking.serviceType)}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.bookingTitle} numberOfLines={1}>
+          {booking.customLabel || serviceTypeLabel(booking.serviceType)}
         </Text>
-        <Text style={styles.bookingMeta}>
+        <Text style={styles.bookingMeta} numberOfLines={1}>
           {date ? formatDate(date) : 'Date not fixed'}
         </Text>
-        <Text
-          style={[
-            styles.bookingStep,
-            step.tone === 'gold' && styles.bookingStepUrgent,
-          ]}
-          numberOfLines={2}
-        >
+        <Text style={[styles.bookingStep, urgent && styles.bookingStepUrgent]} numberOfLines={2}>
           {step.title}
         </Text>
       </View>
@@ -503,314 +479,106 @@ function BookingRow({
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   pressed: { opacity: 0.75 },
+  block: { marginTop: 28 },
+  loadingBlock: { paddingHorizontal: 20, marginTop: 28 },
 
-  topRow: {
-    paddingHorizontal: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  greeting: { fontFamily: FONTS.body, fontSize: TYPE.bodySm, color: COLORS.textSecondary },
+  name: { fontFamily: FONTS.heading, fontSize: 30, color: COLORS.textPrimary, letterSpacing: -0.6, marginTop: 2 },
+  avatar: {
+    width: 46, height: 46, borderRadius: 23, backgroundColor: COLORS.bgElevated,
+    alignItems: 'center', justifyContent: 'center',
   },
-  greeting: {
-    fontFamily: FONTS.serifItalic,
-    fontSize: TYPE.body,
-    color: COLORS.textSecondary,
-  },
-  name: {
-    fontFamily: FONTS.heading,
-    fontSize: TYPE.hero,
-    color: COLORS.textPrimary,
-    marginTop: 2,
-    letterSpacing: -0.5,
-  },
-  bellBtn: {
-    width: TAP_MIN,
-    height: TAP_MIN,
-    borderRadius: TAP_MIN / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  bellBadge: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    minWidth: 20,
-    height: 20,
-    paddingHorizontal: 5,
-    borderRadius: 10,
-    backgroundColor: COLORS.error,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: COLORS.bgCard,
-  },
-  bellBadgeText: {
-    color: '#fff',
-    fontSize: 11,
-    fontFamily: FONTS.bodySemiBold,
-  },
+  avatarText: { fontFamily: FONTS.headingMedium, fontSize: 16, color: COLORS.textPrimary },
 
-  loadingBlock: {
-    paddingVertical: 60,
-    alignItems: 'center',
+  quickRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 24, gap: 8 },
+  quickItem: { flex: 1, alignItems: 'center', gap: 8, minHeight: TAP_MIN },
+  quickIcon: {
+    width: 58, height: 58, borderRadius: 29, backgroundColor: COLORS.bgCard,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.border,
+    alignItems: 'center', justifyContent: 'center',
   },
+  quickLabel: { fontFamily: FONTS.bodyMedium, fontSize: 12.5, color: COLORS.textPrimary, textAlign: 'center' },
 
-  block: {
-    paddingHorizontal: 20,
-    marginTop: 28,
-  },
-  blockLabel: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: TYPE.caption,
-    letterSpacing: 1.1,
-    textTransform: 'uppercase',
-    color: COLORS.textSecondary,
-    marginBottom: 12,
-  },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sectionTitle: { fontFamily: FONTS.headingMedium, fontSize: 18, color: COLORS.textPrimary, marginBottom: 12 },
+  seeAllText: { fontFamily: FONTS.bodySemiBold, fontSize: TYPE.bodySm, color: COLORS.accent, marginBottom: 12 },
 
-  actionCard: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
-    backgroundColor: COLORS.bgCard,
-    padding: 20,
+  card: {
+    backgroundColor: COLORS.bgCard, borderRadius: RADIUS.lg, padding: 20,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.border,
   },
-  actionContext: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: TYPE.caption,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: COLORS.textSecondary,
+  cardTitle: { fontFamily: FONTS.headingMedium, fontSize: 17, color: COLORS.textPrimary },
+  cardBody: { fontFamily: FONTS.body, fontSize: TYPE.body, lineHeight: 22, color: COLORS.textSecondary, marginTop: 6 },
+
+  // The one highlighted card on the screen: a soft gold tint.
+  nextCard: {
+    backgroundColor: COLORS.accentBgSofter, borderRadius: RADIUS.lg, padding: 20,
+    borderWidth: 1, borderColor: 'rgba(201,168,76,0.28)',
   },
-  actionTitle: {
-    marginTop: 8,
-    fontFamily: FONTS.headingMedium,
-    fontSize: TYPE.title,
-    lineHeight: 29,
-    color: COLORS.textPrimary,
-  },
-  actionBody: {
-    marginTop: 9,
-    fontFamily: FONTS.body,
-    fontSize: TYPE.body,
-    lineHeight: 23,
-    color: COLORS.textSecondary,
-  },
-  actionAmount: {
-    marginTop: 14,
-    fontFamily: FONTS.heading,
-    fontSize: 28,
-    color: COLORS.textPrimary,
-  },
+  nextHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nextDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.accent },
+  nextKicker: { fontFamily: FONTS.bodySemiBold, fontSize: 13, color: COLORS.accent },
+  nextContext: { flex: 1, fontFamily: FONTS.body, fontSize: 13, color: COLORS.textSecondary, textAlign: 'right' },
+  nextTitle: { fontFamily: FONTS.heading, fontSize: 22, color: COLORS.textPrimary, letterSpacing: -0.3, marginTop: 12 },
+  nextAmount: { fontFamily: FONTS.heading, fontSize: 26, color: COLORS.textPrimary, marginTop: 10 },
 
   weddingCard: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.bgCard,
-    padding: 20,
+    backgroundColor: COLORS.bgCard, borderRadius: RADIUS.lg, padding: 20,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.border,
   },
-  weddingCouple: {
-    fontFamily: FONTS.serif,
-    fontSize: 26,
-    color: COLORS.textPrimary,
+  weddingTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  weddingCouple: { fontFamily: FONTS.heading, fontSize: 22, color: COLORS.textPrimary, letterSpacing: -0.3 },
+  weddingDate: { fontFamily: FONTS.body, fontSize: TYPE.bodySm, color: COLORS.textSecondary, marginTop: 4 },
+  countdown: {
+    minWidth: 62, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 14,
+    backgroundColor: COLORS.bgElevated, alignItems: 'center',
   },
-  amp: { color: COLORS.accent, fontFamily: FONTS.serifItalic },
-  weddingDate: {
-    marginTop: 6,
-    fontFamily: FONTS.body,
-    fontSize: TYPE.bodySm,
-    color: COLORS.textSecondary,
-  },
-  weddingNext: {
-    marginTop: 12,
-    fontFamily: FONTS.bodyMedium,
-    fontSize: TYPE.body,
-    color: COLORS.textPrimary,
-    lineHeight: 22,
-  },
-  weddingStats: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 18,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-  },
-  stat: { flex: 1 },
-  statValue: {
-    fontFamily: FONTS.headingMedium,
-    fontSize: TYPE.title,
-    color: COLORS.textPrimary,
-  },
-  statLabel: {
-    marginTop: 3,
-    fontFamily: FONTS.body,
-    fontSize: TYPE.caption,
-    color: COLORS.textSecondary,
-  },
-  statDivider: {
-    width: 1,
-    height: 36,
-    backgroundColor: COLORS.border,
-    marginHorizontal: 16,
-  },
+  countdownValue: { fontFamily: FONTS.heading, fontSize: 22, color: COLORS.textPrimary },
+  countdownLabel: { fontFamily: FONTS.body, fontSize: 12, color: COLORS.textSecondary },
+  weddingNextRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
+  weddingNext: { flex: 1, fontFamily: FONTS.bodySemiBold, fontSize: TYPE.body, color: COLORS.textPrimary },
+  progressTrack: { height: 6, borderRadius: 3, backgroundColor: COLORS.bgElevated, marginTop: 18, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 3, backgroundColor: COLORS.accent },
+  weddingStats: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8, gap: 12 },
+  statText: { fontFamily: FONTS.body, fontSize: 13, color: COLORS.textSecondary },
   weddingOpen: {
-    marginTop: 18,
-    minHeight: TAP_MIN,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.accent,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 9,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    marginTop: 18, minHeight: 48, borderRadius: RADIUS.md, backgroundColor: COLORS.bgElevated,
   },
-  weddingOpenText: {
-    fontFamily: FONTS.headingMedium,
-    fontSize: TYPE.button,
-    color: '#1a1408',
+  weddingOpenText: { fontFamily: FONTS.bodySemiBold, fontSize: TYPE.body, color: COLORS.textPrimary },
+
+  listCard: {
+    backgroundColor: COLORS.bgCard, borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.border, overflow: 'hidden',
   },
+  bookingRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, paddingHorizontal: 16, minHeight: 76 },
+  rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.border },
+  bookingIcon: {
+    width: 44, height: 44, borderRadius: 12, backgroundColor: COLORS.bgElevated,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  bookingTitle: { fontFamily: FONTS.bodySemiBold, fontSize: 16, color: COLORS.textPrimary },
+  bookingMeta: { fontFamily: FONTS.body, fontSize: 13.5, color: COLORS.textSecondary, marginTop: 2 },
+  bookingStep: { fontFamily: FONTS.bodyMedium, fontSize: 13.5, color: COLORS.textSecondary, marginTop: 4 },
+  bookingStepUrgent: { color: COLORS.accent },
 
   inviteCard: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.bgCard,
-    padding: 20,
+    flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: COLORS.bgCard,
+    borderRadius: RADIUS.lg, padding: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.border,
   },
-  inviteKicker: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: TYPE.caption,
-    letterSpacing: 1.4,
-    color: COLORS.accent,
-    marginBottom: 8,
-  },
-  inviteTitle: {
-    fontFamily: FONTS.headingMedium,
-    fontSize: TYPE.section,
-    color: COLORS.textPrimary,
-  },
-  inviteBody: {
-    marginTop: 8,
-    fontFamily: FONTS.body,
-    fontSize: TYPE.body,
-    lineHeight: 23,
-    color: COLORS.textSecondary,
-  },
-  inviteCta: {
-    marginTop: 18,
-    minHeight: TAP_MIN,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.accent,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 9,
-  },
-  inviteCtaText: {
-    fontFamily: FONTS.headingMedium,
-    fontSize: TYPE.button,
-    color: '#1a1408',
+  inviteIcon: {
+    width: 48, height: 48, borderRadius: 14, backgroundColor: COLORS.accentBg,
+    alignItems: 'center', justifyContent: 'center',
   },
 
-  bookingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    padding: 16,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.bgCard,
-    minHeight: TAP_MIN,
-  },
-  bookingIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.bgElevated,
-  },
-  bookingTitle: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: TYPE.bodyLg,
-    color: COLORS.textPrimary,
-  },
-  bookingMeta: {
-    marginTop: 2,
-    fontFamily: FONTS.body,
-    fontSize: TYPE.caption,
-    color: COLORS.textSecondary,
-  },
-  bookingStep: {
-    marginTop: 6,
-    fontFamily: FONTS.bodyMedium,
-    fontSize: TYPE.bodySm,
-    lineHeight: 20,
-    color: COLORS.textSecondary,
-  },
-  bookingStepUrgent: {
-    color: COLORS.textPrimary,
-  },
-
-  seeAll: {
-    marginTop: 12,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  seeAllText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: TYPE.body,
-    color: COLORS.textPrimary,
-  },
-
-  shopToggle: {
-    minHeight: TAP_MIN,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.bgCard,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  shopToggleText: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: TYPE.body,
-    color: COLORS.textPrimary,
-  },
-
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
   serviceCard: {
-    width: '48%',
-    minHeight: 110,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.bgCard,
-    padding: 16,
-    justifyContent: 'center',
+    width: 112, minHeight: 112, padding: 14, borderRadius: RADIUS.lg, backgroundColor: COLORS.bgCard,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.border, justifyContent: 'space-between',
   },
-  serviceLabel: {
-    marginTop: 12,
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: TYPE.bodyLg,
-    color: COLORS.textPrimary,
+  serviceIcon: {
+    width: 40, height: 40, borderRadius: 12, backgroundColor: COLORS.bgElevated,
+    alignItems: 'center', justifyContent: 'center',
   },
-  servicePrice: {
-    marginTop: 4,
-    fontFamily: FONTS.body,
-    fontSize: TYPE.caption,
-    color: COLORS.textSecondary,
-  },
+  serviceLabel: { fontFamily: FONTS.bodySemiBold, fontSize: 14, color: COLORS.textPrimary, marginTop: 12 },
 });

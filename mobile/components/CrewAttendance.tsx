@@ -1,12 +1,12 @@
 import React, { useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Modal, ScrollView, StyleSheet, ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { callFn } from '../lib/callFn';
 import { useAuth } from '../hooks/useAuth';
-import { COLORS } from '../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE } from '../constants';
 import { GoldButton, OutlineButton } from './ui';
 
 type Shift = { id?: string; clockedInAt?: string; clockedOutAt?: string | null };
@@ -61,43 +61,51 @@ export default function CrewAttendance() {
   }
   const workDayLabel = active ? 'End work day' : 'Start work day';
   const status = attendance.isPending ? 'Loading…' : attendance.isError ? 'Tap to retry' : active ? `Work day started ${attendance.data?.state.clockedInAt ? new Date(attendance.data.state.clockedInAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}`.trim() : 'Work day not started';
-  return <View style={styles.strip}>
+  return <View style={styles.stripWrap}>
+    <View style={styles.strip}>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open attendance and leave" onPress={()=>{setOpen(true);void attendance.refetch();}} style={styles.stripInfo}>
-      <Ionicons name="time-outline" size={14} color="#A1A1AC" />
-      <Text style={styles.muted} numberOfLines={1}>{status} · Attendance & leave</Text>
+      <View style={[styles.stateDot,{backgroundColor:active?COLORS.success:COLORS.textTertiary}]} />
+      <Text style={styles.stripText} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>{status}</Text>
+      <Ionicons name="chevron-forward" size={14} color={COLORS.textTertiary} />
     </TouchableOpacity>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={workDayLabel} disabled={!attendance.data||busy} onPress={confirmWorkDay} style={[styles.stripAction,(!attendance.data||busy)&&{opacity:0.5}]}>
-      {busy ? <ActivityIndicator size="small" color={COLORS.gold}/> : <Text style={styles.stripActionText}>{workDayLabel}</Text>}
+      {busy ? <ActivityIndicator size="small" color={COLORS.accent}/> : <Text style={styles.stripActionText} maxFontSizeMultiplier={MAX_FONT_SCALE}>{active?'End day':'Start day'}</Text>}
     </TouchableOpacity>
+    </View>
     {!!error&&!open&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
     <Modal visible={open} animationType="slide" onRequestClose={()=>setOpen(false)}>
+      {/* A Modal is its own native window, so it needs its own inset provider
+          or content slides under the notch and status bar. */}
+      <SafeAreaProvider>
       <SafeAreaView style={styles.modal}>
-        <View style={styles.modalHeader}><Text style={styles.heading}>Attendance & leave</Text><TouchableOpacity accessibilityRole="button" onPress={()=>setOpen(false)} style={styles.close}><Text style={styles.title}>Close</Text></TouchableOpacity></View>
+        <View style={styles.modalHeader}><Text style={styles.modalTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>Attendance & leave</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={()=>setOpen(false)} style={styles.close}><Ionicons name="close" size={22} color={COLORS.textPrimary} /></TouchableOpacity></View>
         <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':'height'}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={styles.muted}>Record when your work day starts and ends. This is separate from signing in and from starting a job.</Text>
-          {attendance.isPending&&<ActivityIndicator color={COLORS.gold}/>}
+          {attendance.isPending&&<ActivityIndicator color={COLORS.accent}/>}
           {attendance.isError&&<><Text style={styles.error}>Could not load your attendance.</Text><OutlineButton title="Try again" onPress={()=>void attendance.refetch()}/></>}
           {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           {attendance.data&&<>
-            <Text style={styles.heading}>{active?'Work day in progress':'Work day not started'}</Text>
-            <Text style={styles.muted}>Started: {dateTime(attendance.data.state.clockedInAt)}{`\n`}Ended: {dateTime(attendance.data.state.clockedOutAt)}</Text>
-            <GoldButton title={workDayLabel} disabled={busy} loading={busy} onPress={confirmWorkDay}/>
+            <View style={styles.card}>
+              <View style={styles.cardHead}><View style={[styles.stateDot,{backgroundColor:active?COLORS.success:COLORS.textTertiary}]} /><Text style={styles.cardTitle}>{active?'Work day in progress':'Work day not started'}</Text></View>
+              <Text style={styles.muted}>{active ? `Started at ${dateTime(attendance.data.state.clockedInAt)}` : attendance.data.state.clockedOutAt ? `Last work day ended ${dateTime(attendance.data.state.clockedOutAt)}` : 'Tap Start work day when you begin.'}</Text>
+              <GoldButton title={workDayLabel} disabled={busy} loading={busy} onPress={confirmWorkDay} style={{marginTop:8}}/>
+            </View>
             <Text style={styles.heading}>Request leave</Text>
-            <Text style={styles.muted}>First day</Text>
+            <Text style={styles.label}>First day</Text>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={start?`Leave start date, ${prettyDay(start)}`:'Choose leave start date'} disabled={busy} onPress={()=>setPicker(picker==='start'?null:'start')} style={[styles.input,styles.dateButton]}>
               <Text style={start?styles.inputText:styles.placeholder}>{start?prettyDay(start):'Choose a date'}</Text>
-              <Ionicons name="calendar-outline" size={18} color={COLORS.gold} />
+              <Ionicons name="calendar-outline" size={18} color={COLORS.textSecondary} />
             </TouchableOpacity>
-            {picker==='start'&&<DateTimePicker value={fromYmd(start)} mode="date" minimumDate={new Date()} themeVariant="dark" accentColor={COLORS.gold} display={Platform.OS==='ios'?'inline':'default'} onChange={(_e,picked)=>{if(Platform.OS!=='ios')setPicker(null);if(picked){const v=toYmd(picked);setStart(v);if(!end||end<v)setEnd(v);}}}/>}
-            <Text style={styles.muted}>Last day</Text>
+            {picker==='start'&&<DateTimePicker value={fromYmd(start)} mode="date" minimumDate={new Date()} themeVariant="dark" accentColor={COLORS.accent} display={Platform.OS==='ios'?'inline':'default'} onChange={(_e,picked)=>{if(Platform.OS!=='ios')setPicker(null);if(picked){const v=toYmd(picked);setStart(v);if(!end||end<v)setEnd(v);}}}/>}
+            <Text style={styles.label}>Last day</Text>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={end?`Leave end date, ${prettyDay(end)}`:'Choose leave end date'} disabled={busy} onPress={()=>setPicker(picker==='end'?null:'end')} style={[styles.input,styles.dateButton]}>
               <Text style={end?styles.inputText:styles.placeholder}>{end?prettyDay(end):'Choose a date'}</Text>
-              <Ionicons name="calendar-outline" size={18} color={COLORS.gold} />
+              <Ionicons name="calendar-outline" size={18} color={COLORS.textSecondary} />
             </TouchableOpacity>
-            {picker==='end'&&<DateTimePicker value={fromYmd(end||start)} mode="date" minimumDate={start?fromYmd(start):new Date()} themeVariant="dark" accentColor={COLORS.gold} display={Platform.OS==='ios'?'inline':'default'} onChange={(_e,picked)=>{if(Platform.OS!=='ios')setPicker(null);if(picked)setEnd(toYmd(picked));}}/>}
+            {picker==='end'&&<DateTimePicker value={fromYmd(end||start)} mode="date" minimumDate={start?fromYmd(start):new Date()} themeVariant="dark" accentColor={COLORS.accent} display={Platform.OS==='ios'?'inline':'default'} onChange={(_e,picked)=>{if(Platform.OS!=='ios')setPicker(null);if(picked)setEnd(toYmd(picked));}}/>}
             {picker&&Platform.OS==='ios'&&<OutlineButton title="Done choosing date" onPress={()=>setPicker(null)}/>}
-            <Text style={styles.muted}>Reason</Text><TextInput accessibilityLabel="Leave reason" style={[styles.input,styles.inputText,{minHeight:80,textAlignVertical:'top'}]} placeholder="Reason for leave" placeholderTextColor="#777" value={reason} onChangeText={setReason} maxLength={500} multiline editable={!busy}/>
+            <Text style={styles.label}>Reason</Text><TextInput accessibilityLabel="Leave reason" style={[styles.input,styles.inputText,{minHeight:80,textAlignVertical:'top'}]} placeholder="Reason for leave" placeholderTextColor={COLORS.textTertiary} value={reason} onChangeText={setReason} maxLength={500} multiline editable={!busy}/>
             <OutlineButton title="Send leave request" disabled={busy||!start||!end||!reason.trim()} onPress={()=>void submit('leave')}/>
             <Text style={styles.heading}>Your leave requests</Text>
             {!attendance.data.leaves.length&&<Text style={styles.muted}>No leave requested yet.</Text>}
@@ -109,14 +117,35 @@ export default function CrewAttendance() {
         </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   </View>;
 }
 const styles=StyleSheet.create({
- strip:{flexDirection:'row',flexWrap:'wrap',gap:8,alignItems:'center',paddingHorizontal:20,paddingVertical:6,borderBottomWidth:1,borderBottomColor:'#29292f',backgroundColor:'#141418'},
- stripInfo:{flex:1,minHeight:40,flexDirection:'row',alignItems:'center',gap:6},
- stripAction:{minHeight:36,paddingHorizontal:12,borderRadius:18,borderWidth:1,borderColor:'#383840',justifyContent:'center'},
- stripActionText:{color:'#C9A84C',fontSize:12,fontWeight:'600'},
- title:{color:'#F5F2EA',fontSize:14,fontWeight:'600'},muted:{color:'#A1A1AC',fontSize:12,lineHeight:18,flexShrink:1},error:{color:'#fca5a5',fontSize:13,width:'100%'},
- modal:{flex:1,backgroundColor:'#101014'},modalHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:20,paddingVertical:10},heading:{color:'#C9A84C',fontSize:18,fontWeight:'600',marginTop:10},close:{padding:12,minHeight:44},content:{padding:20,paddingBottom:50,gap:12},input:{borderWidth:1,borderColor:'#383840',backgroundColor:'#1c1c22',borderRadius:10,padding:12,minHeight:48},inputText:{color:'#F5F2EA',fontSize:16},placeholder:{color:'#777',fontSize:16},dateButton:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},record:{padding:12,borderRadius:10,backgroundColor:'#1c1c22',gap:5},
+ stripWrap:{paddingHorizontal:20,gap:6},
+ // Slim and quiet: one tonal row, not a banner.
+ strip:{flexDirection:'row',alignItems:'center',gap:8,paddingLeft:16,paddingRight:6,minHeight:52,borderRadius:16,backgroundColor:COLORS.bgCard,borderWidth:StyleSheet.hairlineWidth,borderColor:COLORS.border},
+ stripInfo:{flex:1,minHeight:48,flexDirection:'row',alignItems:'center',gap:8},
+ stateDot:{width:8,height:8,borderRadius:4},
+ stripText:{color:COLORS.textSecondary,fontSize:14,fontFamily:FONTS.bodyMedium,flexShrink:1},
+ stripAction:{minHeight:40,paddingHorizontal:14,borderRadius:12,backgroundColor:COLORS.bgElevated,justifyContent:'center'},
+ stripActionText:{color:COLORS.textPrimary,fontSize:14,fontFamily:FONTS.bodySemiBold},
+ title:{color:COLORS.textPrimary,fontSize:15,fontFamily:FONTS.bodySemiBold},
+ muted:{color:COLORS.textSecondary,fontSize:14,lineHeight:20,fontFamily:FONTS.body,flexShrink:1},
+ label:{color:COLORS.textSecondary,fontSize:13.5,fontFamily:FONTS.bodyMedium,marginBottom:-4},
+ error:{color:COLORS.error,fontSize:13.5,fontFamily:FONTS.bodyMedium,width:'100%'},
+ modal:{flex:1,backgroundColor:COLORS.bg},
+ modalHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingLeft:20,paddingRight:12,paddingVertical:8},
+ modalTitle:{color:COLORS.textPrimary,fontSize:24,fontFamily:FONTS.heading,letterSpacing:-0.4},
+ heading:{color:COLORS.textPrimary,fontSize:18,fontFamily:FONTS.headingMedium,marginTop:16},
+ close:{width:48,height:48,borderRadius:24,backgroundColor:COLORS.bgElevated,alignItems:'center',justifyContent:'center'},
+ content:{padding:20,paddingBottom:50,gap:12},
+ card:{padding:18,borderRadius:20,backgroundColor:COLORS.bgCard,borderWidth:StyleSheet.hairlineWidth,borderColor:COLORS.border,gap:6},
+ cardHead:{flexDirection:'row',alignItems:'center',gap:8},
+ cardTitle:{color:COLORS.textPrimary,fontSize:17,fontFamily:FONTS.headingMedium},
+ input:{backgroundColor:COLORS.bgElevated,borderRadius:14,padding:14,minHeight:52},
+ inputText:{color:COLORS.textPrimary,fontSize:16,fontFamily:FONTS.body},
+ placeholder:{color:COLORS.textTertiary,fontSize:16,fontFamily:FONTS.body},
+ dateButton:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
+ record:{padding:16,borderRadius:16,backgroundColor:COLORS.bgCard,borderWidth:StyleSheet.hairlineWidth,borderColor:COLORS.border,gap:4},
 });

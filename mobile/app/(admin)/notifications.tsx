@@ -2,13 +2,15 @@ import React from 'react';
 import { StyleSheet, View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import NotificationsList from '../../components/NotificationsList';
-import { COLORS, FONTS } from '../../constants';
+import { COLORS, FONTS, MAX_FONT_SCALE } from '../../constants';
 
 export default function AdminNotificationsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Alerts</Text>
+        <Text style={styles.headerTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          Alerts
+        </Text>
       </View>
       <NotificationsList />
     </SafeAreaView>
@@ -22,12 +24,13 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 16,
+    paddingTop: 16,
+    paddingBottom: 12,
   },
   headerTitle: {
-    fontSize: 28,
+    fontSize: 30,
     fontFamily: FONTS.heading,
     color: COLORS.textPrimary,
+    letterSpacing: -0.6,
   },
 });

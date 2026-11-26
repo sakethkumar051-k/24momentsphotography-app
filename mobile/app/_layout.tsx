@@ -19,11 +19,6 @@ import {
   Inter_500Medium,
   Inter_600SemiBold,
 } from '@expo-google-fonts/inter';
-import {
-  Newsreader_500Medium,
-  Newsreader_500Medium_Italic,
-  Newsreader_600SemiBold,
-} from '@expo-google-fonts/newsreader';
 import { AuthProvider, useAuth } from '../hooks/useAuth';
 import { isExpoGo } from '../lib/expoRuntime';
 import { COLORS, ASYNC_STORAGE_KEYS, MAX_NOTIFICATIONS } from '../constants';
@@ -314,9 +309,6 @@ export default function RootLayout() {
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
-    Newsreader_500Medium,
-    Newsreader_500Medium_Italic,
-    Newsreader_600SemiBold,
   });
   const [fontWaitExpired, setFontWaitExpired] = React.useState(false);
 
