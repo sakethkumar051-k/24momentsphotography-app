@@ -509,6 +509,11 @@ input[type=checkbox], input[type=radio] { accent-color: #C9A84C; width: 18px; he
 .studio-login-input input { width: 100%; min-width: 0; border: 0; padding: 13px 0; outline: none; background: transparent; color: #F5F2EA; font-size: 15px; }
 .studio-login-input button { padding: 10px 0 10px 8px; }
 .studio-login-form .studio-login-hint { font-size: 12px; text-align: center; margin-top: 16px; line-height: 1.8; }
+.studio-login-forgot { display: flex; justify-content: flex-end; margin-top: 10px; }
+.studio-login-forgot button { font-size: 13px; font-weight: 600; color: #C9A84C; }
+.studio-login-forgot button:hover { text-decoration: underline; }
+.studio-login-forgot button:disabled { opacity: .6; cursor: wait; }
+.studio-notice { padding: 15px 18px; border: 1px solid #3E5A45; background: #18231B; color: #9FD3AE; font-size: 14px; line-height: 1.5; border-radius: 10px; margin: 20px 0; }
 .studio-login-legal { display: flex; justify-content: center; gap: 16px; font-size: 12px; color: #A1A1AC; margin-top: 40px; }
 .studio-login-legal a:hover { color: #C9A84C; text-decoration: underline; }
 @media(max-width:900px) { .studio-login { grid-template-columns: 1fr; } .studio-login-story { min-height: auto; padding: 30px; } .studio-login-story>div { padding: 24px 0 0; } .studio-login-story h1 { font-size: 42px; } .studio-login-story p, .studio-login-story>small, .studio-login-illustration { display: none; } .studio-login-form { padding: 40px 25px; } .studio-login-form h2 { font-size: 36px; } }
