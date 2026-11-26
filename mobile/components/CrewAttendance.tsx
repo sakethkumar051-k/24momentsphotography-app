@@ -4,7 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
-import { callFn } from '../lib/callFn';
+import { callFn, userErrorMessage } from '../lib/callFn';
 import { useAuth } from '../hooks/useAuth';
 import { COLORS, FONTS, MAX_FONT_SCALE } from '../constants';
 import { GoldButton, OutlineButton } from './ui';
@@ -44,7 +44,7 @@ export default function CrewAttendance() {
       pending.current=null;
       if(action==='leave'){setStart('');setEnd('');setReason('');Alert.alert('Leave requested','The studio will review your request.');}
       await qc.invalidateQueries({queryKey:['self-attendance',userDoc?.uid]});
-    } catch(e) {setError(e instanceof Error?e.message:'Could not save. Try again.');} finally {setBusy(false);}
+    } catch(e) {setError(userErrorMessage(e,'Could not save. Try again.'));} finally {setBusy(false);}
   }
   function confirmWorkDay() {
     const ending = active;

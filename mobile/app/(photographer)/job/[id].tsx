@@ -35,6 +35,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { db } from '../../../lib/firebase';
 import { useAuth } from '../../../hooks/useAuth';
 import { callFn } from '../../../lib/callFn';
+import { advanceProgressAfterWork } from '../../../lib/work-progress';
 import { StatusBadge, ScreenHeader, GoldButton, OutlineButton } from '../../../components/ui';
 import ProgressStageControl from '../../../components/ProgressStageControl';
 import {
@@ -245,6 +246,7 @@ export default function JobDetailScreen() {
       const granted = await requestWorkLocation();
       const result = await callFn<{ workLogId: string }>('updateBooking', { bookingId: booking.id, updates: { status: 'in_progress' } });
       if (!result.workLogId) throw new Error('No work session returned');
+      void advanceProgressAfterWork({ kind: 'booking', bookingId: booking.id }, booking.progress?.stage, 'start', booking.status);
       await AsyncStorage.multiSet([[ASYNC_STORAGE_KEYS.activeWorkLogId, result.workLogId], [ASYNC_STORAGE_KEYS.activeBookingId, booking.id]]);
       setWorkLogId(result.workLogId);
       setLocationOff(!granted);
@@ -282,6 +284,7 @@ export default function JobDetailScreen() {
         bookingId: booking.id, updates: { status: 'completed' },
         workLog: { id: workLogId, hoursWorked: hours, notes: workNotes.trim() },
       });
+      void advanceProgressAfterWork({ kind: 'booking', bookingId: booking.id }, booking.progress?.stage, 'complete', booking.status);
       await AsyncStorage.removeItem(ASYNC_STORAGE_KEYS.activeWorkLogId);
       await AsyncStorage.removeItem(ASYNC_STORAGE_KEYS.activeBookingId);
       setWorkLogId(null);

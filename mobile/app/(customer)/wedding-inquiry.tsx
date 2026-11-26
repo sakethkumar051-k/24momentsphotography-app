@@ -26,7 +26,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../hooks/useAuth';
-import { callFn } from '../../lib/callFn';
+import { callFn, userErrorMessage } from '../../lib/callFn';
 import { ScreenHeader, GoldButton } from '../../components/ui';
 import ProgressBar from '../../components/ui/ProgressBar';
 import {
@@ -304,17 +304,10 @@ export default function WeddingInquiryScreen() {
         params: { weddingId },
       });
     } catch (err) {
-      const e = err as { code?: string; message?: string };
-      log.warn('wedding inquiry submit failed', {
-        code: e?.code,
-        message: e?.message,
-        full: err,
-      });
+      log.warn('wedding inquiry submit failed', err);
       Alert.alert(
         'Submission failed',
-        e?.message
-          ? `Could not submit your enquiry. ${e.message}`
-          : 'Could not submit your enquiry. Please try again.',
+        `Could not submit your enquiry. ${userErrorMessage(err, 'Please try again.')}`,
       );
       setSubmitting(false);
     }

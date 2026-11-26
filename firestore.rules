@@ -185,17 +185,20 @@ service cloud.firestore {
 
       // Self-updates: profile + FCM + one-way deactivation. Role, uid, email
       // and other privileged keys cannot be changed from the client.
+      // Older and studio-created profiles can lack uid / isActive, so those
+      // are compared with get(): a missing field must not block a profile
+      // edit or push-token registration with an evaluation error.
       allow update: if isActiveUser() && (
         isAdmin()
         || (
           request.auth.uid == userId
-          && request.resource.data.role == resource.data.role
-          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.get('role', null) == resource.data.get('role', null)
+          && request.resource.data.get('uid', null) == resource.data.get('uid', null)
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['name', 'phone', 'updatedAt', 'fcmToken', 'isActive', 'deletedAt'])
           && (
-            request.resource.data.isActive == resource.data.isActive
-            || (resource.data.isActive == true && request.resource.data.isActive == false)
+            request.resource.data.get('isActive', true) == resource.data.get('isActive', true)
+            || (resource.data.get('isActive', true) == true && request.resource.data.get('isActive', true) == false)
           )
         )
       );

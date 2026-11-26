@@ -63,6 +63,7 @@ import {
 } from '../../../../../lib/crew-work-guard';
 import { startWeddingWorkSession, completeWeddingWorkSession } from '../../../../../lib/wedding-work-session';
 import { userErrorMessage } from '../../../../../lib/callFn';
+import { advanceProgressAfterWork } from '../../../../../lib/work-progress';
 
 export default function WeddingEventJobScreen() {
   const params = useLocalSearchParams<{
@@ -236,6 +237,7 @@ export default function WeddingEventJobScreen() {
       // Location confirms arrival but never blocks the function from starting.
       const granted = await requestWorkLocation();
       const id = await startWeddingWorkSession({ weddingId, eventId, uid: userDoc.uid, workLogId: workLogId ?? undefined });
+      void advanceProgressAfterWork({ kind: 'weddingEvent', weddingId, eventId }, event.progress?.stage, 'start', event.status);
       await AsyncStorage.multiSet([[ASYNC_STORAGE_KEYS.activeWorkLogId, id], [ASYNC_STORAGE_KEYS.activeBookingId, `${weddingId}:${eventId}`]]);
       setWorkLogId(id);
       setLocationOff(!granted);
@@ -256,6 +258,7 @@ export default function WeddingEventJobScreen() {
     try {
       stopGps();
       await completeWeddingWorkSession({ weddingId, eventId, uid: userDoc.uid, workLogId, hoursWorked: hours, notes: workNotes });
+      void advanceProgressAfterWork({ kind: 'weddingEvent', weddingId, eventId }, event.progress?.stage, 'complete', event.status);
       const storedJob = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.activeBookingId);
       if (storedJob === `${weddingId}:${eventId}`) await AsyncStorage.multiRemove([ASYNC_STORAGE_KEYS.activeWorkLogId, ASYNC_STORAGE_KEYS.activeBookingId]);
       setWorkLogId(null);

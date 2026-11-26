@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { doc, onSnapshot, collection, getDocs, query, where } from 'firebase/firestore';
 import { openStudioPdf } from '../../../../lib/studio-pdf';
-import { callFn } from '../../../../lib/callFn';
+import { callFn, userErrorMessage } from '../../../../lib/callFn';
 import { Ionicons } from '@expo/vector-icons';
 import PhotoGallery from '../../../../components/PhotoGallery';
 
@@ -668,10 +668,9 @@ function QuotationBreakdown({ booking }: { booking: BookingDocument }) {
         'Thank you. We will now ask you for the booking amount to hold your date.',
       );
     } catch (err) {
-      const e = err as { message?: string };
       Alert.alert(
         'Could not accept',
-        e?.message || 'Please check your internet and try again.',
+        userErrorMessage(err, 'Please check your internet and try again.'),
       );
     } finally {
       setAccepting(false);
@@ -699,8 +698,7 @@ function QuotationBreakdown({ booking }: { booking: BookingDocument }) {
         "The studio has been notified and can send you a revised price.",
       );
     } catch (err) {
-      const e = err as { message?: string };
-      Alert.alert('Error', e?.message || 'Could not decline the quotation. Please try again.');
+      Alert.alert('Error', userErrorMessage(err, 'Could not decline the quotation. Please try again.'));
     } finally {
       setDeclining(false);
     }

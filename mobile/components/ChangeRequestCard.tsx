@@ -24,7 +24,7 @@ import {
 
 import { COLORS, FONTS, RADIUS, TAP_MIN, TYPE } from '../constants';
 import { db } from '../lib/firebase';
-import { callFn } from '../lib/callFn';
+import { callFn, userErrorMessage } from '../lib/callFn';
 import { log } from '../lib/log';
 import { useAuth } from '../hooks/useAuth';
 import { GoldButton, OutlineButton } from './ui';
@@ -138,9 +138,7 @@ export default function ChangeRequestCard({
     } catch (err) {
       Alert.alert(
         'Could not send',
-        err instanceof Error
-          ? err.message
-          : 'Please try again, or call the studio.',
+        userErrorMessage(err, 'Please try again, or call the studio.'),
       );
     } finally {
       submittingRef.current = false;

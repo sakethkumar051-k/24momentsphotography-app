@@ -3,7 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { Alert } from 'react-native';
 import { log } from './log';
-import { friendlyErrorMessage } from './callFn';
+import { friendlyErrorMessage, userErrorMessage } from './callFn';
 
 function apiBase(): string {
   const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
@@ -104,9 +104,7 @@ export async function openStudioPdf(
     log.warn('openStudioPdf', err);
     Alert.alert(
       'Could not open PDF',
-      err instanceof Error
-        ? err.message
-        : 'Please try again, or ask the studio to send it.',
+      userErrorMessage(err, 'Please try again, or ask the studio to send it.'),
     );
   }
 }
