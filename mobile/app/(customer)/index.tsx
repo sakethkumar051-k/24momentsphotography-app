@@ -218,7 +218,7 @@ export default function CustomerHomeScreen() {
                 <WeddingCard
                   summary={activeWedding}
                   nextTitle={
-                    topAction?.href.includes('/wedding/')
+                    topAction?.href === `/(customer)/wedding/${activeWedding.wedding.id}`
                       ? topAction.step.title
                       : null
                   }
@@ -241,12 +241,12 @@ export default function CustomerHomeScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Tell us about your wedding"
                 >
-                  <Text style={styles.inviteKicker}>INQUIRY</Text>
+                  <Text style={styles.inviteKicker}>ENQUIRY</Text>
                   <Text style={styles.inviteTitle}>
                     Tell us about your wedding
                   </Text>
                   <Text style={styles.inviteBody}>
-                    Share dates and events. We send a price within one day.
+                    Share dates and events. We'll send your price within 24 hours.
                     Nothing to pay now.
                   </Text>
                   <View style={styles.inviteCta}>
@@ -261,7 +261,10 @@ export default function CustomerHomeScreen() {
               </View>
             )}
 
-            {topAction && !activeWedding ? (
+            {/* Always show the one next action, unless the wedding card
+                above is already showing that same step. */}
+            {topAction &&
+            !(activeWedding && topAction.href === `/(customer)/wedding/${activeWedding.wedding.id}`) ? (
               <View style={[styles.block, { paddingHorizontal: layout.pad }]}>
                 <Text style={styles.blockLabel}>Do this next</Text>
                 <View style={styles.actionCard}>

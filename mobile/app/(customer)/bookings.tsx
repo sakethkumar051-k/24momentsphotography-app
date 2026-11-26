@@ -39,6 +39,7 @@ import type {
 import { log } from '@/lib/log';
 import { useScreenLayout } from '../../lib/layout';
 import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
+import { bookingPill } from '../../lib/nextStep';
 
 const SERVICE_ICON: Record<ServiceType, keyof typeof Ionicons.glyphMap> = {
   birthday_pre_shoot: 'gift-outline',
@@ -59,32 +60,8 @@ interface StatusInfo {
 }
 
 function statusFor(b: BookingDocument): StatusInfo {
-  if (b.status === 'in_progress') return { label: 'Live', tone: 'green' };
-  if (b.status === 'declined') return { label: 'Declined', tone: 'red' };
-  if (b.status === 'delivered') return { label: 'Delivered', tone: 'green' };
-  if (b.status === 'completed') return { label: 'Completed', tone: 'green' };
-
-  // V2 flow — quotation and advance drive what the customer must do next.
-  const q = b.quotation?.status;
-  if (q) {
-    if (q === 'sent')
-      return { label: b.advance?.status === 'paid' ? 'Confirmed' : 'Quote ready', tone: 'gold' };
-    if (q === 'draft') return { label: 'Preparing quote', tone: 'dim' };
-    if (q === 'rejected') return { label: 'Revising price', tone: 'warn' };
-    // accepted
-    if (b.advance?.status === 'requested')
-      return { label: `Pay advance ${formatPrice(b.advance.amount ?? null)}`, tone: 'gold' };
-    if (b.advance?.status === 'paid') return { label: 'Confirmed', tone: 'gold' };
-  } else {
-    const ps: PaymentStatus = b.paymentStatus;
-    if (ps === 'requested')
-      return { label: `Pay ${formatPrice(b.price ?? null)}`, tone: 'gold' };
-    if (ps === 'failed') return { label: 'Payment failed', tone: 'red' };
-  }
-
-  if (b.paymentStatus === 'paid') return { label: 'Paid', tone: 'green' };
-  if (b.status === 'confirmed') return { label: 'Confirmed', tone: 'gold' };
-  return { label: 'Pending', tone: 'dim' };
+  // Same wording as the booking's own next step (cancelled/declined first).
+  return bookingPill(b, formatPrice);
 }
 
 function bookingDate(b: BookingDocument): Date {
@@ -127,7 +104,7 @@ export default function CustomerBookingsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all' | 'leads' | 'active' | 'completed'>('all');
+  const [filter, setFilter] = useState<'all' | 'leads' | 'active' | 'completed' | 'closed'>('all');
 
   const fetchBookings = useCallback(async () => {
     if (!user) return;
@@ -167,6 +144,9 @@ export default function CustomerBookingsScreen() {
     if (filter === 'leads') return bookings.filter(b => b.status === 'pending');
     if (filter === 'active') {
       return bookings.filter(b => b.status === 'confirmed' || b.status === 'in_progress');
+    }
+    if (filter === 'closed') {
+      return bookings.filter(b => b.status === 'cancelled' || b.status === 'declined');
     }
     return bookings.filter(
       (b) => b.status === 'completed' || b.status === 'delivered',
@@ -212,17 +192,19 @@ export default function CustomerBookingsScreen() {
         <View style={styles.headerBlock}>
           <Text style={styles.heading}>Bookings</Text>
           <Text style={styles.headerSub}>
-            Shoots and cash status. Weddings live on the Weddings tab.
+            Your shoots and what happens next. Weddings live on the Weddings tab.
           </Text>
         </View>
 
         {/* Filter tabs */}
         {bookings.length > 0 && (
           <View style={styles.filterRow}>
-            {(['all', 'leads', 'active', 'completed'] as const).map((f) => (
+            {(['all', 'leads', 'active', 'completed', 'closed'] as const).map((f) => (
               <TouchableOpacity
                 key={f}
                 onPress={() => setFilter(f)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: filter === f }}
                 activeOpacity={0.85}
                 style={[
                   styles.filterPill,
@@ -241,7 +223,9 @@ export default function CustomerBookingsScreen() {
                     ? 'Enquiries'
                     : f === 'active'
                     ? 'Confirmed'
-                    : 'Completed'}
+                    : f === 'completed'
+                    ? 'Completed'
+                    : 'Closed'}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -259,7 +243,7 @@ export default function CustomerBookingsScreen() {
         ) : filtered.length === 0 ? (
           <View style={styles.filterEmpty}>
             <Text style={styles.filterEmptyText}>
-              No {filter === 'leads' ? 'enquiries' : filter === 'active' ? 'confirmed bookings' : 'completed bookings'}.
+              No {filter === 'leads' ? 'enquiries' : filter === 'active' ? 'confirmed bookings' : filter === 'completed' ? 'completed bookings' : 'cancelled or declined bookings'}.
             </Text>
           </View>
         ) : (

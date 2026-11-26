@@ -6,15 +6,18 @@ import {
   Platform,
   Alert,
   ScrollView,
+  Linking,
+  TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { signOutAndClearPush } from '../../lib/session';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 
 import { useAuth } from '../../hooks/useAuth';
 import { OutlineButton, ScreenHeader } from '../../components/ui';
-import { COLORS, FONTS, ASYNC_STORAGE_KEYS } from '../../constants';
+import { COLORS, FONTS, LEGAL_URLS } from '../../constants';
 import { log } from '@/lib/log';
 
 export default function AdminProfileScreen() {
@@ -49,6 +52,14 @@ export default function AdminProfileScreen() {
       },
     ]);
   };
+
+  const openURL = (url: string) => {
+    Linking.openURL(url).catch(() =>
+      Alert.alert('Could not open', 'Please try again from your browser.'),
+    );
+  };
+
+  const appVersion = Constants.expoConfig?.version ?? '—';
 
   return (
     <SafeAreaView style={styles.container}>
@@ -90,6 +101,21 @@ export default function AdminProfileScreen() {
           </View>
         </View>
 
+        <View style={styles.card}>
+          <TouchableOpacity style={styles.linkRow} onPress={() => openURL(LEGAL_URLS.privacy)} accessibilityRole="button">
+            <Text style={styles.infoValue}>Privacy Policy</Text>
+            <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.linkRow} onPress={() => openURL(LEGAL_URLS.terms)} accessibilityRole="button">
+            <Text style={styles.infoValue}>Terms of Service</Text>
+            <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
+          </TouchableOpacity>
+          <View style={[styles.linkRow, { borderBottomWidth: 0 }]}>
+            <Text style={styles.infoValue}>App Version</Text>
+            <Text style={[styles.infoValue, { color: COLORS.textSecondary }]}>{appVersion}</Text>
+          </View>
+        </View>
+
         <OutlineButton
           title="Sign Out"
           onPress={handleLogout}
@@ -98,6 +124,15 @@ export default function AdminProfileScreen() {
           textStyle={{ color: '#EF4444' }}
           iconColor="#EF4444"
         />
+
+        <TouchableOpacity
+          onPress={() => openURL(LEGAL_URLS.deleteAccount)}
+          style={styles.deleteRow}
+          accessibilityRole="button"
+          accessibilityLabel="Delete account permanently"
+        >
+          <Text style={styles.deleteText}>Delete my account</Text>
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
@@ -183,6 +218,17 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bodyMedium,
     color: COLORS.textPrimary,
   },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    minHeight: 48,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  deleteRow: { alignItems: 'center', paddingVertical: 16, marginTop: 8, minHeight: 44 },
+  deleteText: { fontSize: 13, fontFamily: FONTS.bodyMedium, color: COLORS.textSecondary, textDecorationLine: 'underline' },
   logout: {
     marginHorizontal: 20,
     borderColor: '#EF4444',

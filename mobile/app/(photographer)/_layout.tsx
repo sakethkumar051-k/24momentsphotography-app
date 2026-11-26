@@ -4,6 +4,7 @@ import { Tabs } from 'expo-router';
 import FloatingCircleTabBar, { type GetTabIcon, type GetTabLabel } from '../../components/ui/FloatingCircleTabBar';
 
 const HIDDEN = new Set([
+  'certificates',
   'job/[id]',
   'wedding-event/[weddingId]/[eventId]',
   'wedding-event/[weddingId]/[eventId]/index',
@@ -13,7 +14,7 @@ const HIDDEN = new Set([
 const getPhotographerIcon: GetTabIcon = (routeName, focused) => {
   switch (routeName) {
     case 'index':
-      return focused ? 'briefcase' : 'briefcase-outline';
+      return focused ? 'today' : 'today-outline';
     case 'assignments':
       return focused ? 'list-circle' : 'list-circle-outline';
     case 'history':
@@ -30,7 +31,7 @@ const getPhotographerIcon: GetTabIcon = (routeName, focused) => {
 };
 
 const getCrewLabel: GetTabLabel = (routeName) => ({
-  index: 'Jobs', assignments: 'Work', history: 'History', certificates: 'Certs',
+  index: 'Today', assignments: 'Tasks', history: 'History', certificates: 'Certificates',
   notifications: 'Alerts', profile: 'Profile',
 })[routeName];
 
@@ -56,10 +57,11 @@ export default function PhotographerLayout() {
       }}
       tabBar={(props) => <PhotographerTabBar {...props} />}
     >
-      <Tabs.Screen name="index" options={{ title: 'Jobs' }} />
-      <Tabs.Screen name="assignments" options={{ title: 'Work' }} />
+      <Tabs.Screen name="index" options={{ title: 'Today' }} />
+      <Tabs.Screen name="assignments" options={{ title: 'Tasks' }} />
       <Tabs.Screen name="history" options={{ title: 'History' }} />
-      <Tabs.Screen name="certificates" options={{ title: 'Certs' }} />
+      {/* Reached from Profile → Certificates; kept as a route for deep links. */}
+      <Tabs.Screen name="certificates" options={{ title: 'Certificates', href: null }} />
       <Tabs.Screen name="notifications" options={{ title: 'Alerts' }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
       <Tabs.Screen name="job/[id]" options={{ href: null }} />

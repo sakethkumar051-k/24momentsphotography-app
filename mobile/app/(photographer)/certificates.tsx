@@ -14,6 +14,8 @@ import { db } from '../../lib/firebase';
 import { shareCertificatePdf } from '../../lib/studio-pdf';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../hooks/useAuth';
 import { COLORS, formatDate } from '../../constants';
 
@@ -25,6 +27,20 @@ interface CertificateItem {
 
 export default function CertificatesScreen() {
   const { userDoc } = useAuth();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(photographer)/profile');
+  };
+  const headerTitle = (
+    <View style={styles.titleRow}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back to profile" onPress={goBack} hitSlop={12} style={styles.backButton}>
+        <Ionicons name="chevron-back" size={24} color={COLORS.gold} />
+      </TouchableOpacity>
+      <Text style={styles.headerTitle}>Certificates</Text>
+    </View>
+  );
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const downloadBusy = useRef(false);
 
@@ -69,8 +85,8 @@ export default function CertificatesScreen() {
   if (isLoading) {
     return (
       <View style={styles.container}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Certificates</Text>
+        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+          {headerTitle}
         </View>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={COLORS.gold} />
@@ -82,8 +98,8 @@ export default function CertificatesScreen() {
   if (isError) {
     return (
       <View style={styles.container}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Certificates</Text>
+        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+          {headerTitle}
         </View>
         <View style={styles.centerContent}>
           <Ionicons name="cloud-offline-outline" size={56} color={COLORS.textSecondary} />
@@ -133,8 +149,8 @@ export default function CertificatesScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Certificates</Text>
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        {headerTitle}
         <Text style={styles.headerSubtitle}>
           {certificates?.length ?? 0} certificate{(certificates?.length ?? 0) !== 1 ? 's' : ''}
         </Text>
@@ -178,6 +194,8 @@ const styles = StyleSheet.create({
     paddingTop: 60,
     paddingBottom: 16,
   },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  backButton: { minWidth: 44, minHeight: 44, justifyContent: 'center', marginLeft: -10 },
   headerTitle: {
     fontSize: 28,
     fontWeight: '700',

@@ -12,6 +12,7 @@ import {
 
 import { db } from '../lib/firebase';
 import { useAuth } from './useAuth';
+import { serviceTypeLabel } from '../lib/serviceTypeLabel';
 import {
   bookingNextStep,
   nextStepUrgency,
@@ -79,7 +80,8 @@ function progressOf(
   return { totalPaise: total, paidPaise: paid, paidPct };
 }
 
-const WEDDING_CLOSED = new Set(['completed', 'delivered', 'cancelled']);
+// 'completed' weddings still owe photos and album, so they stay active.
+const WEDDING_CLOSED = new Set(['delivered', 'cancelled']);
 const BOOKING_CLOSED = new Set(['delivered', 'declined', 'cancelled']);
 
 async function fetchInstallments(
@@ -213,7 +215,7 @@ export function useCustomerSummary() {
         ...bookings.map((b) => ({
           step: b.step,
           href: `/(customer)/booking/${b.booking.id}`,
-          contextLabel: b.booking.serviceType,
+          contextLabel: b.booking.customLabel || serviceTypeLabel(b.booking.serviceType),
         })),
       ].filter((c) => c.step.action !== null);
 

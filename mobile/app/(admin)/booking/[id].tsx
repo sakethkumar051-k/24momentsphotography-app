@@ -28,8 +28,21 @@ import {
   formatTime,
   formatPrice,
   SERVICE_TYPE_LABELS,
+  PAYMENT_STATUS_LABELS,
 } from '../../../constants';
 import type { BookingDocument } from '../../../types';
+
+const ADVANCE_LABELS: Record<string, string> = {
+  not_requested: 'Not requested',
+  requested: 'Requested',
+  paid: 'Paid',
+};
+
+function humanize(value: string | null | undefined): string {
+  if (!value) return '—';
+  const text = String(value).replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 export default function AdminBookingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -102,7 +115,7 @@ export default function AdminBookingDetailScreen() {
             <Text style={styles.sectionLabel}>PAYMENT</Text>
             <View style={styles.row}>
               <Text style={styles.key}>Balance</Text>
-              <Text style={styles.val}>{booking.paymentStatus}</Text>
+              <Text style={styles.val}>{PAYMENT_STATUS_LABELS[booking.paymentStatus] ?? humanize(booking.paymentStatus)}</Text>
             </View>
             <View style={styles.row}>
               <Text style={styles.key}>Quoted</Text>
@@ -116,7 +129,7 @@ export default function AdminBookingDetailScreen() {
                 {formatPrice(
                   booking.advance?.paidAmount ?? booking.advance?.amount ?? null,
                 )}{' '}
-                · {booking.advance?.status ?? '—'}
+                · {booking.advance?.status ? ADVANCE_LABELS[booking.advance.status] ?? humanize(booking.advance.status) : '—'}
               </Text>
             </View>
           </View>
@@ -127,8 +140,7 @@ export default function AdminBookingDetailScreen() {
               {booking.assignedPhotographerName || 'Not assigned yet'}
             </Text>
             <Text style={styles.note}>
-              Complex wedding crew assignment stays on admin web. For bookings,
-              the assigned photographer is shown here when set.
+              Detailed wedding crew planning is on the studio website.
             </Text>
           </View>
 

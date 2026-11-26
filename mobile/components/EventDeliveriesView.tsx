@@ -3,17 +3,11 @@ import {
   View,
   Text,
   StyleSheet,
-  Image,
   TouchableOpacity,
-  Dimensions,
   Linking,
-  FlatList,
-  Modal,
-  Platform,
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   collection,
   onSnapshot,
@@ -23,11 +17,10 @@ import {
 import { callFn } from '../lib/callFn';
 import { db } from '../lib/firebase';
 import { OutlineButton } from './ui';
+import PhotoGallery from './PhotoGallery';
 import { COLORS, FONTS } from '../constants';
 import type { DeliveryDocument } from '../types';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const THUMB = (SCREEN_WIDTH - 40 - 32 - 6) / 3;
 
 interface Props {
   parentId: string;
@@ -36,7 +29,6 @@ interface Props {
 
 export default function EventDeliveriesView({ parentId, weddingId }: Props) {
   const [delivery, setDelivery] = useState<DeliveryDocument | null>(null);
-  const [viewer, setViewer] = useState<{ index: number } | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [draftSelection, setDraftSelection] = useState<Set<string>>(new Set());
   const [submittingSelection, setSubmittingSelection] = useState(false);
@@ -45,7 +37,6 @@ export default function EventDeliveriesView({ parentId, weddingId }: Props) {
 
   useEffect(() => {
     setDelivery(null);
-    setViewer(null);
     setSelectMode(false);
     setLoadError(false);
     const q = query(
@@ -65,8 +56,7 @@ export default function EventDeliveriesView({ parentId, weddingId }: Props) {
         const d = snap.docs[0];
         const data = { id: d.id, ...d.data() } as DeliveryDocument;
         setDelivery(data);
-        setViewer(null);
-
+    
       },
       () => {
         setLoadError(true);
@@ -124,6 +114,34 @@ export default function EventDeliveriesView({ parentId, weddingId }: Props) {
     }
   }
 
+  const selectionActions = selectMode ? (
+        <View style={styles.selectActions}>
+          <TouchableOpacity
+            style={[styles.selectBtn, styles.selectBtnGhost]}
+            onPress={() => {
+              setSelectMode(false);
+              setDraftSelection(new Set(delivery.selectedPhotoUrls ?? []));
+            }}
+            disabled={submittingSelection}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.selectBtnGhostText}>Cancel</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.selectBtn, styles.selectBtnPrimary]}
+            onPress={submit}
+            disabled={submittingSelection || draftSelection.size === 0}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.selectBtnPrimaryText}>
+              {submittingSelection
+                ? 'Submitting…'
+                : `Submit (${draftSelection.size})`}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null;
+
   return (
     <View style={styles.wrap}>
       <View style={styles.headRow}>
@@ -160,83 +178,28 @@ export default function EventDeliveriesView({ parentId, weddingId }: Props) {
       )}
 
       {photos.length > 0 && (
-        <View style={styles.grid}>
-          {photos.map((url, idx) => {
-            const inDraft = draftSelection.has(url);
-            return (
-              <TouchableOpacity
-                key={idx}
-                disabled={submittingSelection}
-                accessibilityRole="button"
-                accessibilityLabel={`${selectMode ? (inDraft ? 'Deselect' : 'Select') : 'View'} photo ${idx + 1}`}
-                accessibilityState={{ selected: selectMode && inDraft, disabled: submittingSelection }}
-                activeOpacity={0.85}
-                onPress={() => {
-                  if (selectMode) toggle(url);
-                  else setViewer({ index: idx });
-                }}
-                onLongPress={() => {
-                  if (!selectMode) {
-                    setSelectMode(true);
-                    setDraftSelection((prev) => {
-                      const next = new Set(prev);
-                      next.add(url);
-                      return next;
-                    });
-                  }
-                }}
-              >
-                <Image source={{ uri: url }} style={styles.thumb} />
-                {selectMode && (
-                  <View
-                    style={[
-                      styles.thumbCheck,
-                      inDraft && styles.thumbCheckActive,
-                    ]}
-                  >
-                    {inDraft && (
-                      <Ionicons name="checkmark" size={14} color="#0A0A0F" />
-                    )}
-                  </View>
-                )}
-                {!selectMode && submittedSelection.has(url) && (
-                  <View style={styles.thumbAlbumBadge}>
-                    <Ionicons name="book" size={10} color="#0A0A0F" />
-                  </View>
-                )}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        <PhotoGallery
+          urls={photos}
+          selectMode={selectMode}
+          selected={draftSelection}
+          badged={submittedSelection}
+          disabled={submittingSelection}
+          onToggle={toggle}
+          onLongPress={(url) => {
+            if (!selectMode) {
+              setSelectMode(true);
+              setDraftSelection((prev) => {
+                const next = new Set(prev);
+                next.add(url);
+                return next;
+              });
+            }
+          }}
+          selectionFooter={selectionActions}
+        />
       )}
 
-      {selectMode && (
-        <View style={styles.selectActions}>
-          <TouchableOpacity
-            style={[styles.selectBtn, styles.selectBtnGhost]}
-            onPress={() => {
-              setSelectMode(false);
-              setDraftSelection(new Set(delivery.selectedPhotoUrls ?? []));
-            }}
-            disabled={submittingSelection}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.selectBtnGhostText}>Cancel</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.selectBtn, styles.selectBtnPrimary]}
-            onPress={submit}
-            disabled={submittingSelection || draftSelection.size === 0}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.selectBtnPrimaryText}>
-              {submittingSelection
-                ? 'Submitting…'
-                : `Submit (${draftSelection.size})`}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
+      {selectionActions}
 
       {videos.length > 0 && (
         <View style={styles.videoList}>
@@ -261,54 +224,6 @@ export default function EventDeliveriesView({ parentId, weddingId }: Props) {
         </View>
       )}
 
-      <Modal
-        visible={viewer !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setViewer(null)}
-      >
-        <View style={styles.viewerWrap}>
-          <SafeAreaView style={styles.viewerHeader}>
-            <TouchableOpacity
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              onPress={() => setViewer(null)}
-            >
-              <Ionicons name="close" size={28} color="white" />
-            </TouchableOpacity>
-            <Text style={styles.viewerCount}>
-              {viewer ? `${viewer.index + 1} / ${photos.length}` : ''}
-            </Text>
-            <View style={{ width: 28 }} />
-          </SafeAreaView>
-          {viewer !== null && <FlatList
-            key={`${delivery.id}:viewer`}
-            data={photos}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            initialScrollIndex={viewer?.index ?? 0}
-            getItemLayout={(_, i) => ({
-              length: SCREEN_WIDTH,
-              offset: SCREEN_WIDTH * i,
-              index: i,
-            })}
-            onMomentumScrollEnd={(e) => {
-              const i = Math.floor(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
-              setViewer({ index: i });
-            }}
-            renderItem={({ item }) => (
-              <View style={styles.viewerPage}>
-                <Image
-                  source={{ uri: item }}
-                  style={styles.viewerImage}
-                  resizeMode="contain"
-                />
-              </View>
-            )}
-            keyExtractor={(_, i) => String(i)}
-          />}
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -359,44 +274,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 3,
-  },
-  thumb: {
-    width: THUMB,
-    height: THUMB,
-    borderRadius: 6,
-  },
-  thumbCheck: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.4)',
-  },
-  thumbCheckActive: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
-  },
-  thumbAlbumBadge: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.accent,
   },
   selectActions: {
     flexDirection: 'row',
@@ -449,33 +326,5 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bodyMedium,
     color: COLORS.textPrimary,
     fontSize: 13,
-  },
-  viewerWrap: { flex: 1, backgroundColor: '#000' },
-  viewerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'android' ? 20 : 0,
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 10,
-  },
-  viewerCount: {
-    color: 'white',
-    fontSize: 14,
-    fontFamily: FONTS.bodyMedium,
-  },
-  viewerPage: {
-    width: SCREEN_WIDTH,
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  viewerImage: {
-    width: SCREEN_WIDTH,
-    height: '100%',
   },
 });

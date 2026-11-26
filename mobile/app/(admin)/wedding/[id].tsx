@@ -243,7 +243,7 @@ export default function AdminWeddingDetailScreen() {
                         }}
                       />
                       <GoldButton
-                        title="Assign this function"
+                        title="Create task for this function"
                         onPress={() =>
                           router.push({
                             pathname: '/(admin)/assign-work',

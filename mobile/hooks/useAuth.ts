@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef, type ReactNode } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { useRouter, useSegments } from 'expo-router';
@@ -9,6 +9,18 @@ import { isExpoGo } from '../lib/expoRuntime';
 import { signOutAndClearPush } from '../lib/session';
 import { isCustomerRegistrationPending } from '../lib/registration-state';
 
+export type RoleHomeGroup = '(admin)' | '(photographer)' | '(customer)';
+
+const CREW_ROLES = ['photographer', 'videographer', 'team_lead', 'editor'];
+
+/** The route group each role lives in, or null for a role the app doesn't serve. */
+export function homeGroupForRole(role: string | null | undefined): RoleHomeGroup | null {
+  if (role === 'admin') return '(admin)';
+  if (role === 'customer') return '(customer)';
+  if (role && CREW_ROLES.includes(role)) return '(photographer)';
+  return null;
+}
+
 export interface AuthState {
   user: User | null;
   userDoc: UserDocument | null;
@@ -16,7 +28,11 @@ export interface AuthState {
   error: string | null;
 }
 
-export function useAuth(): AuthState {
+/**
+ * The auth listener, profile snapshot, FCM registration and role redirect.
+ * Mounted exactly once by <AuthProvider>; screens read it through useAuth().
+ */
+export function useAuthState(): AuthState {
   const [state, setState] = useState<AuthState>({
     user: null,
     userDoc: null,
@@ -127,6 +143,20 @@ export function useAuth(): AuthState {
             uid: firebaseUser.uid,
           };
 
+          if (!homeGroupForRole(userData.role)) {
+            // A role the app has no home for would otherwise leave the
+            // person stuck on a spinner or the login screen.
+            void signOutAndClearPush();
+            setState({
+              user: null,
+              userDoc: null,
+              loading: false,
+              error:
+                'This account doesn’t have access to the app yet. Please contact the studio.',
+            });
+            return;
+          }
+
           if (userData.isActive === false) {
             void signOutAndClearPush();
             setState({
@@ -195,17 +225,35 @@ export function useAuth(): AuthState {
     }
 
     if (state.user && state.userDoc) {
-      const role = state.userDoc.role;
-      const teamRoles = ['photographer', 'videographer', 'team_lead', 'editor'];
-      if (role === 'admin' && !inAdminGroup) {
+      const group = homeGroupForRole(state.userDoc.role);
+      if (group === '(admin)' && !inAdminGroup) {
         router.replace('/(admin)');
-      } else if (teamRoles.includes(role) && !inPhotographerGroup) {
+      } else if (group === '(photographer)' && !inPhotographerGroup) {
         router.replace('/(photographer)');
-      } else if (role === 'customer' && !inCustomerGroup) {
+      } else if (group === '(customer)' && !inCustomerGroup) {
         router.replace('/(customer)');
       }
     }
   }, [state.user, state.userDoc, state.loading, segments, router]);
 
+  return state;
+}
+
+const AuthContext = createContext<AuthState | null>(null);
+
+export function AuthProvider({ children }: { children?: ReactNode }) {
+  const state = useAuthState();
+  return React.createElement(AuthContext.Provider, { value: state }, children);
+}
+
+const SIGNED_OUT_LOADING: AuthState = { user: null, userDoc: null, loading: true, error: null };
+
+/** Shared auth state. Must be rendered under <AuthProvider> (root layout). */
+export function useAuth(): AuthState {
+  const state = useContext(AuthContext);
+  if (!state) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) log.warn('useAuth() used outside <AuthProvider>');
+    return SIGNED_OUT_LOADING;
+  }
   return state;
 }

@@ -26,6 +26,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { GoldButton, BrandLogo } from '../../components/ui';
 import { StaggerFadeIn, ErrorBannerAnim } from '../../components/auth/AuthEntrance';
 import { COLORS, FONTS, RADIUS, TYPE } from '../../constants';
+import { useAuth } from '../../hooks/useAuth';
 
 function mapFirebaseError(code: string): string {
   switch (code) {
@@ -73,6 +74,14 @@ export default function LoginScreen() {
   const [emailFocused, setEmailFocused] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
   const passwordRef = useRef<TextInput>(null);
+  // Account problems found after sign-in (deactivated, no access, missing
+  // profile) sign the person straight back out, which clears the hook's
+  // error a moment later — so keep the message here until they try again.
+  const { error: authError } = useAuth();
+  const [accountNotice, setAccountNotice] = useState('');
+  useEffect(() => {
+    if (authError) setAccountNotice(authError);
+  }, [authError]);
 
   useEffect(() => {
     if (error) {
@@ -94,6 +103,7 @@ export default function LoginScreen() {
     }
     setLoading(true);
     setError('');
+    setAccountNotice('');
     try {
       await signInWithEmailAndPassword(auth, trimmedEmail, password);
     } catch (err: any) {
@@ -138,7 +148,7 @@ export default function LoginScreen() {
                 <Text style={styles.kicker}>THE STUDIO</Text>
                 <Text style={styles.welcomeText}>Welcome back</Text>
                 <Text style={[styles.subtitleText, compact && styles.subtitleTextCompact]}>
-                  Sign in to see your bookings, assignments, and updates.
+                  Sign in to see your bookings, your work and updates.
                 </Text>
 
                 <StaggerFadeIn delay={360} duration={400} offsetY={12}>
@@ -257,14 +267,16 @@ export default function LoginScreen() {
                   />
                 </StaggerFadeIn>
 
-                <ErrorBannerAnim visible={error !== ''} style={styles.errorBanner}>
+                <ErrorBannerAnim visible={(error || accountNotice) !== ''} style={styles.errorBanner}>
                   <Ionicons
                     name="alert-circle"
                     size={18}
                     color={COLORS.error}
                     style={{ marginRight: 8 }}
                   />
-                  <Text style={styles.errorText}>{error}</Text>
+                  <Text style={styles.errorText} accessibilityLiveRegion="polite">
+                    {error || accountNotice}
+                  </Text>
                 </ErrorBannerAnim>
 
                 <View style={[styles.dividerRow, compact && styles.dividerRowCompact]}>

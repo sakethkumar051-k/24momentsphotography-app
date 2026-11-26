@@ -1,7 +1,7 @@
 import ShootRequirements from '../../components/ui/ShootRequirements';
 import HelpCard from '../../components/ui/HelpCard';
 import { EVENT_LABELS, requirementsSummary, validateRequirements, type ServiceRequirements, type CoverageSide } from '../../lib/shoot-catalogue';
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -13,9 +13,10 @@ import {
   KeyboardAvoidingView,
   Modal,
   Alert,
+  BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   collection,
@@ -71,8 +72,9 @@ export default function WeddingInquiryScreen() {
 
   const [step, setStep] = useState<Step>(1);
   const [submitting, setSubmitting] = useState(false);
-  // Reuse the same identifier after a timeout so retry cannot create another inquiry.
-  const [requestId] = useState(() => fsDoc(collection(db, 'weddings')).id);
+  // Reuse the same identifier after a timeout so retry cannot create another
+  // enquiry; a fresh visit to this screen gets a new one (see focus reset).
+  const [requestId, setRequestId] = useState(() => fsDoc(collection(db, 'weddings')).id);
 
   // Step 1
   const [brideName, setBrideName] = useState('');
@@ -106,6 +108,50 @@ export default function WeddingInquiryScreen() {
   >(null);
   const [pickerDraft, setPickerDraft] = useState<Date>(new Date());
   const [expandedEvent, setExpandedEvent] = useState<WeddingEventType | null>('wedding');
+
+  // This hidden tab stays mounted, so a finished or abandoned enquiry would
+  // otherwise reappear (with the old requestId, which the server would treat
+  // as a retry of the earlier submission). Start clean on every fresh visit.
+  const visitedRef = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (visitedRef.current) {
+        setStep(1);
+        setSubmitting(false);
+        setBrideName('');
+        setBrideSideContact('');
+        setGroomName('');
+        setGroomSideContact('');
+        setWeddingDate(null);
+        setPrimaryLocation('');
+        setEvents(() => {
+          const base = {} as Record<WeddingEventType, EventDraft>;
+          EVENT_ORDER.forEach((k) => (base[k] = emptyDraft()));
+          base.wedding.enabled = true;
+          return base;
+        });
+        setDeliverables({ photos: true, videos: true, album: false, droneShots: false, cinematicFilm: false });
+        setPickerTarget(null);
+        setExpandedEvent('wedding');
+        setRequestId(fsDoc(collection(db, 'weddings')).id);
+      }
+      visitedRef.current = true;
+    }, []),
+  );
+
+  // Android hardware back walks back through the steps before leaving.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (step > 1 && !submitting) {
+          setStep((step - 1) as Step);
+          return true;
+        }
+        return false;
+      });
+      return () => sub.remove();
+    }, [step, submitting]),
+  );
 
   const canProceed1 =
     !nameError(brideName) &&
@@ -209,7 +255,11 @@ export default function WeddingInquiryScreen() {
   }
 
   async function handleSubmit() {
-    if (submitting || !user?.uid || !userDoc) return;
+    if (submitting) return;
+    if (!user?.uid || !userDoc) {
+      Alert.alert('One moment', 'We are still loading your profile. Please try again in a few seconds.');
+      return;
+    }
     if (!weddingDate) return;
     const pErr = phoneError(userDoc.phone || '');
     if (pErr) {
@@ -261,8 +311,8 @@ export default function WeddingInquiryScreen() {
       Alert.alert(
         'Submission failed',
         e?.message
-          ? `Could not submit your inquiry: ${e.message}`
-          : 'Could not submit your inquiry. Please try again.',
+          ? `Could not submit your enquiry. ${e.message}`
+          : 'Could not submit your enquiry. Please try again.',
       );
       setSubmitting(false);
     }
@@ -277,14 +327,14 @@ export default function WeddingInquiryScreen() {
         />
       </View>
       <ScreenHeader
-        title="Wedding Inquiry"
+        title="Wedding enquiry"
         onBack={() => (step === 1 ? router.back() : setStep((step - 1) as Step))}
       />
       <ProgressPills step={step} />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -343,9 +393,9 @@ export default function WeddingInquiryScreen() {
           />
         ) : (
           <GoldButton
-            title="Submit Inquiry"
+            title={userDoc ? 'Submit enquiry' : 'Loading your profile…'}
             onPress={handleSubmit}
-            loading={submitting}
+            loading={submitting || !userDoc}
             icon="send"
           />
         )}
@@ -753,7 +803,7 @@ function Step3({
 
   return (
     <View>
-      <Text style={styles.stepTitle}>Review your inquiry</Text>
+      <Text style={styles.stepTitle}>Review your enquiry</Text>
 
       <View style={styles.reviewCard}>
         <Text style={styles.reviewLabel}>COUPLE</Text>
@@ -799,8 +849,8 @@ function Step3({
       <View style={styles.noteBox}>
         <Ionicons name="sparkles" size={14} color={COLORS.accent} />
         <Text style={styles.noteText}>
-          Our team will review your inquiry and send a detailed quotation
-          within 24 hours. You only pay after accepting the quotation.
+          We&apos;ll send your price within 24 hours. You only pay after
+          accepting it.
         </Text>
       </View>
     </View>

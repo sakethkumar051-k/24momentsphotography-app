@@ -96,12 +96,13 @@ export function hrefForNotification(
   raw?: Record<string, string> | null,
 ): Href {
   const data = coerceNotifData(raw);
-  const { type, weddingId, bookingId, eventId } = ids(data);
+  const { type, weddingId, bookingId, eventId, assignmentId } = ids(data);
   const isChat = type === 'studio_message' || type === 'customer_message';
 
   if (role === 'customer') {
-    // Event crew chat is studio-only; customers never land on that thread.
-    if (isChat && weddingId && eventId) return '/(customer)/notifications';
+    // Event crew chat is studio-only; the customer's chat for that wedding is
+    // the wedding studio thread (routing back to Alerts would be a no-op).
+    if (isChat && weddingId && eventId) return `/(customer)/wedding/${weddingId}/chat`;
     if (isChat && weddingId) return `/(customer)/wedding/${weddingId}/chat`;
     if (isChat && bookingId) return `/(customer)/booking/${bookingId}/chat`;
     if (weddingId) return `/(customer)/wedding/${weddingId}`;
@@ -123,6 +124,11 @@ export function hrefForNotification(
 
   // Crew
   if (type === 'certificate_ready') return '/(photographer)/certificates';
+  // Task notifications go to the task list: editors and other non-shooting
+  // crew cannot read the booking/event the task belongs to.
+  if (!isChat && (assignmentId || type === 'work_assigned' || type === 'work_status')) {
+    return '/(photographer)/assignments';
+  }
   if (isChat && weddingId && eventId) {
     return `/(photographer)/wedding-event/${weddingId}/${eventId}/chat`;
   }

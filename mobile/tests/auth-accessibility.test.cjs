@@ -6,6 +6,7 @@ const overrides = {
   'react-native': native,
   'zod': require('zod'),
   '../../lib/validators': { nameError: () => null, isValidIndianMobile: () => true, normalizeIndianMobile: value => value, emailError: () => null },
+  '../../hooks/useAuth': { useAuth: () => ({ user: null, userDoc: null, loading: false, error: null }) },
 };
 
 test('login fields, navigation and password visibility have meaningful accessibility labels', () => {

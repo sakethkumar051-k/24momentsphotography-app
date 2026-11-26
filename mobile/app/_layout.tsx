@@ -24,7 +24,7 @@ import {
   Newsreader_500Medium_Italic,
   Newsreader_600SemiBold,
 } from '@expo-google-fonts/newsreader';
-import { useAuth } from '../hooks/useAuth';
+import { AuthProvider, useAuth } from '../hooks/useAuth';
 import { isExpoGo } from '../lib/expoRuntime';
 import { COLORS, ASYNC_STORAGE_KEYS, MAX_NOTIFICATIONS } from '../constants';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
@@ -275,27 +275,32 @@ function RootLayoutInner() {
 
   return (
     <View style={{ flex: 1 }}>
+      {/* The navigator stays mounted while offline so open screens and
+          half-filled forms survive a connection drop; the offline UI sits
+          above it until the connection returns. */}
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: COLORS.primary },
+          animation: 'fade',
+        }}
+      >
+        <Stack.Screen name="index" />
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(admin)" />
+        <Stack.Screen name="(photographer)" />
+        <Stack.Screen name="(customer)" />
+      </Stack>
       {!online ? (
-        <OfflineScreen
-          onRetry={() => {
-            void refresh();
-          }}
-          retrying={checking}
-        />
-      ) : (
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: COLORS.primary },
-            animation: 'fade',
-          }}
-        >
-          <Stack.Screen name="(auth)" />
-          <Stack.Screen name="(admin)" />
-          <Stack.Screen name="(photographer)" />
-          <Stack.Screen name="(customer)" />
-        </Stack>
-      )}
+        <View style={StyleSheet.absoluteFill}>
+          <OfflineScreen
+            onRetry={() => {
+              void refresh();
+            }}
+            retrying={checking}
+          />
+        </View>
+      ) : null}
       <InAppMessageBanner />
     </View>
   );
@@ -327,7 +332,11 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <QueryClientProvider client={queryClient}>
-        <RootLayoutInner />
+        {/* One auth listener, FCM registration and role redirect for the
+            whole app; every useAuth() call reads this shared state. */}
+        <AuthProvider>
+          <RootLayoutInner />
+        </AuthProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>
   );

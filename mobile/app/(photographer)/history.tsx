@@ -27,7 +27,7 @@ export default function HistoryScreen() {
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <Text style={styles.headerTitle}>History</Text>
-        <Text style={styles.headerSubtitle}>{jobs.length} completed {jobs.length === 1 ? 'job' : 'jobs'}</Text>
+        <Text style={styles.headerSubtitle}>{isLoading ? 'Loading your completed work…' : isError ? 'Completed shoots and tasks' : `${jobs.length} completed ${jobs.length === 1 ? 'item' : 'items'}`}</Text>
       </View>
       {isLoading ? <SkeletonList count={3} /> : isError ? <View style={styles.centerContent}>
         <Ionicons name="cloud-offline-outline" size={48} color={COLORS.textSecondary} />

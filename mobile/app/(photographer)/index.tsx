@@ -2,11 +2,10 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
-  FlatList,
+  ScrollView,
   TouchableOpacity,
   StyleSheet,
   RefreshControl,
-  Platform,
   Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,8 +22,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { db } from '../../lib/firebase';
 import { StaggerFadeIn } from '../../components/auth/AuthEntrance';
 import { useAuth } from '../../hooks/useAuth';
-import { StatusBadge, LoadingSkeleton, EmptyState, GoldButton, OutlineButton, ServiceTypeIcon } from '../../components/ui';
-import { COLORS, FONTS, SERVICE_TYPE_LABELS, formatDate, formatTime } from '../../constants';
+import { LoadingSkeleton, EmptyState, GoldButton, OutlineButton } from '../../components/ui';
+import { COLORS, FONTS, formatDate, formatTime } from '../../constants';
 import type {
   BookingDocument,
   WorkAssignmentDocument,
@@ -40,7 +39,7 @@ import { serviceTypeLabel } from '../../lib/serviceTypeLabel';
 import { fetchAssignedEvents, type AssignedEvent } from '../../lib/crew-events';
 import { crewWorkCapabilities } from '../../lib/crew-capabilities';
 import CrewAttendance from '../../components/CrewAttendance';
-import { crewEventList, eventStartMillis } from '../../lib/workflow';
+import { crewEventList, crewHomeBucket, eventStartMillis, type CrewHomeBucket } from '../../lib/workflow';
 
 const EDIT_QUEUE_STATUSES: WorkAssignmentStatus[] = [
   'pending',
@@ -145,7 +144,96 @@ function ActiveJobTimer({ startTime }: { startTime: Date }) {
     return () => clearInterval(interval);
   }, [startTime]);
 
-  return <Text style={styles.timerText}>Job active: {elapsed}</Text>;
+  return <Text style={[styles.timerText, { marginTop: 8 }]}>Running for {elapsed}</Text>;
+}
+
+type HomeItem = {
+  key: string;
+  kind: 'booking' | 'event' | 'task';
+  title: string;
+  subtitle: string;
+  when: Date | null;
+  sortAt: number;
+  whenLabel: string;
+  statusLabel: string;
+  statusColor: string;
+  live: boolean;
+  icon: keyof typeof Ionicons.glyphMap;
+  actionLabel: string;
+  primary: boolean;
+  href: string;
+};
+
+const BOOKING_STATUS_TEXT: Record<string, string> = {
+  pending: 'Awaiting studio',
+  confirmed: 'Confirmed',
+  in_progress: 'In progress',
+};
+
+function bookingItem(item: BookingDocument): HomeItem {
+  const when = item.eventDate?.toDate?.() ?? null;
+  const live = item.status === 'in_progress';
+  return {
+    key: `booking-${item.id}`,
+    kind: 'booking',
+    title: serviceTypeLabel(item.serviceType),
+    subtitle: [item.customerName, item.eventLocation].filter(Boolean).join(' · '),
+    when,
+    sortAt: when?.getTime() ?? Number.MAX_SAFE_INTEGER,
+    whenLabel: when ? `${formatDate(when)} at ${formatTime(when)}` : 'Date not set',
+    statusLabel: BOOKING_STATUS_TEXT[item.status] ?? String(item.status).replace(/_/g, ' '),
+    statusColor: live ? '#10B981' : COLORS.accent,
+    live,
+    icon: 'camera-outline',
+    actionLabel: item.status === 'confirmed' ? 'Start job' : live ? 'Complete job' : 'View details',
+    primary: item.status === 'confirmed' || live,
+    href: `/(photographer)/job/${item.id}`,
+  };
+}
+
+function eventItem(ev: AssignedEvent): HomeItem {
+  const date = ev.eventDate?.toDate?.() ?? null;
+  const timed = !!date && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(ev.startTime || '');
+  const startsAt = date ? new Date(eventStartMillis(date, ev.startTime)) : null;
+  const live = ev.status === 'in_progress';
+  const role = ev.myRole === 'team_lead' ? 'Team Lead' : ev.myRole === 'videographer' ? 'Videographer' : 'Photographer';
+  return {
+    key: `event-${ev.weddingId}-${ev.id}`,
+    kind: 'event',
+    title: `${ev.customLabel || WEDDING_EVENT_FULL_LABELS[ev.eventType] || 'Wedding event'} · ${ev.couple}`,
+    subtitle: `${ev.mySide === 'bride' ? 'Bride side' : 'Groom side'} · ${role}${ev.location ? ` · ${ev.location}` : ''}`,
+    when: date,
+    sortAt: startsAt?.getTime() ?? Number.MAX_SAFE_INTEGER,
+    whenLabel: date ? `${formatDate(date)}${timed && startsAt ? ` at ${formatTime(startsAt)}` : ' · Time not set'}` : 'Date not set',
+    statusLabel: WEDDING_EVENT_STATUS_LABELS[ev.status] ?? String(ev.status),
+    statusColor: live ? '#10B981' : COLORS.accent,
+    live,
+    icon: ((WEDDING_EVENT_ICONS[ev.eventType] as keyof typeof Ionicons.glyphMap) || 'heart-outline'),
+    actionLabel: ev.status === 'team_assigned' ? 'Start event' : live ? 'Complete & log hours' : 'View details',
+    primary: ev.status === 'team_assigned' || live,
+    href: `/(photographer)/wedding-event/${ev.weddingId}/${ev.id}`,
+  };
+}
+
+function taskItem(task: WorkAssignmentDocument): HomeItem {
+  const when = task.workDate?.toDate?.() ?? null;
+  const live = task.status === 'in_progress';
+  return {
+    key: `task-${task.id}`,
+    kind: 'task',
+    title: task.title,
+    subtitle: task.parentLabel || 'Studio task',
+    when,
+    sortAt: when?.getTime() ?? Number.MAX_SAFE_INTEGER,
+    whenLabel: when ? formatDate(when) : 'No date set',
+    statusLabel: EDIT_STATUS_LABEL[task.status],
+    statusColor: EDIT_STATUS_COLOR[task.status],
+    live,
+    icon: 'color-wand-outline',
+    actionLabel: task.status === 'pending' ? 'Start task' : live ? 'Mark done' : task.status === 'blocked' ? 'See blocker' : 'Open task',
+    primary: task.status === 'pending' || live,
+    href: '/(photographer)/assignments',
+  };
 }
 
 export default function PhotographerJobsScreen() {
@@ -196,7 +284,7 @@ export default function PhotographerJobsScreen() {
     enabled: !!userDoc?.uid && canShoot,
   });
 
-  const { data: weddingEvents, isLoading: weddingLoading, isError: weddingError, refetch: refetchWedding } = useQuery({
+  const { data: weddingEvents, isLoading: weddingLoading, isError: weddingError, isRefetching: weddingRefetching, refetch: refetchWedding } = useQuery({
     queryKey: ['assigned-wedding-events', userDoc?.uid],
     queryFn: () => fetchAssignedEvents(userDoc!.uid),
     enabled: !!userDoc?.uid && canShoot,
@@ -234,159 +322,43 @@ export default function PhotographerJobsScreen() {
   }, [pulseScale, canShoot]);
 
   const todayStr = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const header = (
+    <View style={styles.header}>
+      <Text style={styles.headerTitle}>Today</Text>
+      <Text style={styles.headerSubtitle}>{todayStr}</Text>
+    </View>
+  );
 
-  if (editorOnly) {
-    if (editError) return <SafeAreaView style={styles.container}><CrewAttendance /><View style={styles.header}><Text style={styles.headerTitle}>Edit queue</Text></View><View style={styles.card}><Text style={styles.cardTitle}>Could not load your edits</Text><Text style={styles.detailText}>Check your connection and try again.</Text><OutlineButton title="Try again" onPress={() => void refetchEdit()} /></View></SafeAreaView>;
-    if (editLoading) {
-      return (
-        <SafeAreaView style={styles.container}><CrewAttendance />
-          <View style={styles.header}>
-            <Text style={styles.headerTitle}>Edit queue</Text>
-            <Text style={styles.headerSubtitle}>Today is {todayStr}</Text>
-          </View>
-          <View style={{ paddingHorizontal: 20 }}>
-            {[1, 2, 3].map((k) => (
-              <View key={k} style={{ marginBottom: 12 }}>
-                <LoadingSkeleton width="100%" height={100} borderRadius={16} />
-              </View>
-            ))}
-          </View>
-        </SafeAreaView>
-      );
-    }
-
-    const active = editQueue?.active ?? [];
-    const recentDone = editQueue?.recentDone ?? [];
-
+  const loading = (canShoot && (isLoading || weddingLoading)) || (canEdit && editLoading);
+  if (loading) {
     return (
-      <SafeAreaView style={styles.container}><CrewAttendance />
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Edit queue</Text>
-          <Text style={styles.headerSubtitle}>Today is {todayStr}</Text>
-        </View>
-
-        <FlatList
-          data={active}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={editRefetching}
-              onRefresh={() => refetchEdit()}
-              tintColor={COLORS.accent}
-            />
-          }
-          renderItem={({ item, index }) => {
-            const workDate = item.workDate?.toDate?.() ?? null;
-            return (
-              <StaggerFadeIn delay={index * 70} duration={400} offsetY={14}>
-                <TouchableOpacity
-                  style={styles.card}
-                  activeOpacity={0.85}
-                  onPress={() => router.push('/(photographer)/assignments')}
-                >
-                  <View style={styles.cardHeader}>
-                    <Text style={[styles.cardTitle, { flex: 1 }]} numberOfLines={2}>
-                      {item.title}
-                    </Text>
-                    <View
-                      style={{
-                        backgroundColor: `${EDIT_STATUS_COLOR[item.status]}22`,
-                        paddingHorizontal: 8,
-                        paddingVertical: 3,
-                        borderRadius: 6,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          color: EDIT_STATUS_COLOR[item.status],
-                          fontSize: 10,
-                          letterSpacing: 0.5,
-                          fontFamily: FONTS.bodySemiBold,
-                        }}
-                      >
-                        {EDIT_STATUS_LABEL[item.status]}
-                      </Text>
-                    </View>
-                  </View>
-                  {item.parentLabel ? (
-                    <Text style={styles.editParent} numberOfLines={1}>
-                      {item.parentLabel}
-                    </Text>
-                  ) : null}
-                  <View style={[styles.detailRow, { marginTop: 8 }]}>
-                    <Ionicons name="calendar" size={14} color="#8A8A9A" />
-                    <Text style={styles.detailText}>
-                      {workDate ? formatDate(workDate) : 'No date set'}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              </StaggerFadeIn>
-            );
-          }}
-          ListEmptyComponent={
-            <View style={{ marginTop: 48 }}>
-              <EmptyState
-                title="Queue is clear"
-                subtitle="New edit assignments from the studio will show up here"
-                icon="color-wand-outline"
-              />
-            </View>
-          }
-          ListFooterComponent={
-            recentDone.length > 0 ? (
-              <View style={{ marginTop: 20 }}>
-                <Text style={styles.sectionLabel}>COMPLETED RECENTLY</Text>
-                {recentDone.map((item) => {
-                  const workDate = item.workDate?.toDate?.() ?? null;
-                  return (
-                    <TouchableOpacity
-                      key={item.id}
-                      style={[styles.card, styles.recentCard]}
-                      activeOpacity={0.85}
-                      onPress={() => router.push('/(photographer)/assignments')}
-                    >
-                      <View style={styles.cardHeader}>
-                        <Text
-                          style={[styles.cardTitle, { flex: 1, fontSize: 15 }]}
-                          numberOfLines={1}
-                        >
-                          {item.title}
-                        </Text>
-                        <Ionicons name="checkmark-circle" size={16} color="#10B981" />
-                      </View>
-                      {workDate ? (
-                        <Text style={styles.editParent}>{formatDate(workDate)}</Text>
-                      ) : null}
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            ) : null
-          }
-        />
-      </SafeAreaView>
-    );
-  }
-
-  if (isLoading || weddingLoading) {
-    return (
-      <SafeAreaView style={styles.container}><CrewAttendance />
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>My Jobs</Text>
-          <Text style={styles.headerSubtitle}>Today is {todayStr}</Text>
-        </View>
+      <SafeAreaView style={styles.container}>
+        {header}
         <View style={{ paddingHorizontal: 20 }}>
           {[1, 2, 3].map((k) => (
              <View key={k} style={{ marginBottom: 12 }}>
-               <LoadingSkeleton width="100%" height={160} borderRadius={16} />
+               <LoadingSkeleton width="100%" height={120} borderRadius={16} />
              </View>
           ))}
         </View>
       </SafeAreaView>
     );
   }
+
+  const items: HomeItem[] = [
+    ...(canShoot ? (bookings ?? []).map(bookingItem) : []),
+    ...(canShoot ? upcomingWeddingEvents.map(eventItem) : []),
+    ...(canEdit ? (editQueue?.active ?? []).map(taskItem) : []),
+  ];
+  const now = new Date();
+  const sections: Record<CrewHomeBucket, HomeItem[]> = { today: [], upcoming: [], attention: [] };
+  for (const item of items) sections[crewHomeBucket(item.when, item.live, now)].push(item);
+  sections.today.sort((a, b) => (a.live === b.live ? a.sortAt - b.sortAt : a.live ? -1 : 1));
+  sections.upcoming.sort((a, b) => a.sortAt - b.sortAt);
+  sections.attention.sort((a, b) => b.sortAt - a.sortAt);
+
+  const loadFailed = (canShoot && (bookingsError || weddingError)) || (canEdit && editError);
+  const recentDone = editQueue?.recentDone ?? [];
 
   const renderActiveBanner = () => {
     if (!activeJob) return null;
@@ -399,300 +371,119 @@ export default function PhotographerJobsScreen() {
                 style={[styles.pulseDot, { transform: [{ scale: pulseScale }] }]}
               />
             </View>
-            <Text style={styles.bannerStatusText}>Job in Progress</Text>
+            <Text style={styles.bannerStatusText}>Job in progress</Text>
           </View>
-          <TouchableOpacity onPress={() => router.push(`/(photographer)/job/${activeJob.id}`)}>
-            <Text style={styles.bannerLinkText}>View Job →</Text>
+          <TouchableOpacity onPress={() => router.push(`/(photographer)/job/${activeJob.id}`)} accessibilityRole="button">
+            <Text style={styles.bannerLinkText}>View job →</Text>
           </TouchableOpacity>
         </View>
         <Text style={styles.bannerDetails}>{activeJob.customerName} • {activeJob.eventLocation}</Text>
+        {activeJob.updatedAt?.toDate?.() ? <ActiveJobTimer startTime={activeJob.updatedAt.toDate()} /> : null}
       </View>
     );
   };
 
-  const renderWeddingEventCard = (
-    ev: AssignedEvent,
-    index: number,
-  ) => {
-    const eventDate = ev.eventDate?.toDate?.();
-    const startsAt = eventDate && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(ev.startTime || '') ? new Date(eventStartMillis(eventDate, ev.startTime)) : null;
-    const iconName =
-      (WEDDING_EVENT_ICONS[ev.eventType] as keyof typeof Ionicons.glyphMap) ||
-      'calendar-outline';
-    const isActive = ev.status === 'in_progress';
-    return (
-      <StaggerFadeIn
-        key={`wed-${ev.weddingId}-${ev.id}`}
-        delay={index * 80}
-        duration={420}
-        offsetY={16}
+  const renderItem = (item: HomeItem, index: number) => (
+    <StaggerFadeIn key={item.key} delay={index * 60} duration={380} offsetY={12}>
+      <TouchableOpacity
+        style={[styles.card, item.kind === 'event' && { borderColor: 'rgba(201,168,76,0.35)' }]}
+        activeOpacity={0.85}
+        onPress={() => router.push(item.href as never)}
+        accessibilityRole="button"
+        accessibilityLabel={`${item.title}, ${item.statusLabel}, ${item.whenLabel}`}
       >
-        <TouchableOpacity
-          style={[
-            styles.card,
-            { borderColor: 'rgba(201,168,76,0.35)' },
-          ]}
-          activeOpacity={0.85}
-          onPress={() =>
-            router.push(
-              `/(photographer)/wedding-event/${ev.weddingId}/${ev.id}`,
-            )
-          }
-        >
-          <View style={styles.cardHeader}>
-            <View style={styles.cardTitleRow}>
-              <View
-                style={[
-                  styles.serviceTypeIconWrap,
-                  { backgroundColor: 'rgba(201,168,76,0.12)' },
-                ]}
-              >
-                <Ionicons
-                  name={iconName}
-                  size={20}
-                  color={COLORS.accent}
-                />
-              </View>
-              <Text style={styles.cardTitle}>
-                {ev.customLabel || WEDDING_EVENT_FULL_LABELS[ev.eventType] || 'Wedding event'}
-              </Text>
+        <View style={styles.cardHeader}>
+          <View style={styles.cardTitleRow}>
+            <View style={styles.serviceTypeIconWrap}>
+              <Ionicons name={item.icon} size={20} color={COLORS.accent} />
             </View>
-            <View
-              style={{
-                backgroundColor: 'rgba(201,168,76,0.15)',
-                paddingHorizontal: 8,
-                paddingVertical: 3,
-                borderRadius: 6,
-              }}
-            >
-              <Text
-                style={{
-                  color: COLORS.accent,
-                  fontSize: 10,
-                  letterSpacing: 0.5,
-                }}
-              >
-                {WEDDING_EVENT_STATUS_LABELS[ev.status]}
-              </Text>
-            </View>
+            <Text style={[styles.cardTitle, { flex: 1 }]} numberOfLines={2}>{item.title}</Text>
           </View>
-
-          <View style={styles.cardBody}>
-            <Text style={styles.cardTitle}>{ev.couple}</Text>
-            <View style={styles.detailRow}>
-              <Ionicons name="heart" size={14} color={COLORS.accent} />
-              <Text style={styles.detailText}>
-                {ev.mySide === 'bride' ? 'Bride side' : 'Groom side'} ·{' '}
-                {ev.myRole === 'team_lead'
-                  ? 'Team Lead'
-                  : ev.myRole === 'videographer'
-                    ? 'Videographer'
-                    : 'Photographer'}
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Ionicons name="calendar" size={14} color="#8A8A9A" />
-              <Text style={styles.detailText}>
-                {eventDate ? `${formatDate(eventDate)}${startsAt ? ` at ${formatTime(startsAt)}` : ' · Time not set'}` : 'Date not set'}
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Ionicons name="location" size={14} color="#8A8A9A" />
-              <Text style={styles.detailText} numberOfLines={1}>
-                {ev.location}
-              </Text>
-            </View>
+          <View style={[styles.statusPill, { backgroundColor: `${item.statusColor}22` }]}>
+            <Text style={[styles.statusPillText, { color: item.statusColor }]}>{item.statusLabel}</Text>
           </View>
+        </View>
+        <View style={styles.cardBody}>
+          {item.subtitle ? (
+            <Text style={styles.editParent} numberOfLines={2}>{item.subtitle}</Text>
+          ) : null}
+          <View style={styles.detailRow}>
+            <Ionicons name="calendar" size={14} color="#8A8A9A" />
+            <Text style={styles.detailText}>{item.whenLabel}</Text>
+          </View>
+        </View>
+        {item.primary ? (
+          <GoldButton title={item.actionLabel} onPress={() => router.push(item.href as never)} style={{ height: 44, marginTop: 12 }} />
+        ) : (
+          <OutlineButton title={item.actionLabel} onPress={() => router.push(item.href as never)} style={{ height: 44, marginTop: 12 }} />
+        )}
+      </TouchableOpacity>
+    </StaggerFadeIn>
+  );
 
-          {isActive && (
-            <View style={[styles.liveActionRow, { marginTop: 10 }]}>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 6,
-                }}
-              >
-                <View
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: 4,
-                    backgroundColor: '#10B981',
-                  }}
-                />
-                <Text
-                  style={{
-                    color: '#10B981',
-                    fontSize: 11,
-                    letterSpacing: 0.5,
-                  }}
-                >
-                  ACTIVE
-                </Text>
-              </View>
-            </View>
-          )}
-        </TouchableOpacity>
-      </StaggerFadeIn>
-    );
-  };
-
-  const renderCard = ({ item, index }: { item: BookingDocument; index: number }) => {
-    const eventDate = item.eventDate?.toDate?.() ?? new Date();
-    const isStarted = item.status === 'in_progress';
-
+  const section = (key: CrewHomeBucket, label: string, hint: string, empty?: string) => {
+    const list = sections[key];
+    if (!list.length && !empty) return null;
     return (
-      <StaggerFadeIn delay={index * 80} duration={420} offsetY={16}>
-        <TouchableOpacity
-          style={styles.card}
-          onPress={() => router.push(`/(photographer)/job/${item.id}`)}
-          activeOpacity={0.8}
-        >
-          <View style={styles.cardHeader}>
-            <View style={styles.cardTitleRow}>
-              <View style={styles.serviceTypeIconWrap}>
-                <ServiceTypeIcon type={item.serviceType} size={22} />
-              </View>
-              <Text style={styles.cardTitle}>{serviceTypeLabel(item.serviceType)}</Text>
-            </View>
-            <StatusBadge status={item.status} size="sm" />
-          </View>
-          
-          <View style={styles.cardBody}>
-            <View style={styles.detailRow}>
-              <Ionicons name="person" size={14} color="#8A8A9A" />
-              <Text style={styles.detailText}>{item.customerName}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Ionicons name="calendar" size={14} color="#8A8A9A" />
-              <Text style={styles.detailText}>
-                {formatDate(eventDate)} at {formatTime(eventDate)}
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Ionicons name="location" size={14} color="#8A8A9A" />
-              <Text style={styles.detailText} numberOfLines={1}>{item.eventLocation}</Text>
-            </View>
-          </View>
-
-          {item.status === 'confirmed' && (
-            <GoldButton 
-              title="Start Job" 
-              onPress={() => router.push(`/(photographer)/job/${item.id}`)} 
-              style={{ height: 44, marginTop: 12 }} 
-            />
-          )}
-
-          {isStarted && (
-            <View style={styles.liveActionRow}>
-              <View style={styles.timerWrapper}>
-                <ActiveJobTimer startTime={item.updatedAt?.toDate?.() || new Date()} />
-              </View>
-              <OutlineButton
-                title="Complete Job"
-                onPress={() => router.push(`/(photographer)/job/${item.id}`)}
-                style={styles.completeJobBtn}
-                textStyle={{ color: '#10B981' }}
-                iconColor="#10B981"
-              />
-            </View>
-          )}
-
-        </TouchableOpacity>
-      </StaggerFadeIn>
+      <View style={{ marginBottom: 12 }}>
+        <Text style={[styles.sectionLabel, key === 'attention' && { color: '#F59E0B' }]}>{label}</Text>
+        {hint ? <Text style={styles.sectionHint}>{hint}</Text> : null}
+        {list.length ? list.map(renderItem) : <Text style={[styles.detailText, styles.sectionEmpty]}>{empty}</Text>}
+      </View>
     );
   };
 
   return (
-    <SafeAreaView style={styles.container}><CrewAttendance />
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>My Jobs</Text>
-        <Text style={styles.headerSubtitle}>Today is {todayStr}</Text>
-      </View>
-
-      <FlatList
-        data={bookings}
-        keyExtractor={(item) => item.id}
-        renderItem={renderCard}
-        contentContainerStyle={styles.listContent}
+    <SafeAreaView style={styles.container}>
+      {header}
+      <CrewAttendance />
+      <ScrollView
+        contentContainerStyle={[styles.listContent, { paddingTop: 16 }]}
         showsVerticalScrollIndicator={false}
-        ListHeaderComponent={
-          <View>
-            {renderActiveBanner()}
-            {canEdit && <View style={{ marginBottom: 20 }}>
-              <Text style={styles.sectionLabel}>EDIT QUEUE</Text>
-              {editLoading ? <LoadingSkeleton width="100%" height={80} borderRadius={16} /> : editError ? <View style={styles.card}>
-                <Text style={styles.cardTitle}>Could not load your edits</Text>
-                <OutlineButton title="Retry edit queue" onPress={() => void refetchEdit()} />
-              </View> : <>
-                {(editQueue?.active ?? []).map(item => <TouchableOpacity key={`edit-${item.id}`} style={styles.card} activeOpacity={0.85} onPress={() => router.push('/(photographer)/assignments')} accessibilityRole="button" accessibilityLabel={`Open edit assignment ${item.title}`}>
-                  <View style={styles.cardHeader}><Text style={[styles.cardTitle, { flex: 1 }]} numberOfLines={2}>{item.title}</Text><Text style={{ color: EDIT_STATUS_COLOR[item.status], fontSize: 12 }}>{EDIT_STATUS_LABEL[item.status]}</Text></View>
-                  {!!item.parentLabel && <Text style={styles.editParent}>{item.parentLabel}</Text>}
-                  <Text style={styles.detailText}>{item.workDate?.toDate?.() ? formatDate(item.workDate.toDate()) : 'No date set'}</Text>
-                </TouchableOpacity>)}
-                {!editQueue?.active.length && <Text style={styles.detailText}>Your edit queue is clear.</Text>}
-                {!!editQueue?.recentDone.length && <TouchableOpacity onPress={() => router.push('/(photographer)/assignments?view=completed')} style={{ paddingVertical: 12 }} accessibilityRole="button"><Text style={styles.bannerLinkText}>Completed edits ({editQueue.recentDone.length}) →</Text></TouchableOpacity>}
-              </>}
-            </View>}
-            {(bookingsError || weddingError) && <View style={styles.card}><Text style={styles.cardTitle}>Could not load all jobs</Text><Text style={styles.detailText}>Check your connection and try again.</Text><OutlineButton title="Try again" onPress={() => { void refetch(); void refetchWedding(); }} /></View>}
-            {upcomingWeddingEvents.length > 0 && (
-              <View style={{ marginBottom: 4 }}>
-                <Text
-                  style={{
-                    color: COLORS.textSecondary,
-                    fontSize: 11,
-                    letterSpacing: 1.5,
-                    marginBottom: 8,
-                    fontFamily: FONTS.bodySemiBold,
-                  }}
-                >
-                  WEDDING EVENTS
-                </Text>
-                {upcomingWeddingEvents.map((ev, i) =>
-                  renderWeddingEventCard(ev, i),
-                )}
-                {bookings && bookings.length > 0 && (
-                  <Text
-                    style={{
-                      color: COLORS.textSecondary,
-                      fontSize: 11,
-                      letterSpacing: 1.5,
-                      marginTop: 8,
-                      marginBottom: 8,
-                      fontFamily: FONTS.bodySemiBold,
-                    }}
-                  >
-                    BOOKINGS
-                  </Text>
-                )}
-              </View>
-            )}
-          </View>
-        }
         refreshControl={
           <RefreshControl
-            refreshing={isRefetching || (canEdit && editRefetching)}
+            refreshing={(canShoot && (isRefetching || weddingRefetching)) || (canEdit && editRefetching)}
             onRefresh={() => {
-              refetch();
-              refetchWedding();
+              if (canShoot) { void refetch(); void refetchWedding(); }
               if (canEdit) void refetchEdit();
             }}
             tintColor={COLORS.accent}
           />
         }
-        ListEmptyComponent={
-          upcomingWeddingEvents.length === 0 ? (
-            <View style={{ marginTop: 60 }}>
-              <EmptyState
-                title="No active jobs"
-                subtitle="Jobs assigned by the studio will appear here"
-                icon="briefcase-outline"
-              />
-            </View>
-          ) : null
-        }
-      />
+      >
+        {renderActiveBanner()}
+        {loadFailed ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Could not load all your work</Text>
+            <Text style={styles.detailText}>Check your connection and try again.</Text>
+            <OutlineButton
+              title="Try again"
+              onPress={() => {
+                if (canShoot) { void refetch(); void refetchWedding(); }
+                if (canEdit) void refetchEdit();
+              }}
+              style={{ marginTop: 12 }}
+            />
+          </View>
+        ) : null}
+        {section('today', 'TODAY', '', items.length ? 'Nothing scheduled for today.' : undefined)}
+        {section('attention', 'NEEDS ATTENTION', 'Past dates that are still open. Finish them or tell the studio.')}
+        {section('upcoming', 'UPCOMING', '')}
+        {!items.length && !loadFailed ? (
+          <View style={{ marginTop: 40 }}>
+            <EmptyState
+              title={editorOnly ? 'No tasks right now' : 'No work assigned yet'}
+              subtitle={editorOnly ? 'New tasks from the studio will show up here' : 'Shoots, wedding events and tasks from the studio will appear here'}
+              icon={editorOnly ? 'color-wand-outline' : 'briefcase-outline'}
+            />
+          </View>
+        ) : null}
+        {canEdit && recentDone.length > 0 ? (
+          <TouchableOpacity onPress={() => router.push('/(photographer)/assignments?view=completed')} style={{ paddingVertical: 12 }} accessibilityRole="button">
+            <Text style={styles.bannerLinkText}>Recently completed tasks ({recentDone.length}) →</Text>
+          </TouchableOpacity>
+        ) : null}
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -704,7 +495,7 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'android' ? 40 : 20,
+    paddingTop: 20,
     paddingBottom: 16,
   },
   headerTitle: {
@@ -830,6 +621,10 @@ const styles = StyleSheet.create({
     height: 44,
     borderColor: '#10B981',
   },
+  statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, marginLeft: 8 },
+  statusPillText: { fontSize: 10, letterSpacing: 0.5, fontFamily: FONTS.bodySemiBold },
+  sectionHint: { fontSize: 12, fontFamily: FONTS.body, color: '#8A8A9A', marginTop: -4, marginBottom: 10 },
+  sectionEmpty: { color: '#8A8A9A', marginBottom: 8 },
   sectionLabel: {
     color: COLORS.textSecondary,
     fontSize: 11,

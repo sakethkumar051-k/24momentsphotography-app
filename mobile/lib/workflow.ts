@@ -1,4 +1,4 @@
-import type { WorkAssignmentDocument, WorkAssignmentStatus, WeddingEventDocument } from '../types';
+import type { WorkAssignmentDocument, WorkAssignmentStatus, WeddingEventDocument, ProgressStage } from '../types';
 
 /** Inclusive local dates; calendar arithmetic also handles daylight-saving changes. */
 export function calendarWindow(now: Date, days: number): { start: Date; end: Date } {
@@ -89,4 +89,37 @@ export function parseWorkHours(input: string): number | null {
   if (!/^\d+(?:\.\d+)?$/.test(text)) return null;
   const value = Number(text);
   return Number.isFinite(value) && value >= 0.5 && value <= 24 ? value : null;
+}
+
+/**
+ * Live stages crew may set from the job screens. Before and during the shoot
+ * they move between the on-site stages only — finishing goes through
+ * "Complete" so hours are logged. After the shoot they may record the data
+ * hand-off. Editing/review/delivery stay with the studio.
+ */
+export function crewStageOptions(status: string | null | undefined): ProgressStage[] {
+  switch (status) {
+    case 'confirmed':
+    case 'team_assigned':
+    case 'in_progress':
+      return ['preparing', 'crew_dispatched', 'on_site', 'shoot_in_progress'];
+    case 'completed':
+      return ['shoot_complete', 'data_first_copy', 'data_copied'];
+    default:
+      return [];
+  }
+}
+
+export type CrewHomeBucket = 'today' | 'upcoming' | 'attention';
+
+/**
+ * Today = scheduled for today or currently running; Needs attention = a past
+ * date that is still open; Upcoming = everything later (and undated work).
+ */
+export function crewHomeBucket(date: Date | null | undefined, live: boolean, now = new Date()): CrewHomeBucket {
+  const days = calendarDaysUntil(date ?? null, now);
+  if (days === null) return live ? 'today' : 'upcoming';
+  if (days < 0) return 'attention';
+  if (days === 0 || live) return 'today';
+  return 'upcoming';
 }

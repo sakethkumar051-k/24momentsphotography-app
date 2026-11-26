@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  Platform,
   TouchableOpacity,
   Alert,
   TextInput,
@@ -18,6 +17,7 @@ import { doc, updateDoc, serverTimestamp, collection, query, where, getCountFrom
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 
 import { auth, db } from '../../lib/firebase';
 import { signOutAndClearPush } from '../../lib/session';
@@ -136,6 +136,12 @@ export default function PhotographerProfileScreen() {
       ),
     );
   };
+
+  const handleDeleteAccount = () => {
+    openURL(LEGAL_URLS.deleteAccount);
+  };
+
+  const appVersion = Constants.expoConfig?.version ?? '—';
 
   const avgRating = formatCrewRating((userDoc as any)?.rating);
 
@@ -258,6 +264,11 @@ export default function PhotographerProfileScreen() {
         <Card style={styles.actionEngineCard}>
           <Text style={styles.sectionTitle}>Account</Text>
           
+          <TouchableOpacity style={styles.listModuleRow} onPress={() => router.push('/(photographer)/certificates')} accessibilityRole="button">
+            <Text style={styles.listModuleLabel}>Certificates</Text>
+            <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />
+          </TouchableOpacity>
+
           <TouchableOpacity style={styles.listModuleRow} onPress={handlePasswordReset}>
             <Text style={styles.listModuleLabel}>Change Password</Text>
             <Ionicons name="chevron-forward" size={18} color="#8A8A9A" />
@@ -290,7 +301,7 @@ export default function PhotographerProfileScreen() {
 
           <View style={[styles.listModuleRow, { borderBottomWidth: 0 }]}>
             <Text style={styles.listModuleLabel}>App Version</Text>
-            <Text style={styles.versionLabel}>1.0.0</Text>
+            <Text style={styles.versionLabel}>{appVersion}</Text>
           </View>
         </Card>
 
@@ -302,6 +313,15 @@ export default function PhotographerProfileScreen() {
           textStyle={{ color: '#EF4444' }}
           iconColor="#EF4444"
         />
+
+        <TouchableOpacity
+          onPress={handleDeleteAccount}
+          style={styles.deleteRow}
+          accessibilityRole="button"
+          accessibilityLabel="Delete account permanently"
+        >
+          <Text style={styles.deleteText}>Delete my account</Text>
+        </TouchableOpacity>
       </ScrollView>
       </StaggerFadeIn>
     </SafeAreaView>
@@ -311,7 +331,7 @@ export default function PhotographerProfileScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   scrollContent: { paddingBottom: 110 },
-  headerSection: { backgroundColor: '#12121A', paddingBottom: 24, paddingTop: Platform.OS === 'android' ? 40 : 20, alignItems: 'center', marginBottom: 20, borderBottomWidth: 1, borderBottomColor: '#2A2A3A' },
+  headerSection: { backgroundColor: '#12121A', paddingBottom: 24, paddingTop: 20, alignItems: 'center', marginBottom: 20, borderBottomWidth: 1, borderBottomColor: '#2A2A3A' },
   avatarWrapper: { width: 80, height: 80, borderRadius: 40, backgroundColor: COLORS.accentBg, borderColor: COLORS.accent, borderWidth: 2, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
   avatarInner: { alignItems: 'center', justifyContent: 'center' },
   avatarInitials: { fontSize: 28, fontFamily: FONTS.heading, color: COLORS.accent },
@@ -340,5 +360,7 @@ const styles = StyleSheet.create({
   listModuleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: '#2A2A3A' },
   listModuleLabel: { fontSize: 15, fontFamily: FONTS.bodyMedium, color: COLORS.textPrimary },
   versionLabel: { fontSize: 15, fontFamily: FONTS.body, color: '#8A8A9A' },
+  deleteRow: { alignItems: 'center', paddingVertical: 16, marginTop: 8, minHeight: 44 },
+  deleteText: { fontSize: 13, fontFamily: FONTS.bodyMedium, color: '#8A8A9A', textDecorationLine: 'underline' },
   logoutButtonEngine: { marginHorizontal: 20, borderColor: '#EF4444', backgroundColor: 'transparent' },
 });

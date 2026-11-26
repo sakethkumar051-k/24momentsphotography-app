@@ -29,10 +29,12 @@ import {
 } from '../../constants';
 import { HelpCard } from '../../components/ui';
 import { useScreenLayout } from '../../lib/layout';
+import { customerWeddingStatusLabel } from '../../lib/nextStep';
 import type { WeddingDocument, WeddingStatus } from '../../types';
 
+/** Only fully delivered weddings are finished; "completed" still owes photos. */
 function isPast(w: WeddingDocument): boolean {
-  return w.status === 'delivered' || w.status === 'completed';
+  return w.status === 'delivered';
 }
 
 export default function WeddingsScreen() {
@@ -56,6 +58,7 @@ export default function WeddingsScreen() {
   const active = weddings.filter((w) => !isPast(w.wedding) && w.wedding.status !== 'cancelled');
   const enquiries = active.filter(w => ['inquiry','quotation_sent','quotation_accepted','advance_pending'].includes(w.wedding.status));
   const confirmed = active.filter(w => w.wedding.status === 'active');
+  const photosPending = active.filter(w => w.wedding.status === 'completed');
   const past = weddings.filter((w) => isPast(w.wedding) || w.wedding.status === 'cancelled');
   const loadError = isError
     ? 'Could not load your weddings. Pull down to try again.'
@@ -112,7 +115,7 @@ export default function WeddingsScreen() {
           />
         ) : (
           <View style={[styles.cardsBlock, { gap: 12 }]}>
-            {[{label:'Enquiries · awaiting confirmation',items:enquiries},{label:'Confirmed bookings',items:confirmed}].filter(group=>group.items.length>0).map(group=><View key={group.label} style={{gap:12}}><Text style={styles.sectionEyebrow}>{group.label}</Text>{group.items.map(w=><WeddingCard key={w.wedding.id} summary={w} onPress={()=>router.push(`/(customer)/wedding/${w.wedding.id}` as never)}/>)}</View>)}
+            {[{label:'Enquiries · awaiting confirmation',items:enquiries},{label:'Confirmed bookings',items:confirmed},{label:'Functions done · photos on the way',items:photosPending}].filter(group=>group.items.length>0).map(group=><View key={group.label} style={{gap:12}}><Text style={styles.sectionEyebrow}>{group.label}</Text>{group.items.map(w=><WeddingCard key={w.wedding.id} summary={w} onPress={()=>router.push(`/(customer)/wedding/${w.wedding.id}` as never)}/>)}</View>)}
           </View>
         )}
 
@@ -185,7 +188,7 @@ function WeddingCard({
   const { wedding, money, eventsTotal, eventsDone, step } = summary;
   const date = wedding.weddingDate?.toDate?.() ?? null;
   const days = calendarDaysUntil(date);
-  const statusLabel = WEDDING_STATUS_LABELS[wedding.status as WeddingStatus];
+  const statusLabel = customerWeddingStatusLabel(wedding.status, WEDDING_STATUS_LABELS[wedding.status as WeddingStatus]);
 
   return (
     <TouchableOpacity
@@ -265,7 +268,7 @@ function PastWeddingRow({
         </Text>
         <Text style={styles.pastSub}>
           {date ? formatDate(date) : 'Date —'} ·{' '}
-          {WEDDING_STATUS_LABELS[wedding.status as WeddingStatus]}
+          {customerWeddingStatusLabel(wedding.status, WEDDING_STATUS_LABELS[wedding.status as WeddingStatus])}
         </Text>
       </View>
       <Ionicons name="chevron-forward" size={14} color={COLORS.textTertiary} />

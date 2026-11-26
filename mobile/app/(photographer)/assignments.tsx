@@ -37,6 +37,7 @@ import type {
 } from '../../types';
 import { log } from '@/lib/log';
 import { assignmentNextStep, groupAssignments, parseWorkHours } from '../../lib/workflow';
+import { crewWorkCapabilities } from '../../lib/crew-capabilities';
 
 const STATUS_LABEL: Record<WorkAssignmentStatus, string> = {
   pending: 'Pending',
@@ -67,6 +68,7 @@ export default function AssignmentsScreen() {
   const [logTarget, setLogTarget] = useState<WorkAssignmentDocument | null>(
     null,
   );
+  const [blockTarget, setBlockTarget] = useState<WorkAssignmentDocument | null>(null);
 
   useEffect(() => {
     if (!user) { setAssignments([]); setLoading(false); return; }
@@ -99,30 +101,36 @@ export default function AssignmentsScreen() {
   async function setStatus(
     a: WorkAssignmentDocument,
     status: WorkAssignmentStatus,
-  ) {
-    if (busyIds.current.has(a.id)) return;
+    blockedReason?: string,
+  ): Promise<boolean> {
+    if (busyIds.current.has(a.id)) return false;
     busyIds.current.add(a.id);
     setPendingIds(new Set(busyIds.current));
     try {
       await callFn('setWorkAssignmentStatus', {
         assignmentId: a.id,
         status,
+        ...(status === 'blocked' && blockedReason ? { blockedReason } : {}),
       });
+      return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not update';
       Alert.alert('Error', msg);
+      return false;
     } finally {
       busyIds.current.delete(a.id);
       setPendingIds(new Set(busyIds.current));
     }
   }
 
+  // Editors can't read booking/event documents; only shooting crew get a link.
+  const canOpenParent = crewWorkCapabilities(userDoc?.role, userDoc?.capabilities).shoots;
   const groups = React.useMemo(() => groupAssignments(assignments, view), [assignments, view]);
   const activeCount = assignments.filter(a => a.status !== 'done').length;
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScreenHeader title="My Work" subtitle="Your next steps, day by day" />
+      <ScreenHeader title="My Tasks" subtitle="Your next steps, day by day" />
       <View style={styles.tabs}>
         {(['active', 'completed'] as const).map(tab => (
           <TouchableOpacity key={tab} accessibilityRole="tab" accessibilityState={{ selected: view === tab }} onPress={() => setView(tab)} style={[styles.filter, view === tab && styles.filterSelected]}>
@@ -132,7 +140,7 @@ export default function AssignmentsScreen() {
       </View>
       {loadError ? (
         <View style={styles.center}>
-          <Text style={styles.emptyTitle}>Work couldn’t load</Text>
+          <Text style={styles.emptyTitle}>Tasks couldn’t load</Text>
           <Text style={styles.emptyBody}>Check your connection and try again. Your assignments have not changed.</Text>
           <OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} style={{ marginTop: 16 }} />
         </View>
@@ -205,7 +213,16 @@ export default function AssignmentsScreen() {
                         label="Done"
                         disabled={pendingIds.has(a.id)}
                         primary
-                        onPress={() => setStatus(a, 'done')}
+                        onPress={() =>
+                          Alert.alert(
+                            'Mark this task done?',
+                            'The studio will be told it’s finished. Log your hours too if you haven’t yet.',
+                            [
+                              { text: 'Cancel', style: 'cancel' },
+                              { text: 'Mark done', onPress: () => { void setStatus(a, 'done'); } },
+                            ],
+                          )
+                        }
                       />
                     )}
                     {a.status !== 'blocked' && a.status !== 'done' && (
@@ -213,20 +230,7 @@ export default function AssignmentsScreen() {
                         icon="alert-circle"
                         label="Blocked"
                         disabled={pendingIds.has(a.id)}
-                        onPress={() =>
-                          Alert.alert(
-                            'Mark blocked?',
-                            'You can resume this assignment later.',
-                            [
-                              { text: 'Cancel', style: 'cancel' },
-                              {
-                                text: 'Mark blocked',
-                                style: 'destructive',
-                                onPress: () => setStatus(a, 'blocked'),
-                              },
-                            ],
-                          )
-                        }
+                        onPress={() => setBlockTarget(a)}
                       />
                     )}
                     {a.status === 'done' && (
@@ -242,6 +246,20 @@ export default function AssignmentsScreen() {
                       label="Log work"
                       onPress={() => setLogTarget(a)}
                     />
+                    {canOpenParent && a.parentType === 'booking' && a.bookingId ? (
+                      <ActionBtn
+                        icon="open-outline"
+                        label="Open job"
+                        onPress={() => router.push(`/(photographer)/job/${a.bookingId}` as never)}
+                      />
+                    ) : null}
+                    {canOpenParent && a.parentType === 'weddingEvent' && a.weddingId && a.weddingEventId ? (
+                      <ActionBtn
+                        icon="open-outline"
+                        label="Open event"
+                        onPress={() => router.push(`/(photographer)/wedding-event/${a.weddingId}/${a.weddingEventId}` as never)}
+                      />
+                    ) : null}
                     {a.parentType === 'weddingEvent' &&
                     a.weddingId &&
                     a.weddingEventId ? (
@@ -263,6 +281,15 @@ export default function AssignmentsScreen() {
         </ScrollView>
       )}
 
+      <BlockedReasonModal
+        assignment={blockTarget}
+        onClose={() => setBlockTarget(null)}
+        onSubmit={async (reason) => {
+          if (!blockTarget) return;
+          if (await setStatus(blockTarget, 'blocked', reason)) setBlockTarget(null);
+        }}
+      />
+
       <WorkLogModal
         assignment={logTarget}
         userUid={user?.uid ?? null}
@@ -270,6 +297,79 @@ export default function AssignmentsScreen() {
         onClose={() => setLogTarget(null)}
       />
     </SafeAreaView>
+  );
+}
+
+function BlockedReasonModal({
+  assignment,
+  onClose,
+  onSubmit,
+}: {
+  assignment: WorkAssignmentDocument | null;
+  onClose: () => void;
+  onSubmit: (reason: string) => Promise<void>;
+}) {
+  const [reason, setReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    if (assignment) setReason('');
+  }, [assignment]);
+
+  if (!assignment) return null;
+
+  async function submit() {
+    if (submitting) return;
+    if (!reason.trim()) {
+      Alert.alert('Add a reason', 'Tell the studio what is blocking this task.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onSubmit(reason.trim());
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={() => { if (!submitting) onClose(); }}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={logStyles.backdrop}
+      >
+        <View style={logStyles.sheet}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) }}>
+            <View style={logStyles.head}>
+              <Text style={logStyles.title}>What’s blocking this?</Text>
+              <TouchableOpacity accessibilityLabel="Close" disabled={submitting} onPress={onClose} hitSlop={10}>
+                <Ionicons name="close" size={20} color={COLORS.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <Text style={logStyles.parent}>{assignment.title}</Text>
+            <Text style={logStyles.parentSub}>The studio sees this reason. You can resume the task later.</Text>
+            <Text style={logStyles.label}>REASON</Text>
+            <TextInput
+              accessibilityLabel="Blocked reason"
+              style={[logStyles.input, logStyles.textarea]}
+              placeholder="e.g. Waiting for the raw files from the shoot"
+              placeholderTextColor={COLORS.textTertiary}
+              value={reason}
+              onChangeText={setReason}
+              maxLength={500}
+              multiline
+              textAlignVertical="top"
+              editable={!submitting}
+            />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+              <OutlineButton title="Cancel" disabled={submitting} onPress={onClose} style={{ flex: 1 }} />
+              <GoldButton title="Mark blocked" onPress={submit} loading={submitting} style={{ flex: 1 }} />
+            </View>
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }
 

@@ -12,6 +12,7 @@ import {
   Modal,
   TextInput,
   KeyboardAvoidingView,
+  AppState,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -52,7 +53,14 @@ import type {
   WeddingEventDocument,
 } from '../../../../../types';
 import { log } from '@/lib/log';
-import { parseWorkHours } from '../../../../../lib/workflow';
+import { crewStageOptions, parseWorkHours } from '../../../../../lib/workflow';
+import {
+  LOCATION_OFF_NOTICE,
+  confirmStartWithActiveWork,
+  findOtherActiveWork,
+  openAppSettings,
+  requestWorkLocation,
+} from '../../../../../lib/crew-work-guard';
 import { startWeddingWorkSession, completeWeddingWorkSession } from '../../../../../lib/wedding-work-session';
 
 export default function WeddingEventJobScreen() {
@@ -80,6 +88,7 @@ export default function WeddingEventJobScreen() {
   const [showWorkModal, setShowWorkModal] = useState(false);
   const [hoursWorked, setHoursWorked] = useState('');
   const [workNotes, setWorkNotes] = useState('');
+  const [locationOff, setLocationOff] = useState(false);
   const actionBusy = useRef(false);
 
   const gpsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -146,9 +155,17 @@ export default function WeddingEventJobScreen() {
         return;
       }
       setWorkLogId(restored.id);
-      if (event.status === 'in_progress' && (!storedId[1] || storedJob[1] === key)) {
+      const otherActive = event.status === 'in_progress' && storedId[1] && storedJob[1] !== key
+        ? await findOtherActiveWork(key, userDoc.uid)
+        : null;
+      if (cancelled) return;
+      if (event.status === 'in_progress' && !otherActive) {
         await AsyncStorage.multiSet([[ASYNC_STORAGE_KEYS.activeWorkLogId, restored.id], [ASYNC_STORAGE_KEYS.activeBookingId, key]]);
-        if (!cancelled) startGps(restored.id);
+        const permission = await Location.getForegroundPermissionsAsync().catch(() => null);
+        if (cancelled) return;
+        const granted = permission?.status === 'granted';
+        setLocationOff(!granted);
+        if (granted) startGps(restored.id);
       } else if (['completed', 'delivered'].includes(event.status) && storedJob[1] === key) {
         await AsyncStorage.multiRemove([ASYNC_STORAGE_KEYS.activeWorkLogId, ASYNC_STORAGE_KEYS.activeBookingId]);
       }
@@ -194,30 +211,34 @@ export default function WeddingEventJobScreen() {
     [stopGps],
   );
 
+  // Coming back from Settings with location now allowed resumes arrival tracking.
+  useEffect(() => {
+    if (!locationOff || !workLogId) return;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') return;
+      void Location.getForegroundPermissionsAsync().then((permission) => {
+        if (permission.status !== 'granted') return;
+        setLocationOff(false);
+        startGps(workLogId);
+      }).catch(() => {});
+    });
+    return () => sub.remove();
+  }, [locationOff, workLogId, startGps]);
+
   async function startJob() {
     if (!event || !userDoc || !weddingId || !eventId || actionBusy.current || restoringSession || sessionError) return;
     actionBusy.current = true;
     setActionLoading(true);
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Location required', 'Enable location in phone settings to start this event.', [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Open settings', onPress: () => { void Linking.openSettings().catch(() => Alert.alert('Could not open settings', 'Open Settings on your phone and find 24 Moments.')); } },
-        ]);
-        return;
-      }
-      const [[, existingLogId], [, existingJobId]] = await AsyncStorage.multiGet([
-        ASYNC_STORAGE_KEYS.activeWorkLogId, ASYNC_STORAGE_KEYS.activeBookingId,
-      ]);
-      if (existingLogId && existingJobId !== `${weddingId}:${eventId}`) {
-        Alert.alert('Active Job In Progress', 'Complete your active job before starting this one.');
-        return;
-      }
+      const otherActive = await findOtherActiveWork(`${weddingId}:${eventId}`, userDoc.uid);
+      if (otherActive && !(await confirmStartWithActiveWork(otherActive, href => router.push(href as never)))) return;
+      // Location confirms arrival but never blocks the function from starting.
+      const granted = await requestWorkLocation();
       const id = await startWeddingWorkSession({ weddingId, eventId, uid: userDoc.uid, workLogId: workLogId ?? undefined });
       await AsyncStorage.multiSet([[ASYNC_STORAGE_KEYS.activeWorkLogId, id], [ASYNC_STORAGE_KEYS.activeBookingId, `${weddingId}:${eventId}`]]);
       setWorkLogId(id);
-      startGps(id);
+      setLocationOff(!granted);
+      if (granted) startGps(id);
     } catch (err) {
       log.warn('start job failed', err);
       Alert.alert('Could not start the event', err instanceof Error ? err.message : 'Please try again.');
@@ -242,7 +263,7 @@ export default function WeddingEventJobScreen() {
       setWorkNotes('');
       Alert.alert('Work recorded', 'Your hours are saved. Thank you!');
     } catch (err) {
-      if (event.status === 'in_progress') startGps(workLogId);
+      if (event.status === 'in_progress' && !locationOff) startGps(workLogId);
       log.warn('complete job failed', err);
       Alert.alert('Could not complete the event', err instanceof Error ? err.message : 'Please try again.');
     } finally { actionBusy.current = false; setActionLoading(false); }
@@ -262,7 +283,7 @@ export default function WeddingEventJobScreen() {
     <OutlineButton title="Go back" onPress={() => router.back()} style={{ marginTop: 12 }} />
   </SafeAreaView>;
 
-  const eventDate = event.eventDate?.toDate?.() ?? new Date();
+  const eventDate = event.eventDate?.toDate?.() ?? null;
 
   // Couple/customer details are denormalized onto the event doc by the
   // admin editor and the inquiry flow. Crew cannot read the parent wedding
@@ -315,7 +336,8 @@ export default function WeddingEventJobScreen() {
     'calendar-outline';
 
   const isToday =
-    eventDate.toDateString() === new Date().toDateString();
+    !!eventDate && eventDate.toDateString() === new Date().toDateString();
+  const stageOptions = mySide ? crewStageOptions(event.status) : [];
 
   return (
     <SafeAreaView style={styles.container}>
@@ -324,7 +346,16 @@ export default function WeddingEventJobScreen() {
         onBack={() => router.back()}
       />
 
-      {workLogId && event.status === 'in_progress' && (
+      {workLogId && event.status === 'in_progress' && locationOff && (
+        <View style={styles.locationOffBanner}>
+          <Ionicons name="location-outline" size={14} color="#F59E0B" />
+          <Text style={styles.locationOffText}>{LOCATION_OFF_NOTICE}</Text>
+          <TouchableOpacity onPress={openAppSettings} accessibilityRole="button" hitSlop={8}>
+            <Text style={styles.locationOffLink}>Open Settings</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {workLogId && event.status === 'in_progress' && !locationOff && (
         <View style={styles.gpsBanner}>
           <Ionicons name="navigate" size={12} color="#10B981" />
           <Text style={styles.gpsBannerText}>
@@ -353,7 +384,7 @@ export default function WeddingEventJobScreen() {
           <View style={styles.row}>
             <Ionicons name="calendar" size={14} color={COLORS.textSecondary} />
             <Text style={styles.meta}>
-              {formatDate(eventDate)} · {event.startTime}–{event.endTime}
+              {eventDate ? formatDate(eventDate) : 'Date not set'}{event.startTime ? ` · ${event.startTime}${event.endTime ? `–${event.endTime}` : ''}` : ''}
             </Text>
           </View>
           <TouchableOpacity style={styles.row} onPress={openMaps}>
@@ -382,16 +413,77 @@ export default function WeddingEventJobScreen() {
           )}
         </View>
 
-        <View style={{ marginBottom: 12 }}>
-          <ProgressStageControl
-            progress={event.progress}
-            target={{
-              kind: 'weddingEvent',
-              weddingId: weddingId!,
-              eventId: eventId!,
-            }}
-          />
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>WHAT TO DO NEXT</Text>
+          {!mySide && (
+            <Text style={styles.helpText}>
+              You’re not on this function’s crew list, so you can’t start or complete it. Ask the studio if this looks wrong.
+            </Text>
+          )}
+          {mySide && (event.status === 'team_assigned' || (event.status === 'in_progress' && !workLogId)) && (
+            <>
+              <GoldButton
+                title={event.status === 'in_progress' ? 'Start my work' : isToday ? 'Start Event' : 'Start Event (event is not today)'}
+                onPress={startJob}
+                loading={actionLoading || restoringSession}
+                disabled={!!sessionError}
+                icon="play"
+              />
+              {!isToday && (
+                <Text style={styles.helpText}>
+                  You can still start early, but this will mark the event
+                  in-progress immediately.
+                </Text>
+              )}
+            </>
+          )}
+          {sessionError && <View><Text style={styles.helpText}>{sessionError}</Text><OutlineButton title="Restore session" onPress={() => setRetry(value => value + 1)} /></View>}
+          {mySide && workLogId && ['in_progress', 'completed', 'delivered'].includes(event.status) && (
+            <OutlineButton
+              title={event.status === 'in_progress' ? "Complete event & log hours" : "Log my hours"}
+              onPress={() => setShowWorkModal(true)}
+              icon="checkmark"
+              disabled={actionLoading || restoringSession || !!sessionError}
+              style={{ borderColor: '#10B981' }}
+              textStyle={{ color: '#10B981' }}
+              iconColor="#10B981"
+            />
+          )}
+          {event.status === 'completed' && (
+            <View style={styles.completedNotice}>
+              <Ionicons
+                name="checkmark-circle"
+                size={18}
+                color="#10B981"
+              />
+              <Text style={styles.completedText}>
+                Event complete — thanks!
+              </Text>
+            </View>
+          )}
+          {event.status === 'scheduled' && (
+            <Text style={styles.helpText}>
+              Team is being finalized by the studio.
+            </Text>
+          )}
         </View>
+
+        {stageOptions.length > 0 && (
+          <View style={{ marginBottom: 12 }}>
+            <ProgressStageControl
+              progress={event.progress}
+              target={{
+                kind: 'weddingEvent',
+                weddingId: weddingId!,
+                eventId: eventId!,
+              }}
+              allowedStages={stageOptions}
+              hint={event.status === 'completed'
+                ? 'Record the data hand-off here. Editing and delivery are updated by the studio.'
+                : 'Use “Complete event & log hours” when the function is finished.'}
+            />
+          </View>
+        )}
 
         <View style={{ marginBottom: 16 }}>
           <OutlineButton
@@ -435,57 +527,7 @@ export default function WeddingEventJobScreen() {
           </View>
         )}
 
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>ACTIONS</Text>
-          {(event.status === 'team_assigned' || (event.status === 'in_progress' && !workLogId)) && (
-            <>
-              <GoldButton
-                title={event.status === 'in_progress' ? 'Start my work' : isToday ? 'Start Event' : 'Start Event (event is not today)'}
-                onPress={startJob}
-                loading={actionLoading || restoringSession}
-                disabled={!!sessionError}
-                icon="play"
-              />
-              {!isToday && (
-                <Text style={styles.helpText}>
-                  You can still start early, but this will mark the event
-                  in-progress immediately.
-                </Text>
-              )}
-            </>
-          )}
-          {sessionError && <View><Text style={styles.helpText}>{sessionError}</Text><OutlineButton title="Restore session" onPress={() => setRetry(value => value + 1)} /></View>}
-          {workLogId && ['in_progress', 'completed', 'delivered'].includes(event.status) && (
-            <OutlineButton
-              title={event.status === 'in_progress' ? "Complete event & log hours" : "Log my hours"}
-              onPress={() => setShowWorkModal(true)}
-              icon="checkmark"
-              disabled={actionLoading || restoringSession || !!sessionError}
-              style={{ borderColor: '#10B981' }}
-              textStyle={{ color: '#10B981' }}
-              iconColor="#10B981"
-            />
-          )}
-          {event.status === 'completed' && (
-            <View style={styles.completedNotice}>
-              <Ionicons
-                name="checkmark-circle"
-                size={18}
-                color="#10B981"
-              />
-              <Text style={styles.completedText}>
-                Event complete — thanks!
-              </Text>
-            </View>
-          )}
-          {event.status === 'scheduled' && (
-            <Text style={styles.helpText}>
-              Team is being finalized by the studio.
-            </Text>
-          )}
-        </View>
-
-        <View style={styles.section}>
+        {(customerName || customerPhone) && <View style={styles.section}>
           <Text style={styles.sectionLabel}>CUSTOMER</Text>
           {customerName && (
             <Text style={styles.eventName}>{customerName}</Text>
@@ -501,10 +543,10 @@ export default function WeddingEventJobScreen() {
               </Text>
             </TouchableOpacity>
           )}
-        </View>
+        </View>}
       </ScrollView>
       <Modal visible={showWorkModal} transparent animationType="slide" onRequestClose={() => { if (!actionBusy.current) setShowWorkModal(false); }}>
-        <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.65)' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.65)' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <SafeAreaView style={{ backgroundColor: COLORS.bgCard, padding: 24, borderTopLeftRadius: 24, borderTopRightRadius: 24 }}>
             <Text style={styles.eventName}>Record your work</Text>
             <Text style={styles.helpText}>Enter your hours before completing the event. Other crew members can still record their own hours.</Text>
@@ -704,6 +746,22 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
 
+  locationOffBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginHorizontal: 20,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: 'rgba(245,158,11,0.10)',
+    borderColor: 'rgba(245,158,11,0.30)',
+    borderWidth: 1,
+    borderRadius: 8,
+  },
+  locationOffText: { color: '#F59E0B', fontSize: 12, fontFamily: FONTS.bodyMedium, flex: 1, minWidth: 180 },
+  locationOffLink: { color: COLORS.accent, fontSize: 12, fontFamily: FONTS.bodySemiBold, textDecorationLine: 'underline' },
   gpsBanner: {
     flexDirection: 'row',
     alignItems: 'center',

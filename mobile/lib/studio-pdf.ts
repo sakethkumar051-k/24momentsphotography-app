@@ -3,13 +3,13 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { Alert } from 'react-native';
 import { log } from './log';
+import { friendlyErrorMessage } from './callFn';
 
 function apiBase(): string {
   const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
   if (!baseUrl) {
-    throw new Error(
-      'EXPO_PUBLIC_API_BASE_URL is not configured. Set it in mobile/.env and restart Expo.',
-    );
+    log.warn('EXPO_PUBLIC_API_BASE_URL is not configured. Set it in mobile/.env and restart Expo.');
+    throw new Error('Could not reach the studio. Check your internet connection and try again.');
   }
   return baseUrl.replace(/\/$/, '');
 }
@@ -29,16 +29,22 @@ async function authHeaders(): Promise<Record<string, string>> {
 
 async function downloadPdf(pathAndQuery: string, filename: string): Promise<void> {
   const url = `${apiBase()}${pathAndQuery}`;
-  const res = await fetch(url, { headers: await authHeaders() });
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: await authHeaders() });
+  } catch (err) {
+    log.warn('pdf download network error', err);
+    throw new Error('Could not reach the studio. Check your internet connection and try again.');
+  }
   if (!res.ok) {
-    let message = 'Could not download the PDF.';
+    let message: string | undefined;
     try {
       const data = (await res.json()) as { error?: string };
       if (data?.error) message = data.error;
     } catch {
       /* keep default */
     }
-    throw new Error(message);
+    throw new Error(friendlyErrorMessage(res.status, message));
   }
   const buf = await res.arrayBuffer();
   const bytes = new Uint8Array(buf);

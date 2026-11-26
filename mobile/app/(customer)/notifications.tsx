@@ -10,7 +10,7 @@ export default function CustomerNotificationsScreen() {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Alerts</Text>
         <Text style={styles.headerSub}>
-          Prices, cash, and photo updates land here.
+          Price, payment and photo updates land here.
         </Text>
       </View>
       <NotificationsList />

@@ -14,6 +14,8 @@ function screenHarness(relativePath, overrides = {}, exports = []) {
     useEffect(effect, deps) { const i = cursor++; const prev = slots[i]; if (!prev || !deps || deps.some((value, index) => value !== prev.deps?.[index])) { effects.push(() => { prev?.cleanup?.(); slots[i] = { deps, cleanup: effect() }; }); } },
     useMemo(fn, deps) { const i = cursor++; const prev = slots[i]; if (!prev || deps.some((value, index) => value !== prev.deps[index])) slots[i] = { deps, value: fn() }; return slots[i].value; },
     useCallback(fn, deps) { return hooks.useMemo(() => fn, deps); },
+    createContext(value) { return { value, Provider: 'ContextProvider' }; },
+    useContext(context) { return context.value; },
   };
   const components = new Proxy({}, { get: (_, name) => name === '__esModule' ? false : String(name) });
   const constants = { COLORS: {}, FONTS: {}, TYPE: {}, RADIUS: {}, SERVICE_TYPE_LABELS: {}, ASYNC_STORAGE_KEYS: { activeWorkLogId:'activeLog',activeBookingId:'activeJob' }, formatPrice: amount => `₹${amount / 100}`, formatDate: String, formatTime: String };

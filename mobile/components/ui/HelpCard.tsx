@@ -2,7 +2,6 @@ import React from 'react';
 import {
   Alert,
   Linking,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -20,17 +19,24 @@ function digits(value: string): string {
   return value.replace(/[^\d+]/g, '');
 }
 
-async function open(url: string, fallbackMessage: string) {
+/** wa.me needs the full international number; studio numbers are Indian. */
+function waNumber(value: string): string {
+  const d = value.replace(/\D/g, '');
+  return d.length === 10 ? `91${d}` : d;
+}
+
+/**
+ * Open a call / WhatsApp link without a `canOpenURL` gate: on iOS that check
+ * fails for any scheme not declared in LSApplicationQueriesSchemes, which
+ * would wrongly tell customers they cannot reach us. We just try, and fall
+ * back to showing the number so they can dial it themselves.
+ */
+async function open(url: string, fallbackTitle: string, fallbackMessage: string) {
   try {
-    const ok = await Linking.canOpenURL(url);
-    if (!ok) {
-      Alert.alert('Cannot open', fallbackMessage);
-      return;
-    }
     await Linking.openURL(url);
   } catch (err) {
     log.warn('help link failed', err);
-    Alert.alert('Cannot open', fallbackMessage);
+    Alert.alert(fallbackTitle, fallbackMessage);
   }
 }
 
@@ -56,7 +62,8 @@ export default function HelpCard({ context, style, compact }: HelpCardProps) {
 
   const callStudio = () =>
     open(
-      Platform.OS === 'ios' ? `telprompt:${phone}` : `tel:${phone}`,
+      `tel:${phone}`,
+      'Call the studio',
       `Please call us on ${studio.phone}.`,
     );
 
@@ -64,9 +71,12 @@ export default function HelpCard({ context, style, compact }: HelpCardProps) {
     const text = context
       ? `Hello ${studio.name}, I need help with ${context}.`
       : `Hello ${studio.name}, I need help.`;
+    // wa.me is a universal https link: it opens WhatsApp when installed and
+    // the WhatsApp website otherwise, so it never needs a scheme query.
     open(
-      `whatsapp://send?phone=${whatsapp.replace('+', '')}&text=${encodeURIComponent(text)}`,
-      `Please message us on ${studio.whatsapp || studio.phone}.`,
+      `https://wa.me/${waNumber(whatsapp)}?text=${encodeURIComponent(text)}`,
+      'Message the studio',
+      `Please message us on WhatsApp at ${studio.whatsapp || studio.phone}.`,
     );
   };
 

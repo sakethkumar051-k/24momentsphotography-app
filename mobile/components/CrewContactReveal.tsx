@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   Linking,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { callFn } from '../lib/callFn';
@@ -16,7 +17,7 @@ interface CrewContact {
   name: string;
   role: string;
   phone: string | null;
-  lastSeenLocation: { lat: number; lng: number; at: number } | null;
+  // The API may also return a last-seen location; customers never see it.
 }
 
 type Target =
@@ -105,39 +106,26 @@ export default function CrewContactReveal({ target }: Props) {
           <View style={{ flex: 1 }}>
             <Text style={styles.name}>{c.name}</Text>
             <Text style={styles.role}>{ROLE_LABELS[c.role] ?? c.role}</Text>
-            {c.lastSeenLocation && (
-              <Text style={styles.location}>
-                <Ionicons name="location" size={10} color={COLORS.accent} />
-                {' '}
-                Last seen{' '}
-                {new Date(c.lastSeenLocation.at).toLocaleTimeString('en-IN', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+            {!!c.phone && (
+              <Text style={styles.role} selectable>
+                {c.phone}
               </Text>
             )}
           </View>
           <View style={styles.actions}>
             {c.phone && (
               <TouchableOpacity
-                onPress={() => Linking.openURL(`tel:${c.phone}`)}
+                onPress={() => {
+                  Linking.openURL(`tel:${c.phone}`).catch(() =>
+                    Alert.alert('Call your crew', `Please call ${c.name} on ${c.phone}.`),
+                  );
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Call ${c.name}`}
                 style={styles.iconBtn}
                 activeOpacity={0.85}
               >
                 <Ionicons name="call" size={16} color={COLORS.accent} />
-              </TouchableOpacity>
-            )}
-            {c.lastSeenLocation && (
-              <TouchableOpacity
-                onPress={() =>
-                  Linking.openURL(
-                    `https://www.google.com/maps/search/?api=1&query=${c.lastSeenLocation!.lat},${c.lastSeenLocation!.lng}`,
-                  )
-                }
-                style={styles.iconBtn}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="map" size={16} color={COLORS.accent} />
               </TouchableOpacity>
             )}
           </View>
@@ -205,12 +193,6 @@ const styles = StyleSheet.create({
   role: {
     marginTop: 1,
     fontSize: 11,
-    fontFamily: FONTS.body,
-    color: COLORS.textSecondary,
-  },
-  location: {
-    marginTop: 3,
-    fontSize: 10,
     fontFamily: FONTS.body,
     color: COLORS.textSecondary,
   },

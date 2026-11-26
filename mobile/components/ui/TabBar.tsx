@@ -54,7 +54,8 @@ const getLabel: GetTabLabel = (routeName) => {
 
 export default function TabBar(props: any) {
   const route = props.state.routes[props.state.index]?.name;
-  if (['book', 'wedding-inquiry', 'booking-confirmed', 'wedding-submitted'].includes(route)) return null;
+  // Full-screen flows (forms, confirmations, chat) own the whole screen.
+  if (['book', 'wedding-inquiry', 'booking-confirmed', 'wedding-submitted', 'booking/[id]/chat', 'wedding/[id]/chat'].includes(route)) return null;
   return (
     <FloatingCircleTabBar
       {...props}

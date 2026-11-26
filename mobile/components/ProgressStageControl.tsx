@@ -29,6 +29,10 @@ interface Props {
   target: Target;
   /** Soft label above the control */
   title?: string;
+  /** Restrict which stages may be chosen (crew). Omit for full control (admin). */
+  allowedStages?: ProgressStage[];
+  /** Shown under the control when the allowed list is restricted. */
+  hint?: string;
 }
 
 /**
@@ -39,15 +43,18 @@ export default function ProgressStageControl({
   progress,
   target,
   title = 'LIVE STAGES',
+  allowedStages,
+  hint,
 }: Props) {
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const current = progress?.stage ?? 'preparing';
   const currentIdx = PROGRESS_STAGE_ORDER.indexOf(current);
+  const choices = allowedStages
+    ? PROGRESS_STAGE_ORDER.filter(stage => allowedStages.includes(stage))
+    : PROGRESS_STAGE_ORDER;
   const nextStage =
-    currentIdx >= 0 && currentIdx < PROGRESS_STAGE_ORDER.length - 1
-      ? PROGRESS_STAGE_ORDER[currentIdx + 1]
-      : null;
+    choices.find(stage => PROGRESS_STAGE_ORDER.indexOf(stage) > currentIdx) ?? null;
 
   async function setStage(stage: ProgressStage) {
     if (stage === current) return;
@@ -110,7 +117,7 @@ export default function ProgressStageControl({
         </TouchableOpacity>
       )}
 
-      <TouchableOpacity
+      {choices.length > 1 && <TouchableOpacity
         onPress={() => setExpanded(value => !value)}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -119,9 +126,9 @@ export default function ProgressStageControl({
       >
         <Text style={styles.chooseText}>{expanded ? 'Close stage options' : 'Choose a different stage'}</Text>
         <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} color={COLORS.accent} size={16} />
-      </TouchableOpacity>
+      </TouchableOpacity>}
       {expanded && <View style={styles.chipRow}>
-        {PROGRESS_STAGE_ORDER.map((stage) => {
+        {choices.map((stage) => {
           const active = stage === current;
           const past =
             PROGRESS_STAGE_ORDER.indexOf(stage) < currentIdx;
@@ -151,6 +158,7 @@ export default function ProgressStageControl({
           );
         })}
       </View>}
+      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </View>
   );
 }
@@ -207,6 +215,7 @@ const styles = StyleSheet.create({
     color: '#1a1408',
   },
   chooseButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44 },
+  hint: { fontFamily: FONTS.body, fontSize: 12, color: COLORS.textSecondary, marginTop: 10, lineHeight: 17 },
   chooseText: { fontFamily: FONTS.bodyMedium, fontSize: 13, color: COLORS.accent, flex: 1 },
   chipRow: { gap: 8, paddingTop: 8 },
   chip: {

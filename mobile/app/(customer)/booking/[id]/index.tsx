@@ -7,10 +7,6 @@ import {
   ScrollView,
   Platform,
   TouchableOpacity,
-  Modal,
-  FlatList,
-  Image,
-  Dimensions,
   ActivityIndicator,
   Alert,
 } from 'react-native';
@@ -20,9 +16,7 @@ import { doc, onSnapshot, collection, getDocs, query, where } from 'firebase/fir
 import { openStudioPdf } from '../../../../lib/studio-pdf';
 import { callFn } from '../../../../lib/callFn';
 import { Ionicons } from '@expo/vector-icons';
-import { downloadMediaFile, removeMediaFile } from '../../../../lib/media-files';
-import * as MediaLibrary from 'expo-media-library';
-import * as Sharing from 'expo-sharing';
+import PhotoGallery from '../../../../components/PhotoGallery';
 
 import { useAuth } from '../../../../hooks/useAuth';
 import { db } from '../../../../lib/firebase';
@@ -55,8 +49,6 @@ import {
 import type { BookingDocument, InstallmentDocument } from '../../../../types';
 import { log } from '@/lib/log';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-
 export default function BookingDetailsScreen() {
   const rawId = useLocalSearchParams<{ id?: string | string[] }>().id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
@@ -72,18 +64,11 @@ export default function BookingDetailsScreen() {
   
   // Photos View State
   const [photos, setPhotos] = useState<{ id: string; url: string }[]>([]);
-  const [viewerVisible, setViewerVisible] = useState(false);
-  const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
-  const [downloadingPhotos, setDownloadingPhotos] = useState(false);
-  const [downloadProgress, setDownloadProgress] = useState('');
 
   // Rating State
   const [existingRating, setExistingRating] = useState<number | null>(null);
   const [hasSubmittedRating, setHasSubmittedRating] = useState(false);
-  const [sharing, setSharing] = useState(false);
   const [receiptLoading, setReceiptLoading] = useState(false);
-  const savingMedia = useRef(false);
-  const sharingMedia = useRef(false);
   const [installmentsError, setInstallmentsError] = useState(false);
 
   // Scroll anchors so the hero CTA can jump to the relevant section
@@ -178,81 +163,17 @@ export default function BookingDetailsScreen() {
   useEffect(() => {
     setPhotos([]);
     setPhotosError(false);
-    setViewerVisible(false);
     if (!id || booking?.deliveryStatus !== 'released') return;
     return onSnapshot(
       query(collection(db, 'deliveries'), where('bookingId', '==', id), where('released', '==', true)),
       snap => {
         const urls = snap.docs.flatMap(record => (record.data().photoUrls ?? []) as string[]);
         setPhotos([...new Set(urls)].map((url, index) => ({ id: String(index), url })));
-        setCurrentPhotoIndex(0);
-        setViewerVisible(false);
         setPhotosError(false);
       },
       error => { log.warn('delivery listener failed', error); setPhotosError(true); setPhotos([]); },
     );
   }, [id, booking?.deliveryStatus, retry]);
-
-  const requestMediaPermissions = async () => {
-    const { status } = await MediaLibrary.requestPermissionsAsync(true);
-    return status === 'granted';
-  };
-
-  const savePhotos = async (urls: string[]) => {
-    if (!urls.length || savingMedia.current) return;
-    savingMedia.current = true;
-    setDownloadingPhotos(true);
-    try {
-      if (!(await requestMediaPermissions())) {
-        Alert.alert('Photo access needed', 'Allow photo access in phone settings to save your delivery.');
-        return;
-      }
-      let succeeded = 0;
-      for (let index = 0; index < urls.length; index++) {
-        let uri: string | undefined;
-        try {
-          setDownloadProgress(`Saving ${index + 1} of ${urls.length}…`);
-          uri = await downloadMediaFile(urls[index], `photo_${Date.now()}_${index}.jpg`);
-          await MediaLibrary.saveToLibraryAsync(uri);
-          succeeded++;
-        } catch (error) { log.warn('Photo save failed', error); }
-        finally { if (uri) await removeMediaFile(uri); }
-      }
-      Alert.alert(succeeded === urls.length ? 'Photos saved' : 'Some photos could not save',
-        `Saved ${succeeded} of ${urls.length} photo${urls.length === 1 ? '' : 's'} to your gallery.${succeeded < urls.length ? ' Check your connection and try the remaining photos again.' : ''}`);
-    } catch (error) {
-      Alert.alert('Could not save photos', error instanceof Error ? error.message : 'Please try again.');
-    } finally {
-      savingMedia.current = false;
-      setDownloadingPhotos(false);
-      setDownloadProgress('');
-    }
-  };
-
-  const handleDownloadAll = () => savePhotos(photos.map(photo => photo.url));
-  const handleDownloadSingle = (url: string) => savePhotos([url]);
-
-  const handleSharePhoto = async (url: string) => {
-    if (sharingMedia.current) return;
-    sharingMedia.current = true;
-    setSharing(true);
-    let uri: string | undefined;
-    try {
-      if (!(await Sharing.isAvailableAsync())) {
-        Alert.alert('Sharing not available', 'Use Download to save this photo, then share it from your gallery.');
-        return;
-      }
-      uri = await downloadMediaFile(url, `share_${Date.now()}.jpg`);
-      await Sharing.shareAsync(uri, { mimeType: 'image/jpeg' });
-    } catch (error) {
-      log.warn('Share photo failed', error);
-      Alert.alert('Could not share', error instanceof Error ? error.message : 'Please check your connection and try again.');
-    } finally {
-      if (uri) await removeMediaFile(uri);
-      sharingMedia.current = false;
-      setSharing(false);
-    }
-  };
 
   if (loading) {
     return (
@@ -317,6 +238,11 @@ export default function BookingDetailsScreen() {
   })();
 
   const heroBusy = false;
+  // Receipts only make sense once the studio has recorded some payment.
+  const somethingPaid =
+    booking.paymentStatus === 'paid' ||
+    booking.advance?.status === 'paid' ||
+    installments.some((inst) => inst.status === 'paid');
 
   // A declined request is closed: explain why, offer rebooking, hide everything else.
   if (booking.status === 'declined') {
@@ -383,10 +309,15 @@ export default function BookingDetailsScreen() {
         ref={scrollRef}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
       >
-        <View style={styles.timelineWrapper}>
-          <BookingTimeline status={booking.status} />
-        </View>
+        {booking.status !== 'cancelled' && (
+          <View style={styles.timelineWrapper}>
+            <BookingTimeline status={booking.status} />
+          </View>
+        )}
 
         {nextStep.tone === 'gold' || nextStep.action === 'accept_quote' || nextStep.action === 'rate' ? (
           <NextStepHero
@@ -408,6 +339,8 @@ export default function BookingDetailsScreen() {
             )}
           </View>
         )}
+
+        {nextStep.action === 'pay_studio_cash' && !dashboardUnlocked && <StudioUpiDetails />}
 
         <Card style={styles.sectionCard}>
           <Text style={styles.sectionLabel}>EVENT DETAILS</Text>
@@ -505,32 +438,10 @@ export default function BookingDetailsScreen() {
             <Text style={styles.sectionLabel}>YOUR PHOTOS</Text>
             <Text style={styles.photosSubtitle}>{photos.length} photos delivered</Text>
             
-            <View style={styles.photoGrid}>
-              {photos.map((item, idx) => (
-                <TouchableOpacity 
-                  key={idx} 
-                  activeOpacity={0.8}
-                  onPress={() => {
-                    setCurrentPhotoIndex(idx);
-                    setViewerVisible(true);
-                  }}
-                >
-                  <Image source={{ uri: item.url }} style={styles.photoThumb} />
-                </TouchableOpacity>
-              ))}
-              {photosError && <View><Text style={{ color: COLORS.error }}>Could not load your photos.</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>}
-              {photos.length === 0 && !photosError && (
-                <Text style={{ color: '#888', marginTop: 10 }}>Preparing your digital album...</Text>
-              )}
-            </View>
-
-            {photos.length > 0 && (
-              <OutlineButton
-                title={downloadingPhotos ? downloadProgress : "Download All Photos"}
-                onPress={handleDownloadAll}
-                disabled={downloadingPhotos}
-                style={{ marginTop: 16 }}
-              />
+            <PhotoGallery urls={photos.map(photo => photo.url)} />
+            {photosError && <View><Text style={{ color: COLORS.error }}>Could not load your photos.</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>}
+            {photos.length === 0 && !photosError && (
+              <Text style={{ color: '#888', marginTop: 10 }}>Preparing your digital album...</Text>
             )}
           </Card>
         )}
@@ -595,7 +506,7 @@ export default function BookingDetailsScreen() {
           }
         />
 
-        <Card style={styles.sectionCard}>
+        {somethingPaid && <Card style={styles.sectionCard}>
           <Text style={styles.sectionLabel}>RECEIPTS</Text>
           <Text style={styles.paymentInfoText}>
             Payment receipts for this photography session.
@@ -606,15 +517,18 @@ export default function BookingDetailsScreen() {
             loading={receiptLoading}
             onPress={async () => {
               setReceiptLoading(true);
-              await openStudioPdf('receipt', {
-                parentType: 'booking',
-                parentId: booking.id,
-              });
-              setReceiptLoading(false);
+              try {
+                await openStudioPdf('receipt', {
+                  parentType: 'booking',
+                  parentId: booking.id,
+                });
+              } finally {
+                setReceiptLoading(false);
+              }
             }}
             style={{ marginTop: 10 }}
           />
-        </Card>
+        </Card>}
 
         <Card style={styles.sectionCard}>
           <Text style={styles.sectionLabel}>MESSAGE THE STUDIO</Text>
@@ -644,64 +558,6 @@ export default function BookingDetailsScreen() {
         </Text>
       </ScrollView>
 
-      {/* Full Screen Photo Viewer */}
-      <Modal visible={viewerVisible} transparent animationType="fade" onRequestClose={() => setViewerVisible(false)}>
-        <View style={styles.viewerContainer}>
-          <SafeAreaView style={styles.viewerHeader}>
-            <TouchableOpacity hitSlop={{top:10, bottom:10, left:10, right:10}} onPress={() => setViewerVisible(false)}>
-              <Ionicons name="close" size={28} color="white" />
-            </TouchableOpacity>
-            <Text style={styles.viewerCount}>
-              {currentPhotoIndex + 1} / {photos.length}
-            </Text>
-            <View style={{width: 28}} />
-          </SafeAreaView>
-
-          {viewerVisible && photos.length > 0 && <FlatList
-            data={photos}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            initialScrollIndex={currentPhotoIndex}
-            getItemLayout={(_, index) => ({ length: SCREEN_WIDTH, offset: SCREEN_WIDTH * index, index })}
-            onMomentumScrollEnd={(e) => {
-              const newIndex = Math.floor(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
-              setCurrentPhotoIndex(newIndex);
-            }}
-            renderItem={({ item }) => (
-              <ZoomableImage url={item.url} />
-            )}
-            keyExtractor={(_, idx) => idx.toString()}
-          />}
-
-          <SafeAreaView style={styles.viewerFooter}>
-            <TouchableOpacity
-              style={styles.viewerFooterBtn}
-              disabled={sharing || !photos[currentPhotoIndex]}
-              onPress={() =>
-                photos[currentPhotoIndex] && handleSharePhoto(photos[currentPhotoIndex].url)
-              }
-              accessibilityRole="button"
-              accessibilityLabel="Share this photo"
-            >
-              {sharing ? (
-                <ActivityIndicator color="white" />
-              ) : (
-                <Ionicons name="share-outline" size={24} color="white" />
-              )}
-              <Text style={styles.viewerFooterBtnText}>Share</Text>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={styles.viewerFooterBtn}
-              disabled={downloadingPhotos || !photos[currentPhotoIndex]}
-              onPress={() => photos[currentPhotoIndex] && handleDownloadSingle(photos[currentPhotoIndex].url)}
-            >
-              <Ionicons name="download-outline" size={24} color="white" />
-              <Text style={styles.viewerFooterBtnText}>{downloadingPhotos ? 'Saving…' : 'Download'}</Text>
-            </TouchableOpacity>
-          </SafeAreaView>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -774,7 +630,9 @@ function QuotationBreakdown({ booking }: { booking: BookingDocument }) {
   return (
     <Card style={styles.sectionCard}>
       <Text style={styles.sectionLabel}>QUOTATION</Text>
-      <Text style={styles.quotationNotes}>Version {quotation.version ?? 0} · {status}</Text>
+      {quotation.sentAt?.toDate ? (
+        <Text style={styles.quotationNotes}>Sent on {formatDate(quotation.sentAt.toDate())}</Text>
+      ) : null}
 
       {(quotation.lineItems ?? []).map((li, i) => (
         <View key={i} style={styles.lineItemRow}>
@@ -860,15 +718,23 @@ function PaymentsSummary({
               paidInstallmentsSum,
           )
         : null;
+  // UPI details and pay instructions only while something is actually owed.
+  const paymentDue =
+    !noCharge &&
+    !fullyPaid &&
+    ((usesV2 && advance?.status === 'requested') ||
+      (!usesV2 && booking.paymentStatus === 'requested') ||
+      installments.some((inst) => inst.status === 'requested') ||
+      (remaining != null && remaining > 0));
 
   return (
     <Card style={styles.sectionCard}>
       <Text style={styles.sectionLabel}>PAYMENTS</Text>
-      <StudioUpiDetails />
+      {paymentDue && <StudioUpiDetails />}
       {noCharge ? (
         <Text style={styles.paymentSuccessText}>No payment due</Text>
       ) : fullyPaid ? (
-        <Text style={styles.paymentSuccessText}>✓ Paid in full — cash received at the studio</Text>
+        <Text style={styles.paymentSuccessText}>✓ Paid in full — received by the studio</Text>
       ) : null}
 
       {total != null && (
@@ -909,7 +775,7 @@ function PaymentsSummary({
 
       {!usesV2 && booking.paymentStatus === 'unpaid' && (
         <Text style={styles.paymentInfoText}>
-          The studio will tell you how much cash to bring. Nothing to pay in the app.
+          The studio will tell you the amount. We&apos;ll mark it here once received.
         </Text>
       )}
 
@@ -920,7 +786,7 @@ function PaymentsSummary({
             <Text style={styles.amountText}>{formatPrice(booking.price || 0)}</Text>
           </View>
           <Text style={styles.paymentInfoText}>
-            Pay this amount in cash at the studio. There is no online payment in the app.
+            Pay the studio directly by UPI or cash — we&apos;ll mark it here once received.
           </Text>
         </>
       )}
@@ -931,7 +797,7 @@ function PaymentsSummary({
             <Text style={styles.payStatusTitle}>Amount paid</Text>
             <Text style={styles.amountPaidText}>{formatPrice(booking.price || 0)}</Text>
           </View>
-          <Text style={styles.paymentSuccessText}>✓ Cash received</Text>
+          <Text style={styles.paymentSuccessText}>✓ Payment received</Text>
         </>
       )}
 
@@ -955,7 +821,7 @@ function PaymentsSummary({
                   Paid
                 </Text>
               ) : inst.status === 'requested' ? (
-                <Text style={styles.installmentStatus}>Pay in cash</Text>
+                <Text style={styles.installmentStatus}>Due now</Text>
               ) : (
                 <Text style={styles.installmentStatus}>Pending</Text>
               )}
@@ -974,25 +840,15 @@ function PaymentsSummary({
         </>
       )}
 
-      <View style={styles.cashInfo}>
-        <Ionicons name="cash-outline" size={12} color="#8A8A9A" />
-        <Text style={styles.cashInfoText}>
-          Pay the studio in cash. There is no online payment in the app.
-        </Text>
-      </View>
+      {paymentDue && (
+        <View style={styles.cashInfo}>
+          <Ionicons name="wallet-outline" size={12} color="#8A8A9A" />
+          <Text style={styles.cashInfoText}>
+            Pay the studio directly by UPI or cash — we&apos;ll mark it here once received.
+          </Text>
+        </View>
+      )}
     </Card>
-  );
-}
-
-function ZoomableImage({ url }: { url: string }) {
-  return (
-    <View style={{ width: SCREEN_WIDTH, flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-      <Image
-        source={{ uri: url }}
-        style={styles.viewerImage}
-        resizeMode="contain"
-      />
-    </View>
   );
 }
 
@@ -1252,16 +1108,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     marginTop: -8,
   },
-  photoGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 3,
-  },
-  photoThumb: {
-    width: (SCREEN_WIDTH - 40 - 32 - 6) / 3,
-    height: (SCREEN_WIDTH - 40 - 32 - 6) / 3,
-    borderRadius: 8,
-  },
   ratingTitle: {
     fontSize: 15,
     fontFamily: FONTS.headingMedium,
@@ -1289,50 +1135,5 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginBottom: 16,
     textAlign: 'center',
-  },
-  viewerContainer: {
-    flex: 1,
-    backgroundColor: '#000000',
-  },
-  viewerHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'android' ? 20 : 0,
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 10,
-  },
-  viewerCount: {
-    color: 'white',
-    fontSize: 16,
-    fontFamily: FONTS.headingMedium,
-  },
-  viewerImage: {
-    width: SCREEN_WIDTH,
-    height: '100%',
-  },
-  viewerFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    paddingVertical: 20,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  viewerFooterBtn: {
-    alignItems: 'center',
-  },
-  viewerFooterBtnText: {
-    color: 'white',
-    fontSize: 12,
-    fontFamily: FONTS.body,
-    marginTop: 4,
   },
 });

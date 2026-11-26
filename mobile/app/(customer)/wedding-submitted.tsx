@@ -59,14 +59,14 @@ export default function WeddingSubmittedScreen() {
           <Ionicons name="checkmark" size={52} color={COLORS.bg} style={{ zIndex: 1 }} />
         </Animated.View>
 
-        <Text style={styles.title}>Inquiry Received!</Text>
+        <Text style={styles.title}>Enquiry received!</Text>
         <Text style={styles.subtitle}>
-          Our team is preparing your custom quotation. We will notify you when it is ready to review.
+          We'll send your price within 24 hours and notify you when it is ready to review.
         </Text>
 
         {weddingId && (
           <View style={styles.refCard}>
-            <Text style={styles.refLabel}>INQUIRY REFERENCE</Text>
+            <Text style={styles.refLabel}>ENQUIRY REFERENCE</Text>
             <Text style={styles.refValue}>
               #{weddingId.slice(0, 8).toUpperCase()}
             </Text>
@@ -78,7 +78,7 @@ export default function WeddingSubmittedScreen() {
           {[
             'Studio prepares a custom quotation for you',
             'You review and accept the quotation',
-            'Pay the advance to confirm your wedding photography coverage',
+            'Pay the booking amount to the studio to lock your dates',
           ].map((line, i) => (
             <View key={i} style={styles.stepRow}>
               <View style={styles.stepDot}>
@@ -92,8 +92,12 @@ export default function WeddingSubmittedScreen() {
 
       <View style={styles.footer}>
         <GoldButton
-          title="View My Weddings"
-          onPress={() => router.replace('/(customer)/weddings')}
+          title={weddingId ? 'Open this wedding' : 'View my weddings'}
+          onPress={() =>
+            weddingId
+              ? router.replace(`/(customer)/wedding/${weddingId}` as never)
+              : router.replace('/(customer)/weddings')
+          }
           icon="heart"
         />
         <OutlineButton

@@ -13,6 +13,8 @@ import {
   TextInput,
   RefreshControl,
   Linking,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -68,6 +70,7 @@ import { ALBUM_STAGE_LABELS } from '../../../../types';
 import { log } from '@/lib/log';
 import { useScreenLayout } from '../../../../lib/layout';
 import { calendarDaysUntil, eventStartMillis } from '../../../../lib/workflow';
+import { customerWeddingStatusLabel } from '../../../../lib/nextStep';
 
 function openMaps(place: string) {
   if (!place.trim()) return;
@@ -140,7 +143,7 @@ export default function WeddingDetailScreen() {
     };
   }, [id, retry]);
 
-  const advancePaid = wedding?.advance.status === 'paid';
+  const advancePaid = wedding?.advance?.status === 'paid';
 
   useEffect(() => {
     if (!id) {
@@ -201,13 +204,26 @@ export default function WeddingDetailScreen() {
     <OutlineButton title="Go back" onPress={() => router.back()} style={{ marginTop: 12 }} />
   </SafeAreaView>;
 
-  const unlocked = wedding.advance.status === 'paid';
+  const unlocked = wedding.advance?.status === 'paid';
+
+  function confirmAcceptQuotation() {
+    if (acceptingQuote) return;
+    const total = wedding?.quotation?.totalAmount;
+    Alert.alert(
+      'Accept this price?',
+      `${total != null ? `Total ${formatPrice(total)}. ` : ''}You are not paying anything right now — we will tell you the booking amount next.`,
+      [
+        { text: 'Not yet', style: 'cancel' },
+        { text: 'Yes, accept', onPress: () => void acceptQuotation() },
+      ],
+    );
+  }
 
   async function acceptQuotation() {
     setAcceptingQuote(true);
     try {
-      await callFn('acceptQuotation', { weddingId: id, expectedVersion: wedding!.quotation.version ?? 0 });
-      Alert.alert('Accepted', 'We\'ll send advance details next.');
+      await callFn('acceptQuotation', { weddingId: id, expectedVersion: wedding?.quotation?.version ?? 0 });
+      Alert.alert('Price accepted', 'Thank you. We will tell you the booking amount next.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not accept';
       Alert.alert(
@@ -239,8 +255,21 @@ export default function WeddingDetailScreen() {
       <ScreenHeader
         title={`${wedding.brideName} & ${wedding.groomName}`}
         onBack={() => router.back()}
+        rightAction={
+          <TouchableOpacity
+            onPress={() => router.push(`/(customer)/wedding/${wedding.id}/chat` as never)}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel="Open studio chat"
+          >
+            <Ionicons name="chatbubble-ellipses-outline" size={22} color={COLORS.accent} />
+          </TouchableOpacity>
+        }
       />
       <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
         contentContainerStyle={[
           styles.scroll,
           { paddingHorizontal: layout.pad, paddingBottom: layout.tabClear + 24 },
@@ -254,7 +283,6 @@ export default function WeddingDetailScreen() {
         }
       >
         {(eventsError || installmentsError) && <View style={{ gap: 12, paddingVertical: 12 }}><Text style={{ color: COLORS.error }}>{eventsError ? 'Could not load functions. ' : ''}{installmentsError ? 'Could not load payment details.' : ''}</Text><OutlineButton title="Try again" onPress={() => setRetry(value => value + 1)} /></View>}
-        <WeddingQuotePreview wedding={wedding} />
         {!unlocked && (
           <>
             <WeddingHero wedding={wedding} />
@@ -263,7 +291,7 @@ export default function WeddingDetailScreen() {
             <LockedView
               wedding={wedding}
               events={events}
-              onAcceptQuote={acceptQuotation}
+              onAcceptQuote={confirmAcceptQuotation}
               acceptingQuote={acceptingQuote}
               onRequestChanges={() => setChangeRequestVisible(true)}
             />
@@ -298,8 +326,16 @@ export default function WeddingDetailScreen() {
       </ScrollView>
 
       {/* Change request modal */}
-      <Modal visible={changeRequestVisible} transparent animationType="slide">
-        <View style={styles.modalBackdrop}>
+      <Modal
+        visible={changeRequestVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setChangeRequestVisible(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Request Changes</Text>
             <Text style={styles.modalSubtitle}>
@@ -313,6 +349,8 @@ export default function WeddingDetailScreen() {
               placeholder="e.g. Please reduce drone coverage…"
               placeholderTextColor={COLORS.textTertiary}
               multiline
+              maxLength={1000}
+              accessibilityLabel="Changes you would like"
             />
             <View style={styles.modalActions}>
               <OutlineButton
@@ -329,7 +367,7 @@ export default function WeddingDetailScreen() {
               />
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -395,7 +433,7 @@ const JOURNEY_STEPS: {
   key: WeddingDocument['status'];
   label: string;
 }[] = [
-  { key: 'inquiry', label: 'Inquiry' },
+  { key: 'inquiry', label: 'Enquiry' },
   { key: 'quotation_sent', label: 'Quote' },
   { key: 'advance_pending', label: 'Advance' },
   { key: 'active', label: 'Active' },
@@ -472,13 +510,13 @@ function JourneyTimeline({ status }: { status: WeddingDocument['status'] }) {
 
 function StatusBanner({ status }: { status: WeddingDocument['status'] }) {
   const color = WEDDING_STATUS_COLORS[status];
-  const label = WEDDING_STATUS_LABELS[status];
+  const label = customerWeddingStatusLabel(status, WEDDING_STATUS_LABELS[status]);
 
   const messages: Record<WeddingDocument['status'], string> = {
-    inquiry: 'Inquiry submitted. We\'ll send a custom quotation within 24 hours.',
+    inquiry: 'Enquiry received. We\'ll send your price within 24 hours.',
     quotation_sent: 'Your price is ready — review and accept below.',
-    quotation_accepted: 'Price accepted. We will share the cash advance next.',
-    advance_pending: 'Bring the cash advance to the studio to confirm your dates.',
+    quotation_accepted: 'Price accepted. We will tell you the booking amount next.',
+    advance_pending: 'Pay the booking amount to the studio by UPI or cash to confirm your dates.',
     active: 'Date confirmed. Open Bride and Groom to see each team.',
     completed: 'Functions are done. Photos and album are in progress.',
     delivered: 'Photos, videos, and album are with you.',
@@ -514,6 +552,7 @@ function LockedView({
   acceptingQuote: boolean;
   onRequestChanges: () => void;
 }) {
+  const awaitingDecision = wedding.status === 'quotation_sent';
   const preview =
     events.length > 0
       ? events.map((e) => ({
@@ -534,32 +573,35 @@ function LockedView({
         }));
   return (
     <>
-      {/* Quotation card */}
-      {wedding.status === 'quotation_sent' && (
+      {/* Quotation card: the price sits right next to the decision buttons */}
+      {awaitingDecision && (
         <View style={styles.card}>
+          <QuoteDetails wedding={wedding} />
+          <View style={{ height: 14 }} />
           <GoldButton
-            title="Accept Quotation"
+            title="Accept this price"
             onPress={onAcceptQuote}
             loading={acceptingQuote}
             icon="checkmark-circle"
           />
           <View style={{ height: 10 }} />
           <OutlineButton
-            title="Request Changes"
+            title="Request changes"
             onPress={onRequestChanges}
             icon="chatbubble-ellipses-outline"
           />
         </View>
       )}
 
-      {wedding.status === 'advance_pending' && wedding.advance.amount !== null && (
+      {(wedding.status === 'advance_pending' || wedding.advance?.status === 'requested') &&
+        wedding.advance?.amount != null && (
         <View style={styles.card}>
-          <Text style={styles.sectionLabel}>ADVANCE PAYMENT</Text>
+          <Text style={styles.sectionLabel}>BOOKING AMOUNT</Text>
           <Text style={styles.quoteTotal}>
             {formatPrice(wedding.advance.amount)}
           </Text>
           <Text style={styles.quoteVersion}>
-            Bring this amount in cash to the studio to confirm your dates.
+            Pay the studio directly by UPI or cash to confirm your dates — we&apos;ll mark it here once received.
           </Text>
           <StudioUpiDetails />
         </View>
@@ -583,10 +625,12 @@ function LockedView({
           ))
         )}
         <Text style={styles.lockedLabel}>
-          Team names appear 48 hours before each function, after cash is
-          recorded.
+          Team names appear 48 hours before each function, once your
+          booking amount is received.
         </Text>
       </View>
+
+      {!awaitingDecision && <CollapsibleQuote wedding={wedding} />}
 
       {/* Value prop */}
       <View style={[styles.card, styles.valueCard]}>
@@ -668,7 +712,7 @@ function nowCopy(wedding: WeddingDocument, events: WeddingEventDocument[]): {
     return { title: 'Delivered', body: 'Photos, videos, and album are with you.' };
   }
   return {
-    title: WEDDING_STATUS_LABELS[wedding.status],
+    title: customerWeddingStatusLabel(wedding.status, WEDDING_STATUS_LABELS[wedding.status]),
     body: 'Use Bride and Groom to see each team. Album shows studio updates.',
   };
 }
@@ -682,13 +726,15 @@ function UnlockedView({
   events: WeddingEventDocument[];
   installments: InstallmentDocument[];
 }) {
-  const total = wedding.quotation.totalAmount ?? 0;
-  const paidAdvance = wedding.advance.paidAmount ?? 0;
+  const total = wedding.quotation?.totalAmount ?? 0;
+  const paidAdvance = wedding.advance?.paidAmount ?? 0;
   const paidInstallments = installments
     .filter((i) => i.status === 'paid')
-    .reduce((acc, i) => acc + i.amount, 0);
+    .reduce((acc, i) => acc + (i.amount ?? 0), 0);
   const paid = paidAdvance + paidInstallments;
   const remaining = Math.max(0, total - paid);
+  const paymentDue =
+    remaining > 0 || installments.some((i) => i.status === 'requested');
 
   const [tab, setTab] = useState<DashTab>('now');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
@@ -872,7 +918,7 @@ function UnlockedView({
                   ['cinematicFilm', 'Cinematic', 'film'],
                 ] as const
               ).map(([key, label, icon]) => {
-                const on = wedding.deliverables[key];
+                const on = !!wedding.deliverables?.[key];
                 return (
                   <View
                     key={key}
@@ -911,7 +957,7 @@ function UnlockedView({
                 {ALBUM_STAGE_LABELS[ev.album?.stage ?? 'not_started']}
               </Text>
               <View style={{ height: 10 }} />
-              {(wedding.deliverables.album || ev.album) && (
+              {(wedding.deliverables?.album || ev.album) && (
                 <LifecycleIndicator
                   track="album"
                   lifecycle={ev.album ?? emptyAlbum()}
@@ -925,7 +971,7 @@ function UnlockedView({
                   />
                 </View>
               )}
-              {!wedding.deliverables.album && !ev.album && !ev.diskDelivery && (
+              {!wedding.deliverables?.album && !ev.album && !ev.diskDelivery && (
                 <Text style={styles.mutedNote}>
                   No album or disk tracking on this function yet.
                 </Text>
@@ -945,7 +991,7 @@ function UnlockedView({
       {tab === 'pay' && (
         <View style={styles.card}>
           <Text style={styles.sectionLabel}>PAYMENTS</Text>
-          <StudioUpiDetails />
+          {paymentDue && <StudioUpiDetails />}
           <View style={styles.payRow}>
             <Text style={styles.payRowLabel}>Total package</Text>
             <Text style={styles.payRowValue}>{formatPrice(total)}</Text>
@@ -981,7 +1027,7 @@ function UnlockedView({
                       Paid
                     </Text>
                   ) : inst.status === 'requested' ? (
-                    <Text style={styles.instStatus}>Pay in cash</Text>
+                    <Text style={styles.instStatus}>Due now</Text>
                   ) : (
                     <Text style={styles.instStatus}>Pending</Text>
                   )}
@@ -989,22 +1035,36 @@ function UnlockedView({
               ))}
             </View>
           )}
-          <View style={{ height: 14 }} />
-          <OutlineButton
-            title="Download receipts PDF"
-            icon="download-outline"
-            loading={receiptLoading}
-            onPress={async () => {
-              setReceiptLoading(true);
-              await openStudioPdf('receipt', {
-                parentType: 'wedding',
-                parentId: wedding.id,
-              });
-              setReceiptLoading(false);
-            }}
-          />
+          {paymentDue && (
+            <Text style={styles.mutedNote}>
+              Pay the studio directly by UPI or cash — we&apos;ll mark it here once received.
+            </Text>
+          )}
+          {paid > 0 && (
+            <>
+              <View style={{ height: 14 }} />
+              <OutlineButton
+                title="Download receipts PDF"
+                icon="download-outline"
+                loading={receiptLoading}
+                onPress={async () => {
+                  setReceiptLoading(true);
+                  try {
+                    await openStudioPdf('receipt', {
+                      parentType: 'wedding',
+                      parentId: wedding.id,
+                    });
+                  } finally {
+                    setReceiptLoading(false);
+                  }
+                }}
+              />
+            </>
+          )}
         </View>
       )}
+
+      {tab === 'pay' && <CollapsibleQuote wedding={wedding} />}
     </>
   );
 }
@@ -1027,7 +1087,15 @@ function EventCard({
     if (fixedSide) setSide(fixedSide);
   }, [fixedSide]);
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
-  const sideData = side === 'bride' ? event.brideSide : event.groomSide;
+  const rawSide = side === 'bride' ? event.brideSide : event.groomSide;
+  const sideData = {
+    teamLeadId: rawSide?.teamLeadId ?? null,
+    teamLeadName: rawSide?.teamLeadName ?? null,
+    photographerIds: rawSide?.photographerIds ?? [],
+    photographerNames: rawSide?.photographerNames ?? [],
+    videographerIds: rawSide?.videographerIds ?? [],
+    videographerNames: rawSide?.videographerNames ?? [],
+  };
 
   // Duplicate-rating guard: local state alone resets on remount, letting a
   // customer stack unlimited ratings for the same event.
@@ -1933,15 +2001,49 @@ const styles = StyleSheet.create({
   modalActions: { flexDirection: 'row' },
 });
 
-function WeddingQuotePreview({ wedding }: { wedding: WeddingDocument }) {
+function QuoteDetails({ wedding }: { wedding: WeddingDocument }) {
   const quote = wedding.quotation;
   if (!quote || quote.totalAmount == null || quote.status === 'draft') return null;
-  return <View style={styles.card}>
-    <Text style={styles.sectionLabel}>YOUR QUOTATION</Text>
-    <Text style={styles.quoteVersion}>Version {quote.version ?? 0} · {quote.status}</Text>
-    {(quote.lineItems ?? []).map((item, index) => <View key={index} style={styles.previewEvent}><Text style={styles.previewEventName}>{item.label}</Text><Text style={styles.previewEventMeta}>{formatPrice(item.amount)}</Text></View>)}
-    <Text style={styles.quoteTotal}>{formatPrice(quote.totalAmount)}</Text>
-    {!!quote.notes && <Text style={styles.quoteNotesText}>{quote.notes}</Text>}
-    <HelpCard context={`quotation help for the wedding of ${wedding.brideName} and ${wedding.groomName}`} />
-  </View>;
+  const sentAt = quote.sentAt?.toDate?.();
+  return (
+    <View>
+      <Text style={styles.sectionLabel}>YOUR QUOTATION</Text>
+      {sentAt ? <Text style={styles.quoteVersion}>Sent on {formatDate(sentAt)}</Text> : null}
+      {(quote.lineItems ?? []).map((item, index) => (
+        <View key={index} style={styles.previewEvent}>
+          <Text style={styles.previewEventName}>{item.label}</Text>
+          <Text style={styles.previewEventMeta}>{formatPrice(item.amount)}</Text>
+        </View>
+      ))}
+      <Text style={styles.quoteTotal}>{formatPrice(quote.totalAmount)}</Text>
+      {!!quote.notes && <Text style={styles.quoteNotesText}>{quote.notes}</Text>}
+    </View>
+  );
+}
+
+/** Accepted quotation, folded away so it does not crowd the dashboard. */
+function CollapsibleQuote({ wedding }: { wedding: WeddingDocument }) {
+  const [open, setOpen] = useState(false);
+  const quote = wedding.quotation;
+  if (!quote || quote.totalAmount == null || quote.status === 'draft') return null;
+  return (
+    <View style={styles.card}>
+      <TouchableOpacity
+        onPress={() => setOpen((value) => !value)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+      >
+        <Text style={[styles.sectionLabel, { marginBottom: 0 }]}>
+          QUOTATION · {formatPrice(quote.totalAmount)}
+        </Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={COLORS.textSecondary} />
+      </TouchableOpacity>
+      {open && (
+        <View style={{ marginTop: 12 }}>
+          <QuoteDetails wedding={wedding} />
+        </View>
+      )}
+    </View>
+  );
 }

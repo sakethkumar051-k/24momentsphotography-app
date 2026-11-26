@@ -91,6 +91,7 @@ export default function NotificationsList() {
 
   const grouped = React.useMemo(() => {
     const buckets: Record<string, StoredNotification[]> = {
+      Work: [],
       Cash: [],
       Wedding: [],
       Album: [],
@@ -100,7 +101,9 @@ export default function NotificationsList() {
     };
     for (const n of notifications) {
       const type = typeof n.data?.type === 'string' ? n.data.type : '';
-      if (
+      if (/^(work_assigned|work_status|event_assigned|job_assigned|certificate_ready)$/.test(type) || (!!n.data?.assignmentId && !/message/.test(type))) {
+        buckets.Work.push(n);
+      } else if (
         /payment|quotation|installment|advance|discount|cash/i.test(type)
       ) {
         buckets.Cash.push(n);

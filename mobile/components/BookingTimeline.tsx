@@ -9,7 +9,7 @@ interface BookingTimelineProps {
 }
 
 const STEPS: { id: BookingStatus; label: string }[] = [
-  { id: 'pending', label: 'Pending' },
+  { id: 'pending', label: 'Enquiry' },
   { id: 'confirmed', label: 'Confirmed' },
   { id: 'in_progress', label: 'In Progress' },
   { id: 'completed', label: 'Completed' },

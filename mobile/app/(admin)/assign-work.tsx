@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   collection,
   getDocs,
@@ -48,6 +48,8 @@ const CREW_ROLES: UserRole[] = [
 
 type ParentType = 'booking' | 'weddingEvent';
 
+const newRequestId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
 function todayYmd() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -79,7 +81,7 @@ export default function AdminAssignWorkScreen() {
   const [eventId, setEventId] = useState(params.eventId || '');
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
-  const requestId = useRef(`${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
+  const requestId = useRef(newRequestId());
   const [projectSearch, setProjectSearch] = useState('');
   const [bookings, setBookings] = useState<{ id: string; label: string }[]>([]);
   const [weddings, setWeddings] = useState<{ id: string; label: string }[]>([]);
@@ -99,6 +101,28 @@ export default function AdminAssignWorkScreen() {
     if (params.weddingId) setWeddingId(String(params.weddingId));
     if (params.eventId) setEventId(String(params.eventId));
   }, [params.parentType, params.parentId, params.bookingId, params.weddingId, params.eventId]);
+
+  // The screen stays mounted in the tab navigator, so every visit (and every
+  // successful submit) starts a fresh form with a fresh idempotency key.
+  // Re-using the old key would make the server reject the next assignment.
+  const resetForm = useCallback(() => {
+    requestId.current = newRequestId();
+    setAssigneeUid('');
+    setCrewSearch('');
+    setTitle('');
+    setDescription('');
+    setWorkDate(todayYmd());
+    setShowDatePicker(false);
+    setProjectSearch('');
+    setParentType(params.parentType === 'weddingEvent' ? 'weddingEvent' : 'booking');
+    setParentId(String(params.parentId || params.bookingId || ''));
+    setWeddingId(String(params.weddingId || ''));
+    setEventId(String(params.eventId || ''));
+  }, [params.parentType, params.parentId, params.bookingId, params.weddingId, params.eventId]);
+
+  useFocusEffect(useCallback(() => {
+    if (!submittingRef.current) resetForm();
+  }, [resetForm]));
 
   const { data: crew = [], isLoading: loadingCrew, error: crewError, refetch: refetchCrew } = useQuery({
     queryKey: ['admin-crew-assign'],
@@ -214,8 +238,10 @@ export default function AdminAssignWorkScreen() {
           requestId: requestId.current,
         });
       }
+      resetForm();
       Alert.alert('Assigned', 'Work assignment created.', [
-        { text: 'OK', onPress: () => router.back() },
+        { text: 'Assign another', style: 'cancel' },
+        { text: 'Done', onPress: () => router.back() },
       ]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not assign work';
@@ -231,7 +257,7 @@ export default function AdminAssignWorkScreen() {
       <ScreenHeader title="Assign work" onBack={() => router.back()} />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           contentContainerStyle={styles.scroll}

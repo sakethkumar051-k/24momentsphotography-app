@@ -26,8 +26,8 @@ export default function StudioUpiDetails() {
       <Text style={styles.label}>Studio UPI ID</Text>
       <Text selectable style={styles.value}>{upiId}</Text>
       <Text style={styles.note}>
-        For your photography service booking. Contact the studio to confirm payment details.
-        Payment status updates after the studio confirms receipt.
+        For your photography service booking. Pay the studio directly by UPI or cash —
+        we&apos;ll mark it here once received.
       </Text>
     </View>
   );

@@ -1,6 +1,6 @@
 import ShootRequirements from '../../components/ui/ShootRequirements';
 import HelpCard from '../../components/ui/HelpCard';
-import { SHOOT_LABELS, validateRequirements, type ServiceRequirements } from '../../lib/shoot-catalogue';
+import { SHOOT_LABELS, requirementsSummary, validateRequirements, type ServiceRequirements } from '../../lib/shoot-catalogue';
 import React, { useState } from 'react';
 import {
   View,
@@ -15,6 +15,7 @@ import {
   Alert,
   TextInput,
   ImageBackground,
+  BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
@@ -34,6 +35,7 @@ import type { ServiceType } from '../../types';
 import { log } from '@/lib/log';
 
 const SERVICES = Object.keys(SHOOT_LABELS) as ServiceType[];
+const STEP_LABELS = ['Occasion', 'When', 'Where', 'Details', 'Review'];
 
 interface AnimatedGlassCardProps {
   delay: number;
@@ -68,7 +70,6 @@ export default function BookScreen() {
   const [eventTime, setEventTime] = useState<Date | null>(null);
   const [location, setLocation] = useState('');
   const [notes, setNotes] = useState('');
-  const [cameraCount, setCameraCount] = useState<number>(1);
 
   /** Android: native dialog. iOS: use modal + spinner (inline picker breaks layout in ScrollView). */
   const [datePickerVisible, setDatePickerVisible] = useState(false);
@@ -83,12 +84,25 @@ export default function BookScreen() {
     setNotes('');
     setServiceRequirements({});
     setCustomLabel('');
-    setCameraCount(1);
     setDatePickerVisible(false);
     setTimePickerVisible(false);
     setIosPickerOpen(null);
     setLoading(false);
   }, []);
+
+  // Android hardware back steps back through the form before leaving it.
+  useFocusEffect(
+    React.useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (step > 1 && !loading) {
+          setStep(step - 1);
+          return true;
+        }
+        return false;
+      });
+      return () => sub.remove();
+    }, [step, loading]),
+  );
 
   useFocusEffect(
     React.useCallback(() => {
@@ -127,7 +141,11 @@ export default function BookScreen() {
 
   const handleSubmit = async () => {
     if (loading) return;
-    if (!userDoc?.uid || !serviceType || !eventDate || !eventTime || !location) return;
+    if (!userDoc?.uid) {
+      Alert.alert('One moment', 'We are still loading your profile. Please try again in a few seconds.');
+      return;
+    }
+    if (!serviceType || !eventDate || !eventTime || !location) return;
     const dateCombined = bookingDateTime(eventDate, eventTime);
     if (!dateCombined) {
       Alert.alert('Choose a future time', 'The selected date and time has passed. Please choose another time.');
@@ -156,7 +174,11 @@ export default function BookScreen() {
         customerName: userDoc.name,
         customerPhone: userDoc.phone,
         serviceType,
-        cameraCount,
+        // Kept for older studio screens: derived from the requested crew.
+        cameraCount: Math.max(
+          1,
+          (serviceRequirements.photography ?? 0) + (serviceRequirements.videography ?? 0),
+        ),
         serviceRequirements: validateRequirements(serviceRequirements),
         customLabel: customLabel.trim() || null,
         eventDate: Timestamp.fromDate(dateCombined),
@@ -226,7 +248,11 @@ export default function BookScreen() {
 
   const renderProgress = () => {
     return (
-      <View style={styles.progressWrapper}>
+      <View
+        style={styles.progressWrapper}
+        accessible
+        accessibilityLabel={`Step ${step} of 5: ${STEP_LABELS[step - 1]}`}
+      >
         <GlassView intensity={40} style={styles.progressGlass}>
           <View style={styles.progressContainer}>
             {[1, 2, 3, 4, 5].map((i) => {
@@ -243,6 +269,17 @@ export default function BookScreen() {
                 </React.Fragment>
               );
             })}
+          </View>
+          <View style={styles.progressLabelRow}>
+            {STEP_LABELS.map((label, i) => (
+              <Text
+                key={label}
+                style={[styles.progressLabel, step >= i + 1 && { color: COLORS.accent }]}
+                numberOfLines={1}
+              >
+                {label}
+              </Text>
+            ))}
           </View>
         </GlassView>
       </View>
@@ -272,7 +309,9 @@ export default function BookScreen() {
                   // (bride/groom sides, several functions, wedding dashboard) —
                   // a quick single-event booking would bypass all of it.
                   if (type === 'wedding') {
-                    router.push('/(customer)/wedding-inquiry');
+                    // Replace so Back from the wedding flow (or its
+                    // confirmation) never lands on this half-filled form.
+                    router.replace('/(customer)/wedding-inquiry');
                     return;
                   }
                   setServiceType(type);
@@ -423,49 +462,6 @@ export default function BookScreen() {
 
   const renderStep4 = () => (
     <StaggerFadeIn duration={420} offsetY={16} style={styles.stepContent}>
-      <Text style={styles.stepHeader}>How many cameras?</Text>
-      <Text style={styles.stepSubtext}>
-        More cameras mean more angles on your big moments.
-      </Text>
-
-      <GlassView intensity={25} style={styles.cameraGroup}>
-        <View style={styles.cameraRow}>
-          {[1, 2, 3, 4, 5, 6].map((n) => {
-            const selected = cameraCount === n;
-            return (
-              <TouchableOpacity
-                key={n}
-                style={[
-                  styles.cameraChip,
-                  selected && styles.cameraChipSelected,
-                ]}
-                onPress={() => setCameraCount(n)}
-                activeOpacity={0.8}
-              >
-                <Ionicons
-                  name="videocam"
-                  size={14}
-                  color={selected ? '#0A0A0F' : COLORS.accent}
-                />
-                <Text
-                  style={[
-                    styles.cameraChipText,
-                    selected && styles.cameraChipTextSelected,
-                  ]}
-                >
-                  {n}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-        <Text style={styles.cameraHint}>
-          {cameraCount === 1
-            ? 'Single-camera coverage'
-            : `${cameraCount}-camera multi-angle coverage`}
-        </Text>
-      </GlassView>
-
       <Text style={styles.labelOutside}>SPECIAL REQUESTS (OPTIONAL)</Text>
       <GlassView intensity={25} style={styles.glassInputWrapper}>
         <TextInput
@@ -484,7 +480,7 @@ export default function BookScreen() {
       </GlassView>
 
       <GoldButton
-        title="Next Step"
+        title="Review"
         onPress={handleNext}
         style={styles.actionButton}
       />
@@ -503,8 +499,12 @@ export default function BookScreen() {
               </View>
             ) : null}
             <View style={{ marginLeft: 16 }}>
-              <Text style={styles.summaryTitle}>{serviceType && SERVICE_TYPE_LABELS[serviceType]}</Text>
-              <Text style={styles.summarySubtitle}>Full Photography Session</Text>
+              <Text style={styles.summaryTitle}>
+                {customLabel.trim() || (serviceType ? SHOOT_LABELS[serviceType] ?? SERVICE_TYPE_LABELS[serviceType] : '')}
+              </Text>
+              {!!customLabel.trim() && serviceType && (
+                <Text style={styles.summarySubtitle}>{SHOOT_LABELS[serviceType] ?? SERVICE_TYPE_LABELS[serviceType]}</Text>
+              )}
             </View>
           </View>
 
@@ -523,10 +523,8 @@ export default function BookScreen() {
           </View>
 
           <View style={styles.summaryRow}>
-            <Ionicons name="videocam-outline" size={20} color={COLORS.accent} />
-            <Text style={styles.summaryRowText}>
-              {cameraCount} {cameraCount === 1 ? 'camera' : 'cameras'}
-            </Text>
+            <Ionicons name="camera-outline" size={20} color={COLORS.accent} />
+            <Text style={styles.summaryRowText}>{requirementsSummary(serviceRequirements)}</Text>
           </View>
 
           <View style={styles.summaryRow}>
@@ -547,7 +545,7 @@ export default function BookScreen() {
         <GlassView intensity={20} style={styles.infoBox}>
           <Ionicons name="information-circle" size={20} color={COLORS.accent} />
           <Text style={styles.infoText}>
-            Our team will contact you within 2 hours to confirm your booking and assign a photographer.
+            We&apos;ll send your price within 24 hours. You only pay after accepting it.
           </Text>
         </GlassView>
       </View>
@@ -555,7 +553,7 @@ export default function BookScreen() {
       <GoldButton
         title="Submit Request"
         onPress={handleSubmit}
-        loading={loading}
+        loading={loading || !userDoc?.uid}
         style={styles.confirmButton}
       />
     </StaggerFadeIn>
@@ -575,7 +573,7 @@ export default function BookScreen() {
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
           <ScreenHeader
             title="Book a Session"
@@ -588,13 +586,32 @@ export default function BookScreen() {
           <ScrollView 
             contentContainerStyle={styles.scrollContent} 
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
           >
             {renderProgress()}
             
             {step === 1 && renderStep1()}
             {step === 2 && renderStep2()}
             {step === 3 && renderStep3()}
-            {step === 4 && <>{serviceType === 'other' && <TextInput accessibilityLabel="Other event name" placeholder="Name your special event" placeholderTextColor={COLORS.textSecondary} value={customLabel} onChangeText={setCustomLabel} maxLength={120} style={{color:COLORS.textPrimary,padding:16}}/>}<ShootRequirements type={serviceType ?? 'other'} value={serviceRequirements} onChange={setServiceRequirements}/><HelpCard context="Help me prepare a quotation for my shoot"/>{renderStep4()}</>}
+            {step === 4 && (
+              <>
+                <Text style={styles.stepHeader}>What would you like covered?</Text>
+                {serviceType === 'other' && (
+                  <TextInput
+                    accessibilityLabel="Other event name"
+                    placeholder="Name your special event"
+                    placeholderTextColor={COLORS.textSecondary}
+                    value={customLabel}
+                    onChangeText={setCustomLabel}
+                    maxLength={120}
+                    style={{ color: COLORS.textPrimary, padding: 16 }}
+                  />
+                )}
+                <ShootRequirements type={serviceType ?? 'other'} value={serviceRequirements} onChange={setServiceRequirements} />
+                {renderStep4()}
+                <HelpCard context="Help me prepare a quotation for my shoot" />
+              </>
+            )}
             {step === 5 && renderReview()}
             
           </ScrollView>
@@ -684,6 +701,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  progressLabelRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 6,
+    marginHorizontal: -22,
+  },
+  progressLabel: {
+    width: 64,
+    textAlign: 'center',
+    fontSize: 10,
+    fontFamily: FONTS.body,
+    color: '#8A8A9A',
   },
   progressDot: {
     width: 20,
@@ -852,53 +882,6 @@ const styles = StyleSheet.create({
   },
   textArea: {
     minHeight: 100,
-  },
-  cameraGroup: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    paddingVertical: 14,
-    paddingHorizontal: 12,
-    marginBottom: 20,
-  },
-  cameraRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 8,
-  },
-  cameraChip: {
-    width: '31.5%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-  },
-  cameraChipSelected: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
-  },
-  cameraChipText: {
-    fontSize: 14,
-    fontFamily: FONTS.bodyMedium,
-    color: COLORS.textPrimary,
-    minWidth: 12,
-    textAlign: 'center',
-  },
-  cameraChipTextSelected: {
-    color: '#0A0A0F',
-  },
-  cameraHint: {
-    marginTop: 10,
-    fontSize: 12,
-    fontFamily: FONTS.body,
-    color: '#8A8A9A',
   },
   summaryCardWrapper: {
     borderRadius: 20,

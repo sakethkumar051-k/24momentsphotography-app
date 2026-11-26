@@ -7,6 +7,7 @@ import {
   RefreshControl,
   ActivityIndicator,
   Linking,
+  Alert,
   TouchableOpacity,
   TextInput,
 } from 'react-native';
@@ -132,7 +133,7 @@ export default function AdminCrewScreen() {
                 {item.phone ? (
                   <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Call ${item.name || 'team member'}`}
                     style={styles.phoneRow}
-                    onPress={() => Linking.openURL(`tel:${item.phone}`)}
+                    onPress={() => { void Linking.openURL(`tel:${item.phone}`).catch(() => Alert.alert('Could not open phone', item.phone)); }}
                   >
                     <Ionicons name="call-outline" size={13} color={COLORS.accent} />
                     <Text style={styles.phone}>{item.phone}</Text>

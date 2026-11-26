@@ -84,9 +84,11 @@ export default function AdminHomeScreen() {
             limit(40),
           ),
         );
-        return snap.docs.map(
-          (d) => ({ id: d.id, ...d.data() } as BookingDocument),
-        );
+        return snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as BookingDocument))
+          // Cancelled or declined requests are not part of today's work.
+          .filter((b) => !['cancelled', 'declined'].includes(String(b.status)))
+          .sort((a, b) => (a.eventDate?.toMillis?.() ?? 0) - (b.eventDate?.toMillis?.() ?? 0));
       } catch (err) {
         log.warn('admin today bookings', err);
         throw err;
@@ -198,7 +200,7 @@ export default function AdminHomeScreen() {
               <LoadingSkeleton key={k} width="100%" height={88} borderRadius={14} />
             ))}
           </View>
-        ) : todayBookings.length === 0 ? (
+        ) : bookingsError ? null : todayBookings.length === 0 ? (
           <View style={{ marginBottom: 16 }}>
             <EmptyState
               title="No bookings today"
@@ -208,7 +210,7 @@ export default function AdminHomeScreen() {
           </View>
         ) : (
           todayBookings.map((b) => {
-            const d = b.eventDate?.toDate?.() ?? new Date();
+            const d = b.eventDate?.toDate?.() ?? null;
             return (
               <TouchableOpacity
                 key={b.id}
@@ -224,7 +226,7 @@ export default function AdminHomeScreen() {
                 </View>
                 <Text style={styles.cardMeta}>{b.customerName}</Text>
                 <Text style={styles.cardMeta}>
-                  {formatTime(d)} · {b.eventLocation}
+                  {d ? formatTime(d) : 'Time not set'} · {b.eventLocation}
                 </Text>
               </TouchableOpacity>
             );
@@ -240,7 +242,7 @@ export default function AdminHomeScreen() {
               <LoadingSkeleton key={k} width="100%" height={88} borderRadius={14} />
             ))}
           </View>
-        ) : todayEvents.length === 0 ? (
+        ) : eventsError ? null : todayEvents.length === 0 ? (
           <EmptyState
             title="No wedding events today"
             subtitle="Ceremony days on the calendar will appear here"
@@ -248,7 +250,7 @@ export default function AdminHomeScreen() {
           />
         ) : (
           todayEvents.map((ev) => {
-            const d = ev.eventDate?.toDate?.() ?? new Date();
+            const d = ev.eventDate?.toDate?.() ?? null;
             const label =
               ev.customLabel ||
               WEDDING_EVENT_LABELS[ev.eventType] ||
@@ -274,7 +276,7 @@ export default function AdminHomeScreen() {
                     : ev.customerName || 'Wedding'}
                 </Text>
                 <Text style={styles.cardMeta}>
-                  {formatDate(d)} · {ev.startTime || formatTime(d)}
+                  {d ? `${formatDate(d)} · ${ev.startTime || formatTime(d)}` : 'Date not set'}
                 </Text>
               </TouchableOpacity>
             );

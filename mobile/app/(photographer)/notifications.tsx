@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Platform, View, Text } from 'react-native';
+import { StyleSheet, View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import NotificationsList from '../../components/NotificationsList';
 import { COLORS, FONTS } from '../../constants';
@@ -22,7 +22,7 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'android' ? 40 : 20,
+    paddingTop: 20,
     paddingBottom: 16,
   },
   headerTitle: {

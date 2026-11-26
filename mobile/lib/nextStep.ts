@@ -165,8 +165,8 @@ export function bookingNextStep(
       return {
         key: 'advance_requested',
         eyebrow: 'STEP 2 · ADVANCE',
-        title: 'Pay your advance in cash at the studio',
-        body: 'Bring this amount in cash to confirm your shoot date. The studio will record it and unlock your booking.',
+        title: 'Pay your advance to the studio',
+        body: "Pay this amount to the studio directly by UPI or cash to confirm your shoot date. We'll mark it here once received.",
         action: 'pay_studio_cash',
         amountPaise: booking.advance?.amount ?? null,
         tone: 'gold',
@@ -176,14 +176,14 @@ export function bookingNextStep(
       key: 'advance_waiting',
       eyebrow: 'STEP 2 · ADVANCE',
       title: 'Advance amount coming',
-      body: 'You accepted the quotation. The studio will tell you how much cash to bring next.',
+      body: 'You accepted the quotation. The studio will tell you the advance amount next.',
       action: null,
       tone: 'calm',
     };
   }
 
   if (paymentCleared) {
-    // Fall through to lifecycle — cash has been recorded at the studio.
+    // Fall through to lifecycle — the studio has recorded the payment.
   } else if (!usesV2) {
     // ── Legacy flow (no quotation): direct balance payment ───────
     if (booking.paymentStatus === 'requested' || booking.paymentStatus === 'unpaid') {
@@ -191,8 +191,8 @@ export function bookingNextStep(
         return {
           key: 'balance_cash_due',
           eyebrow: 'PAYMENT',
-          title: 'Pay the studio in cash',
-          body: 'There is no online payment in the app. Please pay this amount in cash at the studio.',
+          title: 'Payment due to the studio',
+          body: "Pay the studio directly by UPI or cash — we'll mark it here once received.",
           action: 'pay_studio_cash',
           amountPaise: booking.price ?? null,
           tone: 'gold',
@@ -215,7 +215,7 @@ export function bookingNextStep(
         total > 1
           ? `Installment ${pendingInst.installmentNumber ?? ''} of ${total} is due`
           : 'An installment is due',
-      body: 'Please pay this amount in cash at the studio. There is no online payment in the app.',
+      body: "Pay the studio directly by UPI or cash — we'll mark it here once received.",
       action: 'pay_studio_cash',
       amountPaise: pendingInst.amount ?? null,
       installmentId: pendingInst.id,
@@ -229,7 +229,7 @@ export function bookingNextStep(
       key: 'balance_unpaid_legacy',
       eyebrow: 'PAYMENT',
       title: 'Awaiting amount from the studio',
-      body: 'The studio will tell you how much cash to bring. Nothing to pay in the app.',
+      body: "The studio will tell you the amount. We'll mark it here once received.",
       action: null,
       tone: 'calm',
     };
@@ -311,8 +311,8 @@ export function weddingNextStep(
         return {
           key: 'w_advance_requested',
           eyebrow: 'STEP 2 · BOOKING AMOUNT',
-          title: 'Pay the booking amount in cash at the studio',
-          body: 'Once the studio records this cash, your dates are locked and you can see every event.',
+          title: 'Pay the booking amount to the studio',
+          body: 'Pay the studio directly by UPI or cash. Once we mark it received, your dates are locked and you can see every event.',
           action: 'pay_studio_cash',
           amountPaise: wedding.advance?.amount ?? null,
           tone: 'gold',
@@ -322,7 +322,7 @@ export function weddingNextStep(
         key: 'w_advance_waiting',
         eyebrow: 'STEP 2 · BOOKING AMOUNT',
         title: 'We are preparing your booking amount',
-        body: 'You accepted the price. We will tell you how much cash to bring shortly.',
+        body: 'You accepted the price. We will tell you the booking amount shortly.',
         action: null,
         tone: 'calm',
       };
@@ -357,7 +357,7 @@ export function weddingNextStep(
         total > 1
           ? `Part payment ${pendingInst.installmentNumber ?? ''} of ${total} is due`
           : 'A part payment is due',
-      body: 'Please pay this amount in cash at the studio. There is no online payment in the app.',
+      body: "Pay the studio directly by UPI or cash — we'll mark it here once received.",
       action: 'pay_studio_cash',
       amountPaise: pendingInst.amount ?? null,
       installmentId: pendingInst.id,
@@ -401,4 +401,77 @@ export function nextStepUrgency(step: BookingNextStep): number {
     default:
       return step.tone === 'danger' ? 80 : 10;
   }
+}
+
+/** Customer-facing wedding status labels ("enquiry", not "inquiry"). */
+export function customerWeddingStatusLabel(status: WeddingDocument['status'], fallback?: string): string {
+  switch (status) {
+    case 'inquiry':
+      return 'Enquiry received';
+    case 'quotation_sent':
+      return 'Price ready';
+    case 'quotation_accepted':
+      return 'Price accepted';
+    case 'advance_pending':
+      return 'Booking amount due';
+    case 'active':
+      return 'Confirmed';
+    case 'completed':
+      return 'Photos in progress';
+    case 'delivered':
+      return 'Delivered';
+    case 'cancelled':
+      return 'Cancelled';
+    default:
+      return fallback ?? String(status);
+  }
+}
+
+export type PillTone = 'green' | 'gold' | 'warn' | 'dim' | 'red';
+
+/**
+ * Short list-pill wording for a booking, derived from the same
+ * {@link bookingNextStep} the detail screen shows, so the list and the
+ * booking never disagree about what is happening.
+ */
+export function bookingPill(
+  booking: BookingDocument,
+  formatAmount: (paise: number | null) => string,
+): { label: string; tone: PillTone } {
+  const step = bookingNextStep(booking, {
+    installments: [],
+    hasRated: !!booking.rating,
+    photosCount: 0,
+  });
+  switch (step.key) {
+    case 'cancelled':
+      return { label: 'Cancelled', tone: 'red' };
+    case 'declined':
+      return { label: 'Declined', tone: 'red' };
+    case 'quote_sent':
+      return { label: 'Price ready', tone: 'gold' };
+    case 'quote_rejected':
+      return { label: 'Revising price', tone: 'warn' };
+    case 'quote_draft':
+      return { label: 'Preparing price', tone: 'dim' };
+    case 'advance_requested':
+      return { label: `Advance due ${formatAmount(step.amountPaise ?? null)}`, tone: 'gold' };
+    case 'advance_waiting':
+      return { label: 'Advance amount coming', tone: 'dim' };
+    case 'balance_cash_due':
+      return { label: `Payment due ${formatAmount(step.amountPaise ?? null)}`, tone: 'gold' };
+    case 'balance_unpaid_legacy':
+      return { label: 'Awaiting amount', tone: 'dim' };
+    case 'photos_ready_rate':
+      return { label: 'Photos ready', tone: 'green' };
+    case 'all_done':
+      return { label: 'Delivered', tone: 'green' };
+    default:
+      break;
+  }
+  if (booking.status === 'in_progress') return { label: 'Live', tone: 'green' };
+  if (booking.status === 'completed') return { label: 'Photos in progress', tone: 'green' };
+  if (booking.status === 'delivered') return { label: 'Delivered', tone: 'green' };
+  if (booking.status === 'pending') return { label: 'Enquiry sent', tone: 'dim' };
+  return { label: 'Confirmed', tone: 'gold' };
 }

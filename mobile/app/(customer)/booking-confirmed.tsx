@@ -147,7 +147,7 @@ export default function BookingConfirmedScreen() {
 
             <StaggerFadeIn delay={400} duration={500} offsetY={12}>
               <Text style={styles.subtitle}>
-                The studio is reviewing your date. Your quotation and the next steps will appear here.
+                We'll send your price within 24 hours. You can follow every step from this booking.
               </Text>
             </StaggerFadeIn>
           </View>
@@ -168,7 +168,7 @@ export default function BookingConfirmedScreen() {
             </View>
 
             <View style={styles.infoPill}>
-              <Text style={styles.infoPillText}>Enquiry submitted · awaiting studio confirmation</Text>
+              <Text style={styles.infoPillText}>Enquiry submitted · price within 24 hours</Text>
             </View>
           </StaggerFadeIn>
 
@@ -209,8 +209,12 @@ export default function BookingConfirmedScreen() {
 
         <View style={styles.bottomButtons}>
           <GoldButton
-            title="View My Bookings"
-            onPress={() => router.replace('/(customer)/bookings')}
+            title={params.bookingId ? 'Open this booking' : 'View my bookings'}
+            onPress={() =>
+              params.bookingId
+                ? router.replace(`/(customer)/booking/${params.bookingId}` as never)
+                : router.replace('/(customer)/bookings')
+            }
           />
           <OutlineButton
             title="Back to Home"

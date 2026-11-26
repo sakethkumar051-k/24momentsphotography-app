@@ -3,6 +3,36 @@ import { log } from './log';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 
+const OFFLINE_MESSAGE =
+  'Could not reach the studio. Check your internet connection and try again.';
+const GENERIC_MESSAGE =
+  'Something went wrong on our side. Please try again in a moment.';
+
+/**
+ * Server messages written for people (e.g. "This quotation has changed") are
+ * shown as-is; raw technical ones (status codes, auth jargon, config hints)
+ * are replaced with plain customer copy.
+ */
+export function friendlyErrorMessage(status: number, raw: string | undefined): string {
+  const message = (raw ?? '').trim();
+  const technical =
+    !message ||
+    /^HTTP \d+/i.test(message) ||
+    /^(forbidden|unauthori[sz]ed|unauthenticated|permission[- ]denied|internal(?: server)? error|bad request|not found|failed-precondition|invalid[- ]argument)\.?$/i.test(message) ||
+    /EXPO_PUBLIC|firebase|firestore|token|stack|TypeError|undefined|null|ECONN|fetch/i.test(message);
+  if (!technical) return message;
+  if (status === 401 || /unauthenticated|unauthori[sz]ed|token/i.test(message)) {
+    return 'Your session has expired. Please sign out and sign in again.';
+  }
+  if (status === 403 || /forbidden|permission/i.test(message)) {
+    return 'You do not have access to this. If you think this is a mistake, contact the studio.';
+  }
+  if (status === 404) return OFFLINE_MESSAGE;
+  if (status === 409) return 'This was just updated. Pull down to refresh and try again.';
+  if (status === 429) return 'Too many attempts. Please wait a minute and try again.';
+  return GENERIC_MESSAGE;
+}
+
 /**
  * Calls our Spark-friendly Next.js API at /api/fn/{name} with a Bearer ID
  * token so the admin server can verify the caller. Drop-in replacement for
@@ -21,9 +51,11 @@ export async function callFn<TOutput = unknown, TInput = unknown>(
 ): Promise<TOutput> {
   const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
   if (!baseUrl) {
-    throw new Error(
-      'EXPO_PUBLIC_API_BASE_URL is not configured. Set it in mobile/.env (e.g. http://<laptop-LAN-IP>:3000) and restart Expo with `npx expo start -c`.',
+    // Developer hint goes to the log; customers get plain copy.
+    log.warn(
+      'EXPO_PUBLIC_API_BASE_URL is not configured. Set it in mobile/.env and restart Expo with `npx expo start -c`.',
     );
+    throw new Error(OFFLINE_MESSAGE);
   }
   const url = `${baseUrl.replace(/\/$/, '')}/api/fn/${encodeURIComponent(name)}`;
 
@@ -64,15 +96,13 @@ export async function callFn<TOutput = unknown, TInput = unknown>(
     const message =
       err instanceof Error ? err.message : 'Network request failed';
     log.warn('callFn network error', { message, url });
-    throw new Error(
-      'Could not reach the studio. Check your internet connection and try again.',
-    );
+    throw new Error(OFFLINE_MESSAGE);
   }
   clearTimeout(timer);
 
   if (!res.ok) {
     const contentType = res.headers.get('content-type') ?? '';
-    let message = `HTTP ${res.status}`;
+    let message: string | undefined;
     if (contentType.includes('application/json')) {
       try {
         const data = await res.json();
@@ -89,11 +119,11 @@ export async function callFn<TOutput = unknown, TInput = unknown>(
         /<!DOCTYPE html/i.test(body)
       ) {
         log.warn('callFn HTML/404', { status: res.status, url });
-        message =
-          'Could not reach the studio. Check your internet connection and try again.';
+        message = OFFLINE_MESSAGE;
       }
     }
-    throw new Error(message);
+    if (message !== OFFLINE_MESSAGE) log.warn('callFn failed', { status: res.status, message, name });
+    throw new Error(message === OFFLINE_MESSAGE ? message : friendlyErrorMessage(res.status, message));
   }
   return res.json() as Promise<TOutput>;
 }

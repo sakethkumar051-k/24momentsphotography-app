@@ -9,7 +9,11 @@ import {
   Alert,
   TextInput,
   Linking,
+  Modal,
+  KeyboardAvoidingView,
+  ActivityIndicator,
 } from 'react-native';
+import Constants from 'expo-constants';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { StaggerFadeIn } from '../../components/auth/AuthEntrance';
@@ -18,7 +22,12 @@ import {
   updateDoc,
   serverTimestamp,
 } from 'firebase/firestore';
-import { sendPasswordResetEmail } from 'firebase/auth';
+import {
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  sendPasswordResetEmail,
+  signOut,
+} from 'firebase/auth';
 import { Ionicons } from '@expo/vector-icons';
 
 import { auth, db } from '../../lib/firebase';
@@ -47,6 +56,12 @@ export default function ProfileScreen() {
   const [name, setName] = useState(userDoc?.name || '');
   const [phone, setPhone] = useState(userDoc?.phone || '');
   const [saving, setSaving] = useState(false);
+  const [deleteVisible, setDeleteVisible] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
 
   const wedding = data?.activeWedding?.wedding ?? data?.weddings[0]?.wedding ?? null;
 
@@ -122,16 +137,121 @@ export default function ProfileScreen() {
     ]);
   };
 
-  const handleDeleteAccount = () => {
+  const openWebDeletion = () => {
     Linking.openURL(LEGAL_URLS.deleteAccount).catch(() =>
       Alert.alert('Could not open account deletion', 'Please try again, or open the studio privacy page in your browser.'),
     );
   };
 
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete your account?',
+      'This permanently deletes your login and profile. You will no longer see your bookings, weddings, photos or messages in the app. Payment records the studio must keep by law stay with the studio. This cannot be undone.',
+      [
+        { text: 'Keep my account', style: 'cancel' },
+        {
+          text: 'Continue',
+          style: 'destructive',
+          onPress: () => {
+            setDeletePassword('');
+            setDeleteConfirm('');
+            setDeleteError(null);
+            setDeleteVisible(true);
+          },
+        },
+      ],
+    );
+  };
+
+  const closeDelete = () => {
+    if (deleting) return;
+    setDeleteVisible(false);
+    setDeletePassword('');
+    setDeleteConfirm('');
+    setDeleteError(null);
+  };
+
+  const confirmDeleteAccount = async () => {
+    if (deleting) return;
+    const current = auth.currentUser;
+    const email = current?.email || userDoc?.email;
+    if (!current || !email) {
+      setDeleteError('Please sign in again, then try deleting your account.');
+      return;
+    }
+    if (deleteConfirm.trim().toUpperCase() !== 'DELETE') {
+      setDeleteError('Type DELETE to confirm.');
+      return;
+    }
+    if (!deletePassword) {
+      setDeleteError('Enter your password to confirm it is you.');
+      return;
+    }
+    const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
+    if (!baseUrl) {
+      setDeleteError('Account deletion is not available right now. Use the website option below.');
+      return;
+    }
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      // The server only accepts a sign-in from the last few minutes.
+      try {
+        await reauthenticateWithCredential(
+          current,
+          EmailAuthProvider.credential(email, deletePassword),
+        );
+      } catch (err) {
+        const code = (err as { code?: string })?.code ?? '';
+        setDeleteError(
+          /wrong-password|invalid-credential|invalid-login/.test(code)
+            ? 'That password is not right. Try again, or reset it from this page.'
+            : /too-many-requests/.test(code)
+              ? 'Too many attempts. Please wait a few minutes and try again.'
+              : 'Could not confirm your password. Check your connection and try again.',
+        );
+        return;
+      }
+      const token = await current.getIdToken(true);
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+      if (/ngrok/i.test(baseUrl)) headers['ngrok-skip-browser-warning'] = '1';
+      const res = await fetch(`${baseUrl.replace(/\/$/, '')}/api/account/delete`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ confirmation: 'DELETE' }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setDeleteError(
+          typeof data?.error === 'string' && data.error
+            ? data.error
+            : 'Deletion did not finish. Please try again, or use the website option below.',
+        );
+        return;
+      }
+      setDeleteVisible(false);
+      try {
+        await signOut(auth);
+      } catch (e) {
+        log.info('sign out after deletion', e);
+      }
+      router.replace('/(auth)/login');
+      Alert.alert('Account deleted', 'Your account has been deleted.');
+    } catch (e) {
+      log.warn('account deletion failed', e);
+      setDeleteError('Could not reach the studio. Check your internet connection and try again.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handleNotificationsPress = () => {
     Alert.alert(
       'Notifications',
-      'We message you when a price is ready, cash is due, or photos are ready. Turn these on or off in phone settings.',
+      'We message you when a price is ready, a payment is due, or photos are ready. Turn these on or off in phone settings.',
       [
         { text: 'Close', style: 'cancel' },
         {
@@ -282,7 +402,7 @@ export default function ProfileScreen() {
             />
             <View style={[styles.menuRow, { borderBottomWidth: 0 }]}>
               <Text style={styles.menuLabel}>App version</Text>
-              <Text style={styles.version}>1.0.0</Text>
+              <Text style={styles.version}>{appVersion}</Text>
             </View>
           </View>
 
@@ -305,6 +425,88 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </ScrollView>
       </StaggerFadeIn>
+
+      <Modal
+        visible={deleteVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={closeDelete}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <ScrollView
+            style={styles.modalSheet}
+            contentContainerStyle={{ padding: 20 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text style={styles.cardTitle}>Delete your account</Text>
+            <Text style={styles.modalBody}>
+              Your login and profile are removed permanently, and you lose access to
+              your bookings, weddings, photos and messages in this app. This cannot be
+              undone.
+            </Text>
+            <Text style={styles.modalLabel}>Your password</Text>
+            <TextInput
+              style={styles.modalInput}
+              value={deletePassword}
+              onChangeText={setDeletePassword}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="password"
+              editable={!deleting}
+              accessibilityLabel="Your password"
+              placeholder="Password"
+              placeholderTextColor={COLORS.textTertiary}
+            />
+            <Text style={styles.modalLabel}>Type DELETE to confirm</Text>
+            <TextInput
+              style={styles.modalInput}
+              value={deleteConfirm}
+              onChangeText={setDeleteConfirm}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              editable={!deleting}
+              accessibilityLabel="Type DELETE to confirm"
+              placeholder="DELETE"
+              placeholderTextColor={COLORS.textTertiary}
+            />
+            {!!deleteError && <Text style={styles.modalError}>{deleteError}</Text>}
+            <TouchableOpacity
+              onPress={confirmDeleteAccount}
+              disabled={deleting}
+              style={[styles.signOut, styles.modalDanger]}
+              accessibilityRole="button"
+              accessibilityLabel="Delete my account permanently"
+              accessibilityState={{ disabled: deleting, busy: deleting }}
+            >
+              {deleting ? (
+                <ActivityIndicator color={COLORS.error} />
+              ) : (
+                <Text style={styles.signOutText}>Delete permanently</Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={closeDelete}
+              disabled={deleting}
+              style={styles.deleteRow}
+              accessibilityRole="button"
+            >
+              <Text style={styles.cancelLabel}>Keep my account</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={openWebDeletion}
+              disabled={deleting}
+              style={styles.deleteRow}
+              accessibilityRole="link"
+            >
+              <Text style={styles.deleteText}>Having trouble? Delete on the website instead</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -578,6 +780,51 @@ const styles = StyleSheet.create({
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  modalSheet: {
+    flexGrow: 0,
+    backgroundColor: COLORS.bgCard,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+  },
+  modalBody: {
+    marginTop: 6,
+    fontFamily: FONTS.body,
+    fontSize: TYPE.body,
+    lineHeight: 21,
+    color: COLORS.textSecondary,
+  },
+  modalLabel: {
+    marginTop: 16,
+    marginBottom: 6,
+    fontFamily: FONTS.bodyMedium,
+    fontSize: TYPE.caption,
+    color: COLORS.textSecondary,
+  },
+  modalInput: {
+    minHeight: TAP_MIN,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    color: COLORS.textPrimary,
+    fontFamily: FONTS.body,
+    fontSize: TYPE.body,
+  },
+  modalError: {
+    marginTop: 12,
+    color: COLORS.error,
+    fontFamily: FONTS.body,
+    fontSize: TYPE.caption,
+  },
+  modalDanger: {
+    marginHorizontal: 0,
+    marginTop: 20,
   },
   deleteText: {
     fontSize: TYPE.caption,

@@ -186,7 +186,7 @@ export default function AdminScheduleScreen() {
             </View>
           ) : null}
 
-          {byDay.map(([key, dayItems]) => {
+          {!error && byDay.map(([key, dayItems]) => {
             const labelDate = new Date(`${key}T12:00:00`);
             return (
               <View key={key} style={styles.dayBlock}>

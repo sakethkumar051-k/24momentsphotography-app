@@ -13,7 +13,7 @@ test('album selection survives a delivery snapshot while the customer is editing
   const screen=screenHarness('../components/EventDeliveriesView.tsx',{'firebase/firestore':db,'../lib/callFn':{callFn:async(_,value)=>{payload=value;}}});
   screen.render({parentId:'w__e',weddingId:'w'});db.listeners[0].next(snapshot(delivery()));screen.render({parentId:'w__e',weddingId:'w'});
   screen.find(n=>n.type==='TouchableOpacity')[0].props.onPress();screen.render({parentId:'w__e',weddingId:'w'});
-  screen.find(n=>n.type==='TouchableOpacity')[1].props.onPress();screen.render({parentId:'w__e',weddingId:'w'});
+  screen.find(n=>typeof n.props?.onToggle==='function')[0].props.onToggle('b.jpg');screen.render({parentId:'w__e',weddingId:'w'});
   db.listeners[0].next(snapshot({...delivery(),notes:'Studio updated delivery'}));screen.render({parentId:'w__e',weddingId:'w'});
   const submit=screen.find(n=>n.type==='TouchableOpacity' && n.props?.disabled!==undefined).at(-1);
   await submit.props.onPress();

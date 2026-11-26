@@ -12,6 +12,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Linking,
+  AppState,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -47,7 +48,14 @@ import {
 } from '../../../constants';
 import type { BookingDocument, MessageDocument } from '../../../types';
 import { log } from '@/lib/log';
-import { parseWorkHours } from '../../../lib/workflow';
+import { crewStageOptions, parseWorkHours } from '../../../lib/workflow';
+import {
+  LOCATION_OFF_NOTICE,
+  confirmStartWithActiveWork,
+  findOtherActiveWork,
+  openAppSettings,
+  requestWorkLocation,
+} from '../../../lib/crew-work-guard';
 
 export default function JobDetailScreen() {
   const rawId = useLocalSearchParams<{ id?: string | string[] }>().id;
@@ -74,6 +82,7 @@ export default function JobDetailScreen() {
   const [sendingMessage, setSendingMessage] = useState(false);
   
   const [workLogId, setWorkLogId] = useState<string | null>(null);
+  const [locationOff, setLocationOff] = useState(false);
   const gpsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
 
@@ -149,11 +158,23 @@ export default function JobDetailScreen() {
         if (!cancelled) { setWorkLogId(null); setShowWorkModal(false); }
         return;
       }
-      if (booking.status !== 'in_progress' || (storedLogId && storedBookingId !== id)) return;
-      const recovered = storedLogId || (await callFn<{ workLogId: string }>('updateBooking', { bookingId: booking.id, updates: { status: 'in_progress' } })).workLogId;
+      if (booking.status !== 'in_progress') return;
+      // Another job's pointer only blocks recovery while that job is really running.
+      const otherActive = storedLogId && storedBookingId !== id
+        ? await findOtherActiveWork(id!, userDoc.uid)
+        : null;
+      if (otherActive || cancelled) return;
+      const ownLogId = storedBookingId === id ? storedLogId : null;
+      const recovered = ownLogId || (await callFn<{ workLogId: string }>('updateBooking', { bookingId: booking.id, updates: { status: 'in_progress' } })).workLogId;
       if (!recovered || cancelled) return;
       await AsyncStorage.multiSet([[ASYNC_STORAGE_KEYS.activeWorkLogId, recovered], [ASYNC_STORAGE_KEYS.activeBookingId, booking.id]]);
-      if (!cancelled) { setWorkLogId(recovered); startGpsTracking(recovered); }
+      if (cancelled) return;
+      setWorkLogId(recovered);
+      const permission = await Location.getForegroundPermissionsAsync().catch(() => null);
+      if (cancelled) return;
+      const granted = permission?.status === 'granted';
+      setLocationOff(!granted);
+      if (granted) startGpsTracking(recovered);
     })().catch(error => { if (!cancelled) { log.warn('Could not restore work session', error); setSessionError(true); } });
     return () => { cancelled = true; stopGpsTracking(); };
   }, [id, booking?.status, booking?.assignedPhotographerId, userDoc?.uid, retry]);
@@ -197,30 +218,37 @@ export default function JobDetailScreen() {
     [stopGpsTracking],
   );
 
+  // Coming back from Settings with location now allowed resumes arrival tracking.
+  useEffect(() => {
+    if (!locationOff || !workLogId) return;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') return;
+      void Location.getForegroundPermissionsAsync().then((permission) => {
+        if (permission.status !== 'granted') return;
+        setLocationOff(false);
+        startGpsTracking(workLogId);
+      }).catch(() => {});
+    });
+    return () => sub.remove();
+  }, [locationOff, workLogId, startGpsTracking]);
+
   const handleStartJob = async () => {
     if (!booking || !userDoc || actionBusy.current) return;
     actionBusy.current = true;
     setActionLoading(true);
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Location Required', 'Location permission is needed to start the job.');
-        setActionLoading(false);
-        return;
-      }
       // The active-log keys are singletons — starting a second job would
-      // overwrite this one's pointer and orphan its work log forever.
-      const existingLogId = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.activeWorkLogId);
-      const existingBookingId = await AsyncStorage.getItem(ASYNC_STORAGE_KEYS.activeBookingId);
-      if (existingLogId && existingBookingId !== booking.id) {
-        Alert.alert('Active Job In Progress', 'Complete your active job before starting this one.');
-        return;
-      }
+      // overwrite this one's pointer. Stale pointers are cleared automatically.
+      const otherActive = await findOtherActiveWork(booking.id, userDoc.uid);
+      if (otherActive && !(await confirmStartWithActiveWork(otherActive, href => router.push(href as never)))) return;
+      // Location confirms arrival but never blocks the shoot from starting.
+      const granted = await requestWorkLocation();
       const result = await callFn<{ workLogId: string }>('updateBooking', { bookingId: booking.id, updates: { status: 'in_progress' } });
       if (!result.workLogId) throw new Error('No work session returned');
       await AsyncStorage.multiSet([[ASYNC_STORAGE_KEYS.activeWorkLogId, result.workLogId], [ASYNC_STORAGE_KEYS.activeBookingId, booking.id]]);
       setWorkLogId(result.workLogId);
-      startGpsTracking(result.workLogId);
+      setLocationOff(!granted);
+      if (granted) startGpsTracking(result.workLogId);
     } catch {
       Alert.alert('Error', 'Failed to start the job.');
     } finally {
@@ -261,7 +289,7 @@ export default function JobDetailScreen() {
       setHoursWorked('0.0');
       setWorkNotes('');
     } catch {
-      if (workLogId) startGpsTracking(workLogId);
+      if (workLogId && !locationOff) startGpsTracking(workLogId);
       Alert.alert('Error', 'Failed to submit work hours.');
     } finally {
       actionBusy.current = false;
@@ -323,14 +351,24 @@ export default function JobDetailScreen() {
     </SafeAreaView>
   );
 
-  const eventDate = booking.eventDate?.toDate?.() ?? new Date();
+  const eventDate = booking.eventDate?.toDate?.() ?? null;
+  const stageOptions = crewStageOptions(booking.status);
 
   return (
     <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScreenHeader title="Job Details" onBack={() => router.back()} />
 
-        {workLogId && booking.status === 'in_progress' && (
+        {workLogId && booking.status === 'in_progress' && locationOff && (
+          <View style={styles.locationOffBanner}>
+            <Ionicons name="location-outline" size={14} color="#F59E0B" />
+            <Text style={styles.locationOffText}>{LOCATION_OFF_NOTICE}</Text>
+            <TouchableOpacity onPress={openAppSettings} accessibilityRole="button" hitSlop={8}>
+              <Text style={styles.locationOffLink}>Open Settings</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {workLogId && booking.status === 'in_progress' && !locationOff && (
           <View style={styles.gpsBanner}>
             <Ionicons name="navigate" size={12} color="#10B981" />
             <Text style={styles.gpsBannerText}>
@@ -356,16 +394,18 @@ export default function JobDetailScreen() {
                  <Text style={styles.infoLabel}>CUSTOMER</Text>
                  <Text style={styles.infoValue}>{booking.customerName}</Text>
                </View>
-               <TouchableOpacity onPress={() => { void Linking.openURL(`tel:${booking.customerPhone}`).catch(() => Alert.alert('Could not open phone', booking.customerPhone)); }} style={styles.callCircle}>
-                 <Ionicons name="call" size={18} color="#10B981" />
-               </TouchableOpacity>
+               {booking.customerPhone ? (
+                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Call ${booking.customerName}`} onPress={() => { void Linking.openURL(`tel:${booking.customerPhone}`).catch(() => Alert.alert('Could not open phone', booking.customerPhone)); }} style={styles.callCircle}>
+                   <Ionicons name="call" size={18} color="#10B981" />
+                 </TouchableOpacity>
+               ) : null}
             </View>
             
             <View style={styles.infoRow}>
                <Ionicons name="calendar-outline" size={18} color={COLORS.accent} />
                <View style={styles.infoContent}>
                  <Text style={styles.infoLabel}>DATE & TIME</Text>
-                 <Text style={styles.infoValue}>{formatDate(eventDate)} at {formatTime(eventDate)}</Text>
+                 <Text style={styles.infoValue}>{eventDate ? `${formatDate(eventDate)} at ${formatTime(eventDate)}` : 'Date not set'}</Text>
                </View>
             </View>
 
@@ -385,15 +425,8 @@ export default function JobDetailScreen() {
             ) : null}
           </View>
 
-          <View style={{ marginBottom: 16 }}>
-            <ProgressStageControl
-              progress={booking.progress}
-              target={{ kind: 'booking', bookingId: booking.id }}
-            />
-          </View>
-
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Status Actions</Text>
+            <Text style={styles.sectionTitle}>What to do next</Text>
             {booking.status === 'confirmed' && (
               <GoldButton 
                 title="Start Job" 
@@ -416,10 +449,26 @@ export default function JobDetailScreen() {
             {(booking.status === 'completed' || booking.status === 'delivered') && (
               <View style={styles.completedNotice}>
                 <Ionicons name="checkmark-circle" size={24} color="#10B981" />
-                <Text style={styles.completedNoticeText}>Job Completed Logged</Text>
+                <Text style={styles.completedNoticeText}>Job completed and hours logged</Text>
               </View>
             )}
+            {booking.status === 'pending' && (
+              <Text style={styles.emptyChat}>The studio hasn’t confirmed this booking yet.</Text>
+            )}
           </View>
+
+          {stageOptions.length > 0 && (
+            <View style={{ marginBottom: 16 }}>
+              <ProgressStageControl
+                progress={booking.progress}
+                target={{ kind: 'booking', bookingId: booking.id }}
+                allowedStages={stageOptions}
+                hint={booking.status === 'completed'
+                  ? 'Record the data hand-off here. Editing and delivery are updated by the studio.'
+                  : 'Use “Complete Job” when the shoot is finished so your hours are logged.'}
+              />
+            </View>
+          )}
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Studio Chat</Text>
@@ -428,7 +477,7 @@ export default function JobDetailScreen() {
                 <Text style={styles.emptyChat}>No messages yet.</Text>
               ) : (
                 messages.map((msg) => {
-                  const isMe = msg.senderRole === 'photographer';
+                  const isMe = !!userDoc?.uid && msg.senderId === userDoc.uid;
                   return (
                     <View key={msg.id} style={[styles.chatBubble, isMe ? styles.myBubble : styles.adminBubble]}>
                       <Text style={[styles.chatText, isMe ? { color: COLORS.accent } : { color: '#FFF' }]}>{msg.text}</Text>
@@ -546,6 +595,22 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   gpsBannerText: { color: '#10B981', fontSize: 11, fontFamily: FONTS.bodyMedium },
+  locationOffBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginHorizontal: 20,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: 'rgba(245,158,11,0.10)',
+    borderColor: 'rgba(245,158,11,0.30)',
+    borderWidth: 1,
+    borderRadius: 8,
+  },
+  locationOffText: { color: '#F59E0B', fontSize: 12, fontFamily: FONTS.bodyMedium, flex: 1, minWidth: 180 },
+  locationOffLink: { color: COLORS.accent, fontSize: 12, fontFamily: FONTS.bodySemiBold, textDecorationLine: 'underline' },
   completedNotice: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(16,185,129,0.1)', padding: 16, borderRadius: 12, gap: 12 },
   completedNoticeText: { fontSize: 15, fontFamily: FONTS.headingMedium, color: '#10B981' },
   chatArea: { marginBottom: 16, minHeight: 120 },
