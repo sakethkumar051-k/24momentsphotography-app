@@ -24,8 +24,11 @@ const link = 'text-[#C9A84C] underline underline-offset-2';
 
 export default async function HelpPage() {
   const c = await studioContact();
-  const phone = c.phone?.trim();
-  const whatsapp = (c.whatsapp || c.phone || '').replace(/[^\d]/g, '');
+  // Fallback is the studio support line, so the store support page always has a real contact.
+  const SUPPORT_PHONE = '+91 95026 00137';
+  const placeholder = (v?: string) => !v?.trim() || v.replace(/\D/g, '').endsWith('9876543210');
+  const phone = placeholder(c.phone) ? SUPPORT_PHONE : c.phone!.trim();
+  const whatsapp = (placeholder(c.whatsapp) ? phone : c.whatsapp!).replace(/[^\d]/g, '');
   const email = c.email?.trim();
 
   return (
