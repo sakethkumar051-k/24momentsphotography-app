@@ -23,7 +23,7 @@ import {
   addDoc,
   serverTimestamp,
 } from 'firebase/firestore';
-import { callFn } from '../../lib/callFn';
+import { callFn, userErrorMessage } from '../../lib/callFn';
 import { Ionicons } from '@expo/vector-icons';
 
 import { db } from '../../lib/firebase';
@@ -131,7 +131,7 @@ export default function AssignmentsScreen() {
       });
       return true;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not update';
+      const msg = userErrorMessage(err, 'Could not update');
       Alert.alert('Error', msg);
       return false;
     } finally {
@@ -487,7 +487,7 @@ function WorkLogModal({
       Alert.alert('Logged', 'Your work log has been recorded.');
       onClose();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not log work';
+      const msg = userErrorMessage(err, 'Could not log work');
       Alert.alert('Error', msg);
     } finally {
       submittingRef.current = false;

@@ -499,6 +499,9 @@ service cloud.firestore {
           || (effectiveRole() == 'customer' && legacyInitialEvent(request.resource.data, weddingId))
         );
 
+        // Optional fields are compared with get(..., null): older or admin-created
+        // functions may not have every field yet, and a missing field must not
+        // block a crew member from starting work.
         // Team members can bump status (start/complete) and advance the
         // tracking lifecycles on their own events — nothing else. Schedule,
         // roster, pricing, and delivery flags stay admin-only.
@@ -513,20 +516,20 @@ service cloud.firestore {
               || request.auth.uid in resource.data.groomSide.photographerIds
               || request.auth.uid in resource.data.groomSide.videographerIds
             )
-            && request.resource.data.weddingId == resource.data.weddingId
-            && request.resource.data.eventType == resource.data.eventType
+            && request.resource.data.get('weddingId', null) == resource.data.get('weddingId', null)
+            && request.resource.data.get('eventType', null) == resource.data.get('eventType', null)
             && ((!('customLabel' in request.resource.data) && !('customLabel' in resource.data)) || request.resource.data.customLabel == resource.data.customLabel)
-            && request.resource.data.eventDate == resource.data.eventDate
-            && request.resource.data.startTime == resource.data.startTime
-            && request.resource.data.endTime == resource.data.endTime
-            && request.resource.data.location == resource.data.location
+            && request.resource.data.get('eventDate', null) == resource.data.get('eventDate', null)
+            && request.resource.data.get('startTime', null) == resource.data.get('startTime', null)
+            && request.resource.data.get('endTime', null) == resource.data.get('endTime', null)
+            && request.resource.data.get('location', null) == resource.data.get('location', null)
             && ((!('locationCoords' in request.resource.data) && !('locationCoords' in resource.data)) || request.resource.data.locationCoords == resource.data.locationCoords)
-            && request.resource.data.photosDelivered == resource.data.photosDelivered
-            && request.resource.data.videosDelivered == resource.data.videosDelivered
-            && request.resource.data.notes == resource.data.notes
-            && request.resource.data.brideSide == resource.data.brideSide
-            && request.resource.data.groomSide == resource.data.groomSide
-            && request.resource.data.quotedPrice == resource.data.quotedPrice
+            && request.resource.data.get('photosDelivered', null) == resource.data.get('photosDelivered', null)
+            && request.resource.data.get('videosDelivered', null) == resource.data.get('videosDelivered', null)
+            && request.resource.data.get('notes', null) == resource.data.get('notes', null)
+            && request.resource.data.get('brideSide', null) == resource.data.get('brideSide', null)
+            && request.resource.data.get('groomSide', null) == resource.data.get('groomSide', null)
+            && request.resource.data.get('quotedPrice', null) == resource.data.get('quotedPrice', null)
             && request.resource.data.get('serviceRequirements', {}) == resource.data.get('serviceRequirements', {})
             && request.resource.data.get('coverageSide', null) == resource.data.get('coverageSide', null)
             // Denormalized customer identity is admin-owned; crew writes must

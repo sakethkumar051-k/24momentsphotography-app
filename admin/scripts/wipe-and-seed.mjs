@@ -126,7 +126,13 @@ const auth = getAuth();
 
 
 
-const PASSWORD = 'Test1234!';
+// Sample accounts on a real project must never share the public demo
+// password that is written in this repository.
+const PASSWORD = process.env.SEED_PASSWORD?.trim() || (PROJECT_ID?.startsWith('demo-') ? 'Test1234!' : '');
+if (!PASSWORD || (!PROJECT_ID?.startsWith('demo-') && PASSWORD === 'Test1234!')) {
+  console.error('Set a private SEED_PASSWORD (not the public demo password) to seed a real Firebase project.');
+  process.exit(1);
+}
 const now = new Date();
 
 function noon(offsetDays, hour = 12, minute = 0) {
@@ -848,16 +854,21 @@ async function seed() {
   }
 
   console.log('\n=== 8 BIRTHDAY / CASUAL BOOKINGS ===');
+  // Only service types the apps understand, so every sample shows a real name.
   const serviceTypes = [
-    'birthday',
-    'birthday',
-    'birthday',
-    'baby_shoot',
-    'pre_wedding',
+    'birthday_shoot',
+    'birthday_pre_shoot',
+    'birthday_shoot',
+    'newborn',
+    'portrait',
     'corporate',
-    'birthday',
-    'other',
+    'maternity',
+    'cradle_shoot',
   ];
+  const SERVICE_NAMES = {
+    birthday_shoot: 'Birthday shoot', birthday_pre_shoot: 'Birthday pre-shoot', newborn: 'Newborn shoot',
+    portrait: 'Portrait session', corporate: 'Corporate shoot', maternity: 'Maternity shoot', cradle_shoot: 'Cradle ceremony',
+  };
   for (let i = 0; i < 8; i++) {
     const customer = customers[i + 4] ?? customers[i];
     const eventDate = noon(i * 2 - 2, 11 + (i % 5), 30); // some past, some future
@@ -908,7 +919,7 @@ async function seed() {
       quotation: {
         status: 'accepted',
         totalAmount: total,
-        lineItems: [{ label: serviceTypes[i], amount: total }],
+        lineItems: [{ label: SERVICE_NAMES[serviceTypes[i]], amount: total }],
         notes: '',
         version: 1,
         sentAt: ts(noon(-10)),
@@ -970,7 +981,7 @@ async function seed() {
       assigneeUid: photographer.uid,
       assigneeName: photographer.name,
       assigneeRole: 'photographer',
-      title: `${serviceTypes[i]} shoot`,
+      title: SERVICE_NAMES[serviceTypes[i]],
       description: 'Primary coverage',
       workDate: ts(eventDate),
       status:
@@ -992,7 +1003,7 @@ async function seed() {
     await db.collection('notifications').add({
       userId: photographer.uid,
       title: 'Job assigned',
-      body: `${serviceTypes[i]} on ${eventDate.toLocaleDateString('en-IN')}`,
+      body: `${SERVICE_NAMES[serviceTypes[i]]} on ${eventDate.toLocaleDateString('en-IN')}`,
       data: { type: 'job_assigned', bookingId: bookingRef.id },
       read: false,
       createdAt: new Date(),
@@ -1015,11 +1026,10 @@ async function seed() {
   }
 
   console.log('\n=== DONE ===');
-  console.log('Sample password for all demo users: Test1234!');
+  console.log(PROJECT_ID?.startsWith('demo-') ? 'Sample password for all demo users: Test1234!' : 'Sample accounts use the private SEED_PASSWORD you supplied.');
   console.log('Crew: lead1@demo.24m, photo1@demo.24m, editor1@demo.24m, …');
   console.log('Customers: customer1@demo.24m … customer12@demo.24m');
   console.log('Reviewer: reviewer@24moments.app');
-  await seedInvoices();
   await seedCrewInbox();
   await seedReviewer();
 }

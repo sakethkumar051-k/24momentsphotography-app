@@ -8,7 +8,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { callFn } from '../lib/callFn';
+import { callFn, userErrorMessage } from '../lib/callFn';
 import {
   COLORS,
   FONTS,
@@ -73,7 +73,7 @@ export default function ProgressStageControl({
       await callFn('setProgressStage', payload);
       setExpanded(false);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not update stage';
+      const msg = userErrorMessage(err, 'Could not update stage');
       Alert.alert('Stage update failed', msg);
     } finally {
       setBusy(false);

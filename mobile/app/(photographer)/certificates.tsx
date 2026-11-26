@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../hooks/useAuth';
 import { COLORS, FONTS, MAX_FONT_SCALE, formatDate } from '../../constants';
 import { OutlineButton, ScreenHeader } from '../../components/ui';
+import { userErrorMessage } from '../../lib/callFn';
 
 interface CertificateItem {
   id: string;
@@ -74,7 +75,7 @@ export default function CertificatesScreen() {
     try {
       await shareCertificatePdf(cert.id);
     } catch (error) {
-      Alert.alert('Could not download certificate', error instanceof Error ? error.message : 'Please try again.');
+      Alert.alert('Could not download certificate', userErrorMessage(error, 'Please try again.'));
     } finally {
       downloadBusy.current = false;
       setDownloadingId(null);

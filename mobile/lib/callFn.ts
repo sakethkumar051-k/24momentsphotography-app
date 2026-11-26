@@ -127,3 +127,21 @@ export async function callFn<TOutput = unknown, TInput = unknown>(
   }
   return res.json() as Promise<TOutput>;
 }
+
+/**
+ * Plain-language text for any thrown error shown to a person. Firestore and
+ * network failures carry internal detail (rule line numbers, codes) that must
+ * never reach the screen; messages we wrote ourselves pass through.
+ */
+export function userErrorMessage(error: unknown, fallback = 'Please try again.'): string {
+  const code = String((error as { code?: unknown } | null)?.code ?? '');
+  const message = error instanceof Error ? error.message : '';
+  if (/unavailable|deadline-exceeded|network/i.test(code) || /network|offline/i.test(message)) return OFFLINE_MESSAGE;
+  if (/permission-denied/.test(code) || /evaluation error|false for '|Missing or insufficient permissions/i.test(message)) {
+    log.warn('Permission error shown to user', message);
+    return 'The studio’s system blocked this change. Pull down to refresh, then try again. If it keeps happening, contact the studio.';
+  }
+  if (!message) return fallback;
+  const friendly = friendlyErrorMessage(0, message);
+  return friendly === GENERIC_MESSAGE && !/^HTTP|undefined|TypeError|firestore|firebase/i.test(message) ? message : friendly;
+}

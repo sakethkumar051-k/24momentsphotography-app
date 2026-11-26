@@ -62,6 +62,7 @@ import {
   requestWorkLocation,
 } from '../../../../../lib/crew-work-guard';
 import { startWeddingWorkSession, completeWeddingWorkSession } from '../../../../../lib/wedding-work-session';
+import { userErrorMessage } from '../../../../../lib/callFn';
 
 export default function WeddingEventJobScreen() {
   const params = useLocalSearchParams<{
@@ -241,7 +242,7 @@ export default function WeddingEventJobScreen() {
       if (granted) startGps(id);
     } catch (err) {
       log.warn('start job failed', err);
-      Alert.alert('Could not start the event', err instanceof Error ? err.message : 'Please try again.');
+      Alert.alert('Could not start the event', userErrorMessage(err, 'Please try again.'));
     } finally { actionBusy.current = false; setActionLoading(false); }
   }
 
@@ -265,7 +266,7 @@ export default function WeddingEventJobScreen() {
     } catch (err) {
       if (event.status === 'in_progress' && !locationOff) startGps(workLogId);
       log.warn('complete job failed', err);
-      Alert.alert('Could not complete the event', err instanceof Error ? err.message : 'Please try again.');
+      Alert.alert('Could not complete the event', userErrorMessage(err, 'Please try again.'));
     } finally { actionBusy.current = false; setActionLoading(false); }
   }
 

@@ -9,7 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { callFn } from '../lib/callFn';
+import { callFn, userErrorMessage } from '../lib/callFn';
 import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS } from '../constants';
 
 interface CrewContact {
@@ -58,7 +58,7 @@ export default function CrewContactReveal({ target }: Props) {
       );
       setContacts(res?.contacts ?? []);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not reveal contact';
+      const msg = userErrorMessage(err, 'Could not reveal contact');
       setError(msg);
     } finally {
       setLoading(false);

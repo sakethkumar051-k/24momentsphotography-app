@@ -14,7 +14,7 @@ import {
   query,
   where,
 } from 'firebase/firestore';
-import { callFn } from '../lib/callFn';
+import { callFn, userErrorMessage } from '../lib/callFn';
 import { db } from '../lib/firebase';
 import { OutlineButton } from './ui';
 import PhotoGallery from './PhotoGallery';
@@ -107,7 +107,7 @@ export default function EventDeliveriesView({ parentId, weddingId }: Props) {
         `${draftSelection.size} photo${draftSelection.size === 1 ? '' : 's'} sent to the studio.`,
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not submit';
+      const msg = userErrorMessage(err, 'Could not submit');
       Alert.alert('Error', msg);
     } finally {
       setSubmittingSelection(false);

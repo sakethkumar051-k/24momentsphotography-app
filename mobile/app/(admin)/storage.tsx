@@ -26,7 +26,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 
 import { db } from '../../lib/firebase';
-import { callFn } from '../../lib/callFn';
+import { callFn, userErrorMessage } from '../../lib/callFn';
 import { useAuth } from '../../hooks/useAuth';
 import {
   ScreenHeader,
@@ -185,7 +185,7 @@ export default function AdminStorageScreen() {
       setAssetKind('camera');
       queryClient.invalidateQueries({ queryKey: ['admin-gear-assets'] });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not add asset';
+      const msg = userErrorMessage(err, 'Could not add asset');
       Alert.alert('Error', msg);
     } finally {
       savingRef.current = false;
@@ -214,7 +214,7 @@ export default function AdminStorageScreen() {
       queryClient.invalidateQueries({ queryKey: ['admin-gear-checkouts-out'] });
       Alert.alert('Checked out', `${asset.name} marked as checked out.`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Checkout failed';
+      const msg = userErrorMessage(err, 'Checkout failed');
       Alert.alert('Error', msg);
     } finally {
       savingRef.current = false;
@@ -243,7 +243,7 @@ export default function AdminStorageScreen() {
               queryClient.invalidateQueries({ queryKey: ['admin-gear-checkouts-out'] });
             } catch (err) {
               const msg =
-                err instanceof Error ? err.message : 'Could not update';
+                userErrorMessage(err, 'Could not update');
               Alert.alert('Error', msg);
             } finally { savingRef.current = false; setSaving(false); }
           },

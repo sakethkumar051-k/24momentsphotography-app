@@ -20,6 +20,7 @@ import { OutlineButton } from './ui';
 import { COLORS, FONTS } from '../constants';
 import { downloadMediaFile, removeMediaFile } from '../lib/media-files';
 import { log } from '../lib/log';
+import { userErrorMessage } from '../lib/callFn';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DEFAULT_PREVIEW = 12;
@@ -93,7 +94,7 @@ export default function PhotoGallery({
         `Saved ${succeeded} of ${list.length} photo${list.length === 1 ? '' : 's'} to your gallery.${succeeded < list.length ? ' Check your connection and try the remaining photos again.' : ''}`,
       );
     } catch (error) {
-      Alert.alert('Could not save photos', error instanceof Error ? error.message : 'Please try again.');
+      Alert.alert('Could not save photos', userErrorMessage(error, 'Please try again.'));
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -115,7 +116,7 @@ export default function PhotoGallery({
       await Sharing.shareAsync(uri, { mimeType: 'image/jpeg' });
     } catch (error) {
       log.warn('Share photo failed', error);
-      Alert.alert('Could not share', error instanceof Error ? error.message : 'Please check your connection and try again.');
+      Alert.alert('Could not share', userErrorMessage(error, 'Please check your connection and try again.'));
     } finally {
       if (uri) await removeMediaFile(uri);
       sharingRef.current = false;

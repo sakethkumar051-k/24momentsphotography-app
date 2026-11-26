@@ -25,7 +25,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 
 import { db } from '../../lib/firebase';
-import { callFn } from '../../lib/callFn';
+import { callFn, userErrorMessage } from '../../lib/callFn';
 import {
   ScreenHeader,
   EmptyState,
@@ -288,7 +288,7 @@ export default function AdminAssignWorkScreen() {
         { text: 'Done', onPress: () => router.back() },
       ]);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not assign work';
+      const msg = userErrorMessage(err, 'Could not assign work');
       Alert.alert('Error', msg);
     } finally {
       submittingRef.current = false;

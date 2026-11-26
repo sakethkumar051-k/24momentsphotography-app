@@ -29,7 +29,7 @@ import {
   where,
   getDocs,
 } from 'firebase/firestore';
-import { callFn } from '../../../../lib/callFn';
+import { callFn, userErrorMessage } from '../../../../lib/callFn';
 import { openStudioPdf } from '../../../../lib/studio-pdf';
 
 import { db } from '../../../../lib/firebase';
@@ -231,7 +231,7 @@ export default function WeddingDetailScreen() {
       await callFn('acceptQuotation', { weddingId: id, expectedVersion: wedding?.quotation?.version ?? 0 });
       Alert.alert('Price accepted', 'Thank you. We will tell you the booking amount next.');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not accept';
+      const msg = userErrorMessage(err, 'Could not accept');
       Alert.alert(
         'Could not accept quotation',
         msg,

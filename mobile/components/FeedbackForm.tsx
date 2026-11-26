@@ -12,6 +12,7 @@ import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { COLORS, FONTS, MAX_FONT_SCALE, RADIUS } from '../constants';
 import { GoldButton } from './ui';
+import { userErrorMessage } from '../lib/callFn';
 
 type Target =
   | { kind: 'booking'; bookingId: string; photographerId?: string | null }
@@ -104,7 +105,7 @@ export default function FeedbackForm({
       Alert.alert('Thank you', 'Your feedback has been submitted.');
       onSubmitted?.();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not submit';
+      const msg = userErrorMessage(err, 'Could not submit');
       Alert.alert('Error', msg);
     } finally {
       setSubmitting(false);

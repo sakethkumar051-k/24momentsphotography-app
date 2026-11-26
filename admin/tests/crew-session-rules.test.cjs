@@ -35,3 +35,43 @@ test('crew session transactions can read their missing deterministic log without
     await env.cleanup();
   }
 });
+
+test('crew can start a wedding function that has no delivery or notes fields yet', {
+  skip: !process.env.FIRESTORE_EMULATOR_HOST,
+}, async () => {
+  const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
+  const sdk = require(require.resolve('firebase/firestore', { paths: [path.dirname(require.resolve('@firebase/rules-unit-testing'))] }));
+  const { doc, setDoc, runTransaction, serverTimestamp, updateDoc } = sdk;
+  const [host, port] = process.env.FIRESTORE_EMULATOR_HOST.split(':');
+  const env = await initializeTestEnvironment({ projectId: `demo-crew-start-${process.pid}`, firestore: {
+    host, port: Number(port), rules: fs.readFileSync(path.join(__dirname, '../../firestore.rules'), 'utf8'),
+  } });
+  try {
+    // A minimal function like the ones created by older app versions or by the
+    // studio before delivery: no photosDelivered / videosDelivered / notes / quotedPrice.
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'users/crew'), { role: 'photographer', isActive: true });
+      await setDoc(doc(db, 'weddings/w1'), { customerId: 'c1', status: 'active' });
+      await setDoc(doc(db, 'weddings/w1/events/e1'), {
+        weddingId: 'w1', eventType: 'wedding', eventDate: null, location: 'Hyderabad', status: 'team_assigned',
+        brideSide: { teamLeadId: null, photographerIds: ['crew'], videographerIds: [] },
+        groomSide: { teamLeadId: null, photographerIds: [], videographerIds: [] },
+      });
+    });
+    const crew = env.authenticatedContext('crew').firestore();
+    const eventRef = doc(crew, 'weddings/w1/events/e1');
+    const logRef = doc(crew, 'workLogs/crew__wedding__w1__e1');
+    await assertSucceeds(runTransaction(crew, async tx => {
+      await tx.get(eventRef);
+      await tx.get(logRef);
+      tx.set(logRef, { parentType: 'weddingEvent', parentId: 'w1__e1', weddingId: 'w1', weddingEventId: 'e1', photographerId: 'crew', hoursWorked: 0, gpsLog: [], notes: '', submittedAt: null, startedAt: serverTimestamp() });
+      tx.update(eventRef, { status: 'in_progress', updatedAt: serverTimestamp() });
+    }));
+    // Crew still cannot mark photos delivered themselves.
+    await assertFails(updateDoc(eventRef, { photosDelivered: true }));
+  } finally {
+    await env.clearFirestore();
+    await env.cleanup();
+  }
+});
