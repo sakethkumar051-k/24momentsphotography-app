@@ -73,6 +73,9 @@
     "production": {
       "android": {
         "track": "internal"
+      },
+      "ios": {
+        "metadataPath": "./store.config.js"
       }
     }
   }
