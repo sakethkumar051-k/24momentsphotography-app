@@ -159,12 +159,14 @@ export function useAuthState(): AuthState {
 
           if (userData.isActive === false) {
             void signOutAndClearPush();
+            const deleted = Boolean((userData as { deletedAt?: unknown }).deletedAt);
             setState({
               user: null,
               userDoc: null,
               loading: false,
-              error:
-                'Your account has been deactivated. Please contact the studio.',
+              error: deleted
+                ? 'Your account has been deleted.'
+                : 'Your account has been deactivated. Please contact the studio.',
             });
             return;
           }

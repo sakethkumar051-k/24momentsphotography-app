@@ -162,7 +162,7 @@ export const POST = defineFn(
         amount: input.amount,
         currency: 'INR',
         source: 'offline',
-        gateway: 'cash',
+        gateway: input.method ?? 'cash',
         offlineMethod: input.method,
         offlineReference: input.reference || null,
         target: input.target,
@@ -188,8 +188,8 @@ export const POST = defineFn(
         const rupees = (input.amount / 100).toLocaleString('en-IN');
         await sendPushNotification(
           outcome.customerId,
-          'Cash received',
-          `We received ₹${rupees} in ${METHOD_LABELS[input.method ?? 'cash'].toLowerCase()}. Thank you.`,
+          'Payment received',
+          `We received ₹${rupees} by ${METHOD_LABELS[input.method ?? 'cash']}. Thank you.`,
           {
             type: 'payment_confirmed',
             ...(input.parentType === 'booking'

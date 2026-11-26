@@ -178,7 +178,7 @@ export const setProgressStage = onCall(
 );
 
 function deriveBookingStatus(stage: Stage): Record<string, string> {
-  if (stage === 'delivered' || stage === 'review_ready') {
+  if (stage === 'delivered') {
     return { status: 'delivered' };
   }
   if (
@@ -197,7 +197,7 @@ function deriveBookingStatus(stage: Stage): Record<string, string> {
 }
 
 function deriveEventStatus(stage: Stage): Record<string, string> {
-  if (stage === 'delivered' || stage === 'review_ready') {
+  if (stage === 'delivered') {
     return { status: 'delivered' };
   }
   if (

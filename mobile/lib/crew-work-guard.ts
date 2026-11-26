@@ -49,6 +49,8 @@ export interface ActiveWorkPointer {
   /** Booking id, or `${weddingId}:${eventId}` for a wedding function. */
   key: string;
   href: string;
+  /** True when the server confirmed the other job is still running. */
+  verified?: boolean;
 }
 
 function hrefForKey(key: string): string {
@@ -103,14 +105,14 @@ export async function findOtherActiveWork(
     const code = (error as { code?: string } | null)?.code ?? '';
     // Losing access means the studio removed this person from that job.
     // Any other failure (offline) keeps the pointer; the alert offers a way out.
-    if (!/permission-denied|not-found/.test(code)) return pointer;
+    if (!/permission-denied|not-found/.test(code)) return { ...pointer, verified: false };
     stillActive = false;
   }
   if (!stillActive) {
     await clearActiveWorkPointer();
     return null;
   }
-  return pointer;
+  return { ...pointer, verified: true };
 }
 
 /**
@@ -123,18 +125,25 @@ export async function confirmStartWithActiveWork(
   openActive: (href: string) => void,
 ): Promise<boolean> {
   return new Promise<boolean>(resolve => {
+    // When the studio confirms the other job is still running, the only safe
+    // path is to finish it first; otherwise its hours could not be logged.
+    const buttons: Parameters<typeof Alert.alert>[2] = [
+      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+      { text: 'Open active job', onPress: () => { resolve(false); openActive(pointer.href); } },
+    ];
+    if (!pointer.verified) {
+      buttons.push({
+        text: 'It’s finished — continue',
+        style: 'destructive',
+        onPress: () => { void clearActiveWorkPointer().catch(() => {}).finally(() => resolve(true)); },
+      });
+    }
     Alert.alert(
       'Another job is still running',
-      'This phone is recording another job. Complete it first, or if it has already finished, continue here.',
-      [
-        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'Open active job', onPress: () => { resolve(false); openActive(pointer.href); } },
-        {
-          text: 'It’s finished — continue',
-          style: 'destructive',
-          onPress: () => { void clearActiveWorkPointer().catch(() => {}).finally(() => resolve(true)); },
-        },
-      ],
+      pointer.verified
+        ? 'Complete your other job first (Complete & log hours), then start this one.'
+        : 'This phone is recording another job. Complete it first, or if it has already finished, continue here.',
+      buttons,
       { cancelable: true, onDismiss: () => resolve(false) },
     );
   });

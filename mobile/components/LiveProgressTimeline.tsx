@@ -157,7 +157,7 @@ function headlineFor(s: ProgressStage | undefined): string {
     data_copied: 'All data is safely backed up',
     sent_to_editing: 'Your photos are with the editors',
     editing: 'Editing is underway',
-    review_ready: 'Your photos are ready to review',
+    review_ready: 'Final checks by the studio',
     delivered: 'Everything is delivered',
   };
   return map[s];
@@ -177,7 +177,7 @@ function sublineFor(s: ProgressStage | undefined): string {
     data_copied: 'Multiple copies stored and verified.',
     sent_to_editing: 'Selecting the very best frames to refine.',
     editing: 'Each frame is being colour-graded and polished.',
-    review_ready: 'Take your time — share feedback when you\'re ready.',
+    review_ready: 'The studio is doing a last quality check before delivery.',
     delivered: 'Photos, videos, and album fully handed over.',
   };
   return map[s];
@@ -199,7 +199,7 @@ function shortFor(s: ProgressStage): string {
     data_copied: 'All data secured',
     sent_to_editing: 'Hand-off to editors',
     editing: 'Colour, grade, polish',
-    review_ready: 'Your turn to see it',
+    review_ready: 'Almost ready',
     delivered: 'Everything in your hands',
   };
   return map[s];

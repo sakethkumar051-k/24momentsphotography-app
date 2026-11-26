@@ -177,7 +177,7 @@ export default function WeddingsAdminPage() {
   };
   const closeWedding = () => {
     setSelected(null);
-    router.push('/weddings', { scroll: false });
+    router.replace('/weddings', { scroll: false });
   };
   useEffect(() => {
     if (!openParam) { setSelected(null); return; }

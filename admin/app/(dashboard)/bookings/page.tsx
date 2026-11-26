@@ -449,7 +449,7 @@ export default function BookingsPage() {
     const params = new URLSearchParams(searchParams?.toString() ?? '');
     params.delete('open');
     const query = params.toString();
-    router.push(query ? `/bookings?${query}` : '/bookings', { scroll: false });
+    router.replace(query ? `/bookings?${query}` : '/bookings', { scroll: false });
   }, [router, searchParams]);
   useEffect(() => {
     if (!openId) { setSelectedBooking(null); return; }
