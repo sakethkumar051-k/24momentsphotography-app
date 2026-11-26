@@ -1,0 +1,293 @@
+<title>Team24Moments Studio Guide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,500&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: a single reading column with a sticky section index on wide screens; job lifecycle drawn as a numbered track because the order is real. */
+:root {
+  --bg: #0A0A0B; --panel: #141416; --line: #2A2A30; --fg: #F5F2EA; --muted: #A9A6A0;
+  --gold: #C9A84C; --gold-soft: rgba(201,168,76,0.12); --ok: #65B998; --wait: #D89D5C;
+  --display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #FAF8F3; --panel: #FFFFFF; --line: #E4DED0; --fg: #1B1A17; --muted: #625E55;
+  --gold: #8A6D1F; --gold-soft: rgba(138,109,31,0.10); --ok: #2F7A5C; --wait: #A3621F; color-scheme: light; } }
+:root[data-theme="light"] {
+  --bg: #FAF8F3; --panel: #FFFFFF; --line: #E4DED0; --fg: #1B1A17; --muted: #625E55;
+  --gold: #8A6D1F; --gold-soft: rgba(138,109,31,0.10); --ok: #2F7A5C; --wait: #A3621F; color-scheme: light; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.65 var(--body); }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 40px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 48px; }
+@media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; } nav.toc { position: static !important; } }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; font-size: 13px; }
+nav.toc p { text-transform: uppercase; letter-spacing: .12em; font-size: 11px; color: var(--muted); margin: 0 0 10px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+nav.toc a { color: var(--muted); text-decoration: none; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--gold); }
+main { min-width: 0; }
+header.intro { border-bottom: 1px solid var(--line); padding-bottom: 28px; margin-bottom: 12px; }
+.kicker { text-transform: uppercase; letter-spacing: .14em; font-size: 11px; color: var(--gold); font-weight: 600; }
+h1 { font: 600 clamp(36px, 6vw, 54px)/1.05 var(--display); margin: 10px 0 14px; text-wrap: balance; }
+h1 em { color: var(--gold); font-style: italic; font-weight: 500; }
+h2 { font: 600 30px/1.2 var(--display); margin: 48px 0 12px; text-wrap: balance; }
+h3 { font-size: 16px; margin: 26px 0 8px; }
+p, li { max-width: 68ch; }
+p { margin: 0 0 12px; }
+.lede { font-size: 17px; color: var(--muted); }
+a { color: var(--gold); }
+.track { list-style: none; padding: 0; margin: 18px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; counter-reset: step; }
+.track li { counter-increment: step; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.track li::before { content: counter(step); display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--gold-soft); color: var(--gold); font-weight: 600; font-size: 12px; margin-bottom: 6px; }
+.track strong { display: block; font-size: 14px; }
+.track span { font-size: 12.5px; color: var(--muted); }
+.steps { padding-left: 22px; }
+.steps li { margin-bottom: 6px; }
+.callout { border-left: 3px solid var(--gold); background: var(--gold-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; }
+.callout p:last-child { margin: 0; }
+.ui { font-weight: 600; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 0 6px; white-space: nowrap; font-size: 13.5px; }
+.table-wrap { overflow-x: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; min-width: 520px; font-size: 14px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+.pill { display: inline-block; font-size: 12px; padding: 1px 9px; border-radius: 999px; background: var(--gold-soft); color: var(--gold); white-space: nowrap; }
+.pill.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.pill.wait { color: var(--wait); background: color-mix(in srgb, var(--wait) 14%, transparent); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 14px 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+.card h3 { margin-top: 0; }
+.card ul { padding-left: 18px; margin: 0; }
+.checklist { list-style: none; padding: 0; display: grid; gap: 8px; }
+.checklist li { display: flex; gap: 10px; align-items: flex-start; }
+.checklist input { margin-top: 5px; accent-color: var(--gold); width: 16px; height: 16px; flex-shrink: 0; }
+.checklist label { cursor: pointer; }
+footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+</style>
+
+<div class="wrap">
+  <nav class="toc" aria-label="Sections">
+    <p>In this guide</p>
+    <ol>
+      <li><a href="#flow">How every job flows</a></li>
+      <li><a href="#website">Studio website</a></li>
+      <li><a href="#walkin">Walk-in booking</a></li>
+      <li><a href="#app-request">Booking from the app</a></li>
+      <li><a href="#wedding">Weddings</a></li>
+      <li><a href="#money">Payments</a></li>
+      <li><a href="#customer">Customer app</a></li>
+      <li><a href="#crew">Team member app</a></li>
+      <li><a href="#owner-phone">Owner on the phone</a></li>
+      <li><a href="#statuses">What each status means</a></li>
+      <li><a href="#test">Test checklist</a></li>
+      <li><a href="#setup">Before launch</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <header class="intro">
+      <span class="kicker">Team 24 Moments Photography</span>
+      <h1>Your studio, <em>one clear step at a time.</em></h1>
+      <p class="lede">This guide shows how to run the studio website and the mobile app. The rule throughout is simple: every booking and wedding shows you its <strong>one next step</strong>, with a button for it.</p>
+    </header>
+
+    <section id="flow">
+      <h2>How every job flows</h2>
+      <p>Every booking and every wedding moves through the same steps, in this order. The website, the customer app and the team app all use these words.</p>
+      <ol class="track">
+        <li><strong>Enquiry</strong><span>Customer asks, or you add a walk-in</span></li>
+        <li><strong>Price quote</strong><span>You send the price</span></li>
+        <li><strong>Agreed</strong><span>Customer accepts in the app, or you mark “Customer agreed”</span></li>
+        <li><strong>Advance</strong><span>You set it, they pay by UPI or cash, you record it</span></li>
+        <li><strong>Team</strong><span>Choose photographers, videographers, editors</span></li>
+        <li><strong>Shoot day</strong><span>Crew start and finish from their phones</span></li>
+        <li><strong>Delivery</strong><span>Photos, video, album, hard disk</span></li>
+        <li><strong>Balance</strong><span>Record the final payment</span></li>
+      </ol>
+      <div class="callout"><p>The app never takes money online. Customers see your UPI ID as text and pay you directly. You record the payment after it reaches you, and the customer’s app updates straight away.</p></div>
+    </section>
+
+    <section id="website">
+      <h2>The studio website</h2>
+      <h3>Start on Home, every day</h3>
+      <p><strong>What needs doing</strong> is at the top of Home. It lists every open job with its single next step, most urgent first: new requests, quotes to send, advances to set, payments to record, team to choose, photos to deliver. Grey lines are waiting on the customer, so you can ignore them until they move.</p>
+      <p>Click any line and the job opens. The gold card at the top of the job repeats the next step and has the button for it.</p>
+      <h3>Inside a booking</h3>
+      <p>The tabs are numbered in the order you use them:</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Tab</th><th>Use it to</th></tr></thead>
+        <tbody>
+          <tr><td>1 · Overview</td><td>See the next step, the customer, the date and what they asked for.</td></tr>
+          <tr><td>2 · Quote &amp; payments</td><td>Write and send the price, set the advance, add part payments, record money received, download receipts.</td></tr>
+          <tr><td>3 · Team</td><td>Choose the photographer and give work to editors.</td></tr>
+          <tr><td>4 · Shoot day</td><td>Follow or update the live stages: on site, shoot complete, data copied, editing.</td></tr>
+          <tr><td>5 · Photos &amp; delivery</td><td>Upload or link photos, release them to the customer, track the album and hard disk.</td></tr>
+          <tr><td>Activity</td><td>The full history of the job.</td></tr>
+        </tbody>
+      </table></div>
+      <p>The link in the browser bar now opens that exact job, so you can bookmark it or send it to a colleague. The browser’s Back button closes the job.</p>
+      <h3>Help on every page</h3>
+      <p>Each page has a help button with three short steps for that page.</p>
+    </section>
+
+    <section id="walkin">
+      <h2>Add a walk-in or phone booking</h2>
+      <ol class="steps">
+        <li>Click <span class="ui">Add a booking</span> in the left menu.</li>
+        <li>Enter the customer’s name and mobile number, or pick an existing customer.</li>
+        <li>Choose the shoot type, date, optional start time, venue and how many photographers or videographers they want.</li>
+        <li>Check the summary and click <span class="ui">Save booking</span>. Nothing is sent to the customer.</li>
+        <li>The booking opens straight away as <span class="pill">Confirmed</span>, since you created it yourself. Click <span class="ui">Prepare quotation</span>, add the price lines and send.</li>
+        <li>A walk-in customer has no app login, so when they agree to the price in person or on the phone, click <span class="ui">Customer agreed — mark accepted</span>.</li>
+        <li>Click <span class="ui">Set advance</span>. It starts at your default percentage from Settings and you can change it.</li>
+        <li>When the money arrives, click <span class="ui">Record payment</span>, choose <strong>Cash</strong> or <strong>UPI transfer</strong> and save.</li>
+        <li>Go to <strong>3 · Team</strong> and choose the photographer. They get the job on their phone.</li>
+      </ol>
+    </section>
+
+    <section id="app-request">
+      <h2>When a customer books from the app</h2>
+      <ol class="steps">
+        <li>The request appears at the top of Home as <em>New booking request from the app</em>.</li>
+        <li>Open it and click <span class="ui">Accept</span> or <span class="ui">Decline</span>. Declining asks for a reason, which the customer sees.</li>
+        <li>Send the quote. The customer accepts it in their app, and Home moves the job on to <em>set the advance</em>.</li>
+        <li>From here it is the same as a walk-in: advance, payment, team, shoot day, delivery.</li>
+      </ol>
+    </section>
+
+    <section id="wedding">
+      <h2>Weddings with many functions</h2>
+      <p>A wedding holds several functions: haldi, mehendi, sangeet, wedding, reception and so on. Each function has its own date, venue, bride-side team, groom-side team, live stages and delivery.</p>
+      <ol class="steps">
+        <li>Open the wedding. <strong>Your next step</strong> at the top says what to do and has the button.</li>
+        <li>In <strong>Events</strong>, add each function once with its date and place.</li>
+        <li>In <strong>Price quote</strong>, send the price. If the couple agreed offline, click <span class="ui">Customer agreed — mark accepted</span>.</li>
+        <li>In <strong>Payments</strong>, set the advance and record money as it arrives.</li>
+        <li>Back in <strong>Events</strong>, open each function and choose the bride-side and groom-side team.</li>
+        <li>After the shoot, step 4 inside each function handles photos, videos and the album.</li>
+      </ol>
+      <p>On the Overview, click a deliverable chip (Photos, Videos, Album, Drone, Cinematic) to add or remove it from what the couple bought. <strong>Studio notes</strong> holds reminders for your team; the customer app does not show them.</p>
+      <p>The weddings list has five filters: <span class="pill">New enquiries</span> <span class="pill wait">Waiting on couple</span> <span class="pill ok">Confirmed</span> <span class="pill">Shot &amp; delivered</span> <span class="pill">Cancelled</span>.</p>
+    </section>
+
+    <section id="money">
+      <h2>Payments, UPI and costs</h2>
+      <ul>
+        <li><strong>Your UPI ID:</strong> set it once in <span class="ui">Settings</span>. Customers see it whenever a payment is due.</li>
+        <li><strong>Recording money:</strong> use <span class="ui">Record payment</span> only after the money reaches you. Pick Cash or UPI transfer. Receipts can be downloaded as PDF.</li>
+        <li><strong>Default advance:</strong> Settings → Default advance percentage. Every new advance starts from it.</li>
+        <li><strong>Costs, pay &amp; attendance:</strong> record freelancer fees, salaries and travel per job, see profit per job, and approve leave.</li>
+        <li><strong>Money &amp; reports:</strong> money received, money still owed, and part payments due in the next 60 days, listed by customer name.</li>
+      </ul>
+    </section>
+
+    <section id="customer">
+      <h2>The customer app</h2>
+      <div class="cols">
+        <div class="card"><h3>Booking and enquiry</h3><ul>
+          <li><strong>New enquiry</strong> for a shoot, or a wedding enquiry with every function.</li>
+          <li>A short form with labelled steps; the Android back button steps back through it.</li>
+          <li>After sending, <strong>Open this booking</strong> shows its progress.</li>
+        </ul></div>
+        <div class="card"><h3>Following the job</h3><ul>
+          <li>A step tracker: Enquiry → Quote → Advance → Active → Delivered.</li>
+          <li>The quote with <strong>Accept</strong> or <strong>Request changes</strong>, each confirmed first.</li>
+          <li>The UPI ID shown as text whenever a payment is due.</li>
+          <li>Chat with the studio from the speech-bubble button.</li>
+        </ul></div>
+        <div class="card"><h3>Photos and account</h3><ul>
+          <li>A photo grid with full-screen view, Save and Share, plus album photo selection.</li>
+          <li>Call us and WhatsApp buttons on most screens.</li>
+          <li>Profile has Privacy, Terms and <strong>Delete my account</strong>, which works inside the app.</li>
+        </ul></div>
+      </div>
+    </section>
+
+    <section id="crew">
+      <h2>The team member app</h2>
+      <p>Photographers, videographers, team leads and editors share one app. The tabs are <strong>Today · Tasks · History · Alerts · Profile</strong>.</p>
+      <ol class="steps">
+        <li><strong>Today</strong> shows today’s shoots first, then anything that needs attention, then upcoming work. Each card has one big button such as <span class="ui">Start job</span> or <span class="ui">Complete &amp; log hours</span>.</li>
+        <li><strong>Start job</strong> asks for location so the studio can confirm arrival. If the team member says no, the job still starts and a note explains that arrival can’t be confirmed.</li>
+        <li>During the shoot they can update the stage: on site, shoot in progress, shoot complete, data copied.</li>
+        <li><strong>Complete &amp; log hours</strong> closes the job and records the time worked.</li>
+        <li><strong>Tasks</strong> holds work you assign, for example editing. Each task has Start, Done (with a confirmation) and Blocked (which asks for a reason), plus <strong>Open job</strong> for shoot tasks.</li>
+        <li><strong>Start work day</strong> / <strong>End work day</strong> at the top records attendance. Leave requests use a date picker.</li>
+        <li>Certificates are under <strong>Profile</strong>.</li>
+      </ol>
+    </section>
+
+    <section id="owner-phone">
+      <h2>Running the studio from your phone</h2>
+      <p>Signing in to the app with the owner account opens the owner view: <strong>Home</strong> (today’s confirmed shoots), <strong>Live</strong> (who is working right now), <strong>Jobs</strong>, <strong>Alerts</strong> and <strong>More</strong> (calendar, money, team, storage, assign work). Use <span class="ui">Assign work</span> for quick tasks; after each one you can choose <em>Assign another</em>. Detailed wedding team planning is easiest on the website.</p>
+    </section>
+
+    <section id="statuses">
+      <h2>What each status means</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>You see</th><th>Meaning</th><th>Whose move</th></tr></thead>
+        <tbody>
+          <tr><td><span class="pill">New request</span></td><td>A customer booked from the app.</td><td>You: accept or decline</td></tr>
+          <tr><td><span class="pill">New enquiry</span></td><td>A wedding enquiry has arrived.</td><td>You: send a quote</td></tr>
+          <tr><td><span class="pill ok">Confirmed</span></td><td>You are doing this job. The quote and advance follow.</td><td>Follow the next-step card</td></tr>
+          <tr><td><span class="pill wait">Quote sent</span></td><td>The price is with the customer.</td><td>Customer, or you with “Customer agreed”</td></tr>
+          <tr><td><span class="pill wait">Advance due</span></td><td>The quote is accepted and the advance amount is set.</td><td>Customer pays; you record it</td></tr>
+          <tr><td><span class="pill">Shoot in progress</span></td><td>The crew has started on the day.</td><td>Crew</td></tr>
+          <tr><td><span class="pill">Shot · delivery pending</span></td><td>The shoot is done; editing and delivery are next.</td><td>You and your editors</td></tr>
+          <tr><td><span class="pill ok">Delivered</span></td><td>Photos and items have been handed over.</td><td>Record any balance</td></tr>
+          <tr><td><span class="pill">Cancelled / Declined</span></td><td>Closed. Kept for your records.</td><td>Nobody</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="test">
+      <h2>Test checklist</h2>
+      <p>Work through these once, in order, with one test customer and one test photographer. Ticks are saved in this browser only.</p>
+      <ul class="checklist" id="checklist">
+        <li><input type="checkbox" id="t1"><label for="t1">Website: add a walk-in booking with a start time. It opens as Confirmed.</label></li>
+        <li><input type="checkbox" id="t2"><label for="t2">Send a quote, then click “Customer agreed — mark accepted”.</label></li>
+        <li><input type="checkbox" id="t3"><label for="t3">Set the advance (it starts at your default %) and record it as a UPI transfer.</label></li>
+        <li><input type="checkbox" id="t4"><label for="t4">Choose a photographer in 3 · Team. Check the Calendar shows the job as staffed.</label></li>
+        <li><input type="checkbox" id="t5"><label for="t5">Phone, as the photographer: the job is on Today. Start it, refuse location once, and check it still starts.</label></li>
+        <li><input type="checkbox" id="t6"><label for="t6">Complete &amp; log hours. On the website, Home now says “Shoot done — deliver the photos”.</label></li>
+        <li><input type="checkbox" id="t7"><label for="t7">Phone, as a customer: send a new enquiry and check it appears at the top of website Home.</label></li>
+        <li><input type="checkbox" id="t8"><label for="t8">Accept it on the website, send a quote, accept it in the customer app, and see the UPI ID shown when the advance is due.</label></li>
+        <li><input type="checkbox" id="t9"><label for="t9">Wedding: add two functions, send the quote, choose bride-side and groom-side teams.</label></li>
+        <li><input type="checkbox" id="t10"><label for="t10">Customer app: open chat, send a message, and reply from the website.</label></li>
+        <li><input type="checkbox" id="t11"><label for="t11">Release photos to the customer, then save one photo on the phone.</label></li>
+        <li><input type="checkbox" id="t12"><label for="t12">Use a throwaway customer account to try Delete my account from Profile.</label></li>
+      </ul>
+    </section>
+
+    <section id="setup">
+      <h2>Before launch</h2>
+      <ul>
+        <li>In <span class="ui">Settings</span>, enter the studio phone, WhatsApp number, UPI ID, default advance percentage and your introduction.</li>
+        <li>Create team members in <span class="ui">Team members</span> with the right roles before assigning work.</li>
+        <li>Keep one test customer and one test photographer account for the App Store and Play Store reviewers. They must work without a one-time code.</li>
+      </ul>
+    </section>
+
+    <footer>Team24Moments · studio website and mobile app guide · November 2026</footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  var key = 't24m-guide-checks';
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) { saved = {}; }
+  var boxes = document.querySelectorAll('#checklist input');
+  boxes.forEach(function (box) {
+    box.checked = !!saved[box.id];
+    box.addEventListener('change', function () {
+      saved[box.id] = box.checked;
+      try { localStorage.setItem(key, JSON.stringify(saved)); } catch (e) {}
+    });
+  });
+})();
+</script>
