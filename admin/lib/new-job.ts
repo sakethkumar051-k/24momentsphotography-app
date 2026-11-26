@@ -13,6 +13,7 @@ export const newJobSchema = z.object({
     const parsed = new Date(`${value}T12:00:00+05:30`);
     return !Number.isNaN(parsed.getTime()) && parsed.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === value;
   }, 'Choose a valid event date.'),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Choose a valid start time.').optional(),
   location: z.string().trim().min(3, 'Enter a venue or address.').max(500),
   notes: z.string().trim().max(2000).default(''),
   brideName: z.string().trim().max(120).default(''),
@@ -43,7 +44,9 @@ export function jobDefaults(input: NewJobInput) {
     deliverables: { cameras: 1, photos: true, videos: false, album: false, droneShots: false, cinematicFilm: false },
   } : {
     ...shared, serviceType: input.serviceType, cameraCount: 1,
-    eventLocation: input.location, eventLocationCoords: null, status: 'pending',
+    eventLocation: input.location, eventLocationCoords: null,
+    // The studio created this job itself, so there is no request to accept.
+    status: 'confirmed',
     assignedPhotographerId: null, assignedPhotographerName: null,
     price: null, paymentStatus: 'unpaid', paymentOrderId: null, paymentId: null,
     advance: { ...shared.advance, percentage: null }, deliveryStatus: 'pending', adminNotes: '',

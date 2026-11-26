@@ -41,13 +41,13 @@ function ago(ts: Timestamp | null): string {
 function hrefFor(data?: Record<string, string>): string | null {
   if (!data) return null;
   if (data.parentType === 'wedding' && data.parentId) {
-    return `/weddings?id=${data.parentId}`;
+    return `/weddings?open=${data.parentId}`;
   }
   if (data.parentType === 'booking' && data.parentId) {
-    return `/bookings?id=${data.parentId}`;
+    return `/bookings?open=${data.parentId}`;
   }
-  if (data.weddingId) return `/weddings?id=${data.weddingId}`;
-  if (data.bookingId) return `/bookings?id=${data.bookingId}`;
+  if (data.weddingId) return `/weddings?open=${data.weddingId}`;
+  if (data.bookingId) return `/bookings?open=${data.bookingId}`;
   return null;
 }
 

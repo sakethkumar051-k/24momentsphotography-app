@@ -11,8 +11,9 @@ const copy: Record<string, [string, string]> = {
   Storage: ['Files & equipment', 'Know where your files are and who has your equipment.'],
   Finance: ['Money & reports', 'See what you received and what customers still owe.'],
   Settings: ['Studio settings', 'Your studio details, in one place.'],
+  'Studio operations': ['Costs, pay & attendance', 'Freelancer fees, salaries, attendance, leave and profit per job.'],
 };
 export default function AdminTopbar({ title, sub, actions, onSearchClick }: { title: string; sub?: string; actions?: React.ReactNode; onSearchClick?: () => void }) {
   const content = copy[title];
-  return <div className="studio-topbar"><div className="min-w-0 flex-1"><h1>{content?.[0] || title}</h1>{(sub || content) && <p>{content?.[1] || sub}</p>}</div><div className="studio-topbar-actions"><button type="button" className="studio-search-icon" aria-label="Search customers and jobs" onClick={onSearchClick || (() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })))}><Search size={21} /></button><NotificationBell />{actions}</div></div>;
+  return <div className="studio-topbar"><div className="min-w-0 flex-1"><h1>{content?.[0] || title}</h1>{(sub || content) && <p>{sub || content?.[1]}</p>}</div><div className="studio-topbar-actions"><button type="button" className="studio-search-icon" aria-label="Search customers and jobs" onClick={onSearchClick || (() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })))}><Search size={21} /></button><NotificationBell />{actions}</div></div>;
 }

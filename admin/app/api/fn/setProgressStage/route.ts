@@ -50,10 +50,13 @@ const Schema = z.discriminatedUnion('target', [
 ]);
 
 function deriveBookingStatus(stage: Stage): Record<string, string> {
-  if (stage === 'delivered' || stage === 'review_ready') {
+  // "Ready for review" means edited photos are waiting for the studio's check,
+  // not that the customer has them. Only "Delivered" closes the job.
+  if (stage === 'delivered') {
     return { status: 'delivered' };
   }
   if (
+    stage === 'review_ready' ||
     stage === 'shoot_complete' ||
     stage === 'data_first_copy' ||
     stage === 'data_copied' ||
@@ -69,10 +72,11 @@ function deriveBookingStatus(stage: Stage): Record<string, string> {
 }
 
 function deriveEventStatus(stage: Stage): Record<string, string> {
-  if (stage === 'delivered' || stage === 'review_ready') {
+  if (stage === 'delivered') {
     return { status: 'delivered' };
   }
   if (
+    stage === 'review_ready' ||
     stage === 'shoot_complete' ||
     stage === 'data_first_copy' ||
     stage === 'data_copied' ||
@@ -114,6 +118,9 @@ export const POST = defineFn(
           'Only admin or the assigned photographer can update booking progress',
           403,
         );
+      }
+      if (['pending', 'declined', 'cancelled'].includes(booking.status)) {
+        throw new FnError('Shoot-day stages can only be updated on a confirmed booking.', 409);
       }
       await ref.update({
         'progress.stage': input.stage,

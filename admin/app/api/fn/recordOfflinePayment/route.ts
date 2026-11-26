@@ -3,7 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase-admin';
 import { defineFn, FnError } from '@/lib/api-fn';
 import { sendPushNotification } from '@/lib/notifications';
-import { OFFLINE_METHOD_LABELS as METHOD_LABELS } from '@/lib/payment-methods';
+import { OFFLINE_METHOD_LABELS as METHOD_LABELS, OFFLINE_METHODS } from '@/lib/payment-methods';
 
 const Schema = z.object({
   parentType: z.enum(['booking', 'wedding']),
@@ -14,7 +14,7 @@ const Schema = z.object({
   // Current clients send a UUID so an uncertain retry returns the first result.
   // Old clients may omit it; paid-state checks still prevent a second settlement.
   idempotencyKey: z.string().uuid().optional(),
-  method: z.literal('cash').default('cash'),
+  method: z.enum(OFFLINE_METHODS).default('cash'),
   reference: z.string().trim().max(80).optional().default(''),
   note: z.string().trim().max(500).optional().default(''),
   receivedAt: z.string().datetime().optional(),

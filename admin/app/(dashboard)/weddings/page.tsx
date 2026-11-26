@@ -19,6 +19,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { callFn } from '@/lib/call-fn';
+import { humanize } from '@/lib/labels';
 import { clientDb } from '@/lib/firebase-client';
 import { useAdminAuthUid } from '@/hooks/useAdminAuthUid';
 import { calendarDaysUntil } from '@/lib/calendar-days';
@@ -67,12 +68,12 @@ import { cn, shortId, formatDate, formatDateTime } from '@/lib/utils';
 import AdminTopbar from '@/components/ui/AdminTopbar';
 
 const WEDDING_STATUS_LABELS: Record<WeddingStatus, string> = {
-  inquiry: 'Lead / enquiry',
-  quotation_sent: 'Quotation Sent',
-  quotation_accepted: 'Quote Accepted',
-  advance_pending: 'Advance Pending',
-  active: 'Confirmed / active',
-  completed: 'Completed',
+  inquiry: 'New enquiry',
+  quotation_sent: 'Quote sent',
+  quotation_accepted: 'Quote accepted',
+  advance_pending: 'Advance due',
+  active: 'Confirmed',
+  completed: 'Shot · delivery pending',
   delivered: 'Delivered',
   cancelled: 'Cancelled',
 };
@@ -167,25 +168,34 @@ export default function WeddingsAdminPage() {
     type: 'success' | 'error';
   } | null>(null);
 
-  // Deep link from dashboard alerts (/weddings?open=<id>) — open that
-  // wedding's workspace as soon as the list has loaded, then strip ?open so
-  // later refetches can't pop the workspace back open after it's closed.
+  // The open wedding lives in the URL (?open=<id>) so browser Back closes it
+  // and refresh keeps it open.
   const openParam = searchParams.get('open');
+  const openWedding = (wedding: WeddingDocument) => {
+    setSelected(wedding);
+    router.push(`/weddings?open=${encodeURIComponent(wedding.id)}`, { scroll: false });
+  };
+  const closeWedding = () => {
+    setSelected(null);
+    router.push('/weddings', { scroll: false });
+  };
   useEffect(() => {
-    if (!openParam || !weddings || selected) return;
+    if (!openParam) { setSelected(null); return; }
+    if (!weddings) return;
     const target = weddings.find((w) => w.id === openParam);
-    if (target) {
-      setSelected(target);
-      router.replace('/weddings');
-    }
-  }, [openParam, weddings, selected, router]);
+    if (target) setSelected(current => (current?.id === target.id ? current : target));
+  }, [openParam, weddings]);
 
   const filtered = useMemo(() => {
     if (!weddings) return [];
     return weddings.filter((w) => {
-      if (statusFilter === 'leads' && !['inquiry','quotation_sent','quotation_accepted','advance_pending'].includes(w.status)) return false;
-      if (statusFilter === 'confirmed' && !['active','completed','delivered'].includes(w.status)) return false;
-      if (statusFilter && !['leads','confirmed'].includes(statusFilter) && w.status !== statusFilter) return false;
+      const buckets: Record<string, string[]> = {
+        leads: ['inquiry', 'quotation_sent', 'quotation_accepted', 'advance_pending'],
+        confirmed: ['active', 'completed', 'delivered'],
+        waiting: ['quotation_sent', 'quotation_accepted', 'advance_pending'],
+        done: ['completed', 'delivered'],
+      };
+      if (statusFilter && !(buckets[statusFilter] ?? [statusFilter]).includes(w.status)) return false;
       if (searchQ) {
         const q = searchQ.toLowerCase();
         return (
@@ -209,14 +219,16 @@ export default function WeddingsAdminPage() {
   (weddings ?? []).forEach((w) => {
     statusCounts[w.status] = (statusCounts[w.status] ?? 0) + 1;
   });
+  const countOf = (...keys: string[]) => keys.reduce((sum, key) => sum + (statusCounts[key] ?? 0), 0);
+  // Five plain buckets instead of every internal status. Each bucket answers
+  // "whose move is it?" so the owner can find work quickly.
   const filterOptions: { value: string; label: string }[] = [
     { value: '', label: `All · ${weddings?.length ?? 0}` },
-    { value: 'leads', label: 'Leads / enquiries' },
-    { value: 'confirmed', label: 'Confirmed bookings' },
-    ...Object.entries(WEDDING_STATUS_LABELS).map(([value, label]) => ({
-      value,
-      label: statusCounts[value] ? `${label} · ${statusCounts[value]}` : label,
-    })),
+    { value: 'inquiry', label: `New enquiries · ${countOf('inquiry')}` },
+    { value: 'waiting', label: `Waiting on couple · ${countOf('quotation_sent', 'quotation_accepted', 'advance_pending')}` },
+    { value: 'active', label: `Confirmed · ${countOf('active')}` },
+    { value: 'done', label: `Shot & delivered · ${countOf('completed', 'delivered')}` },
+    { value: 'cancelled', label: `Cancelled · ${countOf('cancelled')}` },
   ];
 
   // When a wedding is selected, render the workspace INSTEAD of the list
@@ -242,7 +254,7 @@ export default function WeddingsAdminPage() {
         )}
         <WeddingDetail
           wedding={selected}
-          onClose={() => setSelected(null)}
+          onClose={closeWedding}
           onToast={(message, type) => setToast({ message, type })}
         />
       </>
@@ -399,7 +411,7 @@ export default function WeddingsAdminPage() {
               const initials = `${w.brideName?.[0] ?? '?'}${w.groomName?.[0] ?? '?'}`.toUpperCase();
               const stageTone = weddingStageTone(w.status);
               const date = w.weddingDate?.toDate?.();
-              const total = w.quotation.totalAmount ?? 0;
+              const total = w.quotation?.totalAmount ?? 0;
               const paid =
                 w.advance?.status === 'paid' ? (w.advance.paidAmount ?? 0) : 0;
               const paidPct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
@@ -415,7 +427,7 @@ export default function WeddingsAdminPage() {
                         ? '1px solid rgba(255,255,255,0.12)'
                         : 'none',
                   }}
-                  onClick={() => setSelected(w)}
+                  onClick={() => openWedding(w)}
                 >
                   {/* Couple with avatar */}
                   <div className="flex items-center gap-[12px] min-w-0">
@@ -432,7 +444,7 @@ export default function WeddingsAdminPage() {
                       {initials}
                     </div>
                     <div className="min-w-0">
-                      <button className="text-[13px] font-semibold text-left" style={{ color: '#F5F2EA' }} aria-label={`Open wedding for ${w.brideName} and ${w.groomName}`} onClick={() => setSelected(w)}>
+                      <button className="text-[13px] font-semibold text-left" style={{ color: '#F5F2EA' }} aria-label={`Open wedding for ${w.brideName} and ${w.groomName}`} onClick={() => openWedding(w)}>
                         {w.brideName} & {w.groomName}
                       </button>
                       <div className="text-[10.5px] mt-[2px]" style={{ color: '#A1A1AC' }}>
@@ -502,7 +514,7 @@ export default function WeddingsAdminPage() {
                           />
                         </div>
                         <span className="text-[10px] tabular-nums" style={{ color: '#A1A1AC' }}>
-                          {paidPct}% from advance
+                          {paidPct}% paid (advance)
                         </span>
                       </div>
                     )}
@@ -510,13 +522,13 @@ export default function WeddingsAdminPage() {
 
                   {/* Advance */}
                   <div>
-                    {w.advance.status === 'paid' ? (
+                    {w.advance?.status === 'paid' ? (
                       <div>
                         <span
                           className="text-[11.5px] font-mono tabular-nums"
                           style={{ color: '#65B998' }}
                         >
-                          {formatRupees(w.advance.paidAmount)}
+                          {formatRupees(w.advance?.paidAmount ?? 0)}
                         </span>
                         <div
                           className="text-[9.5px] uppercase font-semibold tracking-[0.4px] mt-[2px]"
@@ -525,13 +537,13 @@ export default function WeddingsAdminPage() {
                           Paid
                         </div>
                       </div>
-                    ) : w.advance.amount != null ? (
+                    ) : w.advance?.status === 'requested' && w.advance?.amount != null ? (
                       <div>
                         <span
                           className="text-[11.5px] font-mono tabular-nums"
                           style={{ color: '#D89D5C' }}
                         >
-                          {formatRupees(w.advance.amount)}
+                          {formatRupees(w.advance?.amount ?? 0)}
                         </span>
                         <div
                           className="text-[9.5px] uppercase font-semibold tracking-[0.4px] mt-[2px]"
@@ -597,7 +609,21 @@ function WeddingDetail({
   const [installmentLoadAttempt, setInstallmentLoadAttempt] = useState(0);
   const [overviewEvents, setOverviewEvents] = useState<WeddingEventDocument[] | undefined>();
   const [showRecordCash, setShowRecordCash] = useState(false);
+  const [agreeing, setAgreeing] = useState(false);
   const queryClient = useQueryClient();
+  const markCoupleAgreed = async () => {
+    if (!window.confirm(`Record that ${live.brideName ?? 'the couple'} & ${live.groomName ?? ''} agreed to this quotation in person or by phone?`)) return;
+    setAgreeing(true);
+    try {
+      await callFn('acceptQuotation', { weddingId: live.id, expectedVersion: live.quotation?.version ?? 0 });
+      await queryClient.invalidateQueries({ queryKey: ['weddings'] });
+      onToast('Quotation marked as accepted. Next: set the advance.', 'success');
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : 'Could not record the agreement.', 'error');
+    } finally {
+      setAgreeing(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -810,7 +836,12 @@ function WeddingDetail({
       {tab === 'overview' && (
         <div className="studio-wedding-next">
           <div className="min-w-0"><span className="studio-kicker">YOUR NEXT STEP</span><p className="break-words">{workflow.next.detail}</p><div className="mt-2 flex flex-wrap gap-2 text-xs text-[#A1A1AC]"><span>Quote: {workflow.commercial.label}</span><span>Functions: {workflow.functions.label}</span><span>Delivery: {workflow.delivery.label}</span><span>Payment: {installmentsStatus === 'ready' ? `${paymentPct}% received` : installmentsStatus === 'error' ? 'Unavailable · open Payments to retry' : 'Checking…'}</span></div></div>
-          <button className="btn-primary shrink-0" onClick={() => setTab(workflow.next.tab)}>{workflow.next.label}</button>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            {live.quotation?.status === 'sent' && live.status === 'quotation_sent' && (
+              <button className="btn-primary" disabled={agreeing} onClick={() => void markCoupleAgreed()}>{agreeing ? 'Saving…' : 'Customer agreed — mark accepted'}</button>
+            )}
+            <button className={live.quotation?.status === 'sent' ? 'btn-ghost' : 'btn-primary'} onClick={() => setTab(workflow.next.tab)}>{workflow.next.label}</button>
+          </div>
         </div>
       )}
 
@@ -935,12 +966,25 @@ function WeddingHeroKPI({
 
 function OverviewTab({
   wedding,
-  onToast: _onToast,
+  onToast,
 }: {
   wedding: WeddingDocument;
   onToast: (m: string, t: 'success' | 'error') => void;
 }) {
   const functions = useWeddingEvents(wedding.id);
+  const [savingDetails, setSavingDetails] = useState(false);
+  const [studioNotes, setStudioNotes] = useState(wedding.adminNotes ?? '');
+  const saveDetails = async (patch: { deliverables?: Record<string, boolean>; adminNotes?: string }, message: string) => {
+    setSavingDetails(true);
+    try {
+      await callFn('updateWeddingDetails', { weddingId: wedding.id, ...patch });
+      onToast(message, 'success');
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : 'Could not save. Please try again.', 'error');
+    } finally {
+      setSavingDetails(false);
+    }
+  };
   const requestedFunctions = functions.data?.length ? functions.data : wedding.requestedEvents ?? [];
   const date = wedding.weddingDate?.toDate?.();
   const created = wedding.createdAt?.toDate?.();
@@ -1047,14 +1091,18 @@ function OverviewTab({
         {/* Deliverables */}
         <WPanel
           title="Deliverables"
-          sub={`${deliverables.filter(([k]) => wedding.deliverables[k]).length} of ${deliverables.length} included`}
+          sub={`${deliverables.filter(([k]) => wedding.deliverables?.[k]).length} of ${deliverables.length} included · click to change`}
         >
           <div className="flex flex-wrap gap-[8px]" style={{ paddingTop: 4 }}>
             {deliverables.map(([key, label]) => {
-              const on = wedding.deliverables[key];
+              const on = Boolean(wedding.deliverables?.[key]);
               return (
-                <span
+                <button
+                  type="button"
                   key={key}
+                  aria-pressed={on}
+                  disabled={savingDetails}
+                  onClick={() => void saveDetails({ deliverables: { [key]: !on } }, `${label} ${on ? 'removed from' : 'added to'} this wedding`)}
                   className="text-[11.5px] font-medium"
                   style={{
                     padding: '6px 12px',
@@ -1066,9 +1114,9 @@ function OverviewTab({
                     color: on ? '#C9A84C' : '#8A8A95',
                   }}
                 >
-                  {on ? '✓ ' : ''}
+                  {on ? '✓ ' : '+ '}
                   {label}
-                </span>
+                </button>
               );
             })}
           </div>
@@ -1078,7 +1126,7 @@ function OverviewTab({
       {/* RIGHT COLUMN — at-a-glance side panels */}
       <div className="space-y-[14px]" style={{ position: 'sticky', top: 0 }}>
         <WPanel
-          title="Payment progress"
+          title="Quote & advance"
           right={
             total > 0 ? (
               <span
@@ -1105,9 +1153,7 @@ function OverviewTab({
           <KvSide label="Quotation" value={total > 0 ? formatRupees(total) : 'Not sent'} />
           <KvSide
             label="Advance status"
-            value={(wedding.advance?.status ?? 'not_requested')
-              .replace(/_/g, ' ')
-              .toUpperCase()}
+            value={humanize(wedding.advance?.status ?? 'not_requested')}
             valueColor={
               wedding.advance?.status === 'paid'
                 ? '#65B998'
@@ -1123,21 +1169,25 @@ function OverviewTab({
           />
         </WPanel>
 
-        <WPanel title="Notes" sub={wedding.notes ? '' : 'No internal notes yet'}>
-          {wedding.notes ? (
-            <p
-              className="text-[12px] leading-[1.6]"
-              style={{ color: '#A1A1AC', whiteSpace: 'pre-wrap' }}
-            >
-              {wedding.notes}
-            </p>
-          ) : (
-            <p
-              className="text-[11.5px] italic"
-              style={{ color: '#8A8A95' }}
-            >
-              Add internal notes for your studio team.
-            </p>
+        <WPanel title="Notes">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.4px]" style={{ color: '#8A8A95' }}>From the couple</p>
+          <p className="text-[12px] leading-[1.6] mb-3" style={{ color: '#A1A1AC', whiteSpace: 'pre-wrap' }}>
+            {wedding.notes || 'No notes in their enquiry.'}
+          </p>
+          <label htmlFor={`studio-notes-${wedding.id}`} className="text-[11px] font-semibold uppercase tracking-[0.4px]" style={{ color: '#8A8A95' }}>Studio notes (not shown in the customer app)</label>
+          <textarea
+            id={`studio-notes-${wedding.id}`}
+            className="input-base mt-1 w-full"
+            rows={3}
+            maxLength={4000}
+            value={studioNotes}
+            onChange={(e) => setStudioNotes(e.target.value)}
+            placeholder="For your team: reminders, family requests, venue details…"
+          />
+          {studioNotes.trim() !== (wedding.adminNotes ?? '').trim() && (
+            <button type="button" className="btn-primary mt-2" disabled={savingDetails} onClick={() => void saveDetails({ adminNotes: studioNotes }, 'Studio notes saved')}>
+              {savingDetails ? 'Saving…' : 'Save notes'}
+            </button>
           )}
         </WPanel>
 
@@ -1547,7 +1597,7 @@ function EventDetail({
           <ChevronDown className={cn('wedding-event-chevron', expanded && 'is-open')} aria-hidden="true" />
         </button>
         <div className="wedding-event-actions">
-          <span className="wedding-event-status">{event.status.replace(/_/g, ' ')}</span>
+          <span className="wedding-event-status">{humanize(event.status)}</span>
           <button type="button" onClick={onEdit} aria-label={`Edit ${title}`} title={`Edit ${title}`}><Pencil className="w-4 h-4" /></button>
           <button type="button" onClick={handleDelete} disabled={deleting} aria-label={`Delete ${title}`} title={`Delete ${title}`}><Trash2 className="w-4 h-4" /></button>
         </div>
@@ -1558,7 +1608,7 @@ function EventDetail({
           {event.notes?.trim() && <p className="wedding-event-note"><strong>Function note</strong>{event.notes}</p>}
           <div className="wedding-event-quickline">
             <span><UsersIcon className="w-4 h-4" aria-hidden="true" /> {crewCount ? `${crewCount} crew assignments` : 'Crew not assigned'}</span>
-            <span><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {event.progress?.stage ? event.progress.stage.replace(/_/g, ' ') : 'Progress not started'}</span>
+            <span><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {event.progress?.stage ? humanize(event.progress.stage) : 'Progress not started'}</span>
           </div>
           <nav className="wedding-event-phases" aria-label={`${title} work areas`}>
             {EVENT_AREAS.map((item) => (
@@ -1847,8 +1897,8 @@ function QuotationTab({
 }) {
   const [events, setEvents] = useState<WeddingEventDocument[]>([]);
   const [prices, setPrices] = useState<Record<string, string>>({});
-  const [notes, setNotes] = useState(wedding.quotation.notes ?? '');
-  const [travelRupees,setTravelRupees] = useState(() => String((wedding.quotation.lineItems?.find(item=>item.label==='Travel')?.amount ?? 0)/100));
+  const [notes, setNotes] = useState(wedding.quotation?.notes ?? '');
+  const [travelRupees,setTravelRupees] = useState(() => String((wedding.quotation?.lineItems?.find(item=>item.label==='Travel')?.amount ?? 0)/100));
   const [sending, setSending] = useState(false);
 
   const eventQuery = useWeddingEvents(wedding.id);
@@ -2381,7 +2431,7 @@ function PaymentsTab({
     return (
       <div role={installmentsStatus === 'error' ? 'alert' : 'status'} className="panel p-4 text-sm text-[#C9A84C]">
         {installmentsStatus === 'loading'
-          ? 'Loading part payments before calculating received cash…'
+          ? 'Loading part payments before calculating money received…'
           : 'Could not load part payments. Payment totals are temporarily hidden.'}
         {installmentsStatus === 'error' && (
           <button type="button" className="btn-subtle ml-3 px-3 py-1" onClick={onRetryInstallments}>Retry</button>
@@ -2518,15 +2568,14 @@ function PaymentsTab({
                         : '#A1A1AC',
                 }}
               >
-                {(wedding.advance.status ?? 'not_requested').replace(/_/g, ' ')}
+                {humanize(wedding.advance?.status ?? 'not_requested')}
               </span>
             }
           >
             {wedding.advance.status === 'not_requested' &&
               (wedding.status !== 'quotation_accepted' ? (
                 <p className="text-[11.5px] italic" style={{ color: '#A1A1AC' }}>
-                  Customer must accept the quotation before you can set a cash
-                  advance.
+                  The quote must be accepted first — by the couple in the app, or by you with “Customer agreed”.
                 </p>
               ) : (
                 <div className="flex items-center gap-[10px]">
@@ -2538,7 +2587,7 @@ function PaymentsTab({
                     <input
                       type="number"
                       min="1"
-                      max={(wedding.quotation.totalAmount ?? 0) / 100}
+                      max={(wedding.quotation?.totalAmount ?? 0) / 100}
                       value={advanceRupees}
                       onChange={(e) => setAdvanceRupees(e.target.value)}
                       placeholder="Advance amount in ₹"
@@ -2565,7 +2614,7 @@ function PaymentsTab({
                       borderRadius: 8,
                     }}
                   >
-                    {settingAdvance ? 'Setting…' : 'Set cash due'}
+                    {settingAdvance ? 'Setting…' : 'Set advance'}
                   </button>
                 </div>
               ))}
@@ -2586,7 +2635,7 @@ function PaymentsTab({
                     className="text-[12px] font-medium"
                     style={{ color: '#D89D5C' }}
                   >
-                    Waiting for cash at the studio
+                    Waiting for the advance (UPI or cash)
                   </div>
                   <div className="text-[10.5px] mt-[2px]" style={{ color: '#A1A1AC' }}>
                     {formatRupees(wedding.advance.amount)} due
@@ -2781,14 +2830,12 @@ function PaymentsTab({
           <WPanel title="Status flags">
             <KvSide
               label="Quotation"
-              value={(wedding.quotation?.status ?? 'draft').toUpperCase()}
+              value={humanize(wedding.quotation?.status ?? 'draft')}
               valueColor="#C9A84C"
             />
             <KvSide
               label="Advance"
-              value={(wedding.advance?.status ?? 'not_requested')
-                .replace(/_/g, ' ')
-                .toUpperCase()}
+              value={humanize(wedding.advance?.status ?? 'not_requested')}
               valueColor={
                 wedding.advance?.status === 'paid' ? '#65B998' : '#C9A84C'
               }

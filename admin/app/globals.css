@@ -359,6 +359,8 @@ input[type=checkbox], input[type=radio] { accent-color: #C9A84C; width: 18px; he
 .studio-task-mark { flex-shrink: 0; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; }
 .studio-task-mark.amber { background: #2B2216; color: #D89D5C; }
 .studio-task-mark.blue { background: #182330; color: #8DB7EE; }
+.studio-task-mark.wait { background: #1B1B1F; color: #8A8A95; }
+.studio-task:has(.studio-task-mark.wait) { opacity: 0.78; }
 .studio-task>span:nth-child(2) { min-width: 0; flex: 1; }
 .studio-task strong, .studio-event strong { display: block; font-size: 14px; }
 .studio-task small, .studio-event small { display: block; font-size: 12px; color: #A1A1AC; margin-top: 3px; }

@@ -8,7 +8,7 @@ import ShootRequirements from '@/components/ShootRequirements';
 import { SHOOT_LABELS, requirementsSummary, type ServiceRequirements, type CoverageSide } from '@/lib/shoot-catalogue';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   collection,
   query,
@@ -16,6 +16,7 @@ import {
   limit,
   getDocs,
   doc,
+  getDoc,
   updateDoc,
   where,
   onSnapshot,
@@ -23,6 +24,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { callFn } from '@/lib/call-fn';
+import { humanize } from '@/lib/labels';
 import { clientDb } from '@/lib/firebase-client';
 import { adminGet } from '@/lib/admin-fetch';
 import { reviveTimestamps } from '@/lib/revive-timestamps';
@@ -203,6 +205,7 @@ function bookingTone(status: BookingStatus): { bg: string; fg: string } {
     case 'delivered':
       return { bg: 'rgba(156,123,196,0.12)', fg: '#B194D4' };
     case 'declined':
+    case 'cancelled':
       return { bg: 'rgba(201,90,79,0.10)', fg: '#E38178' };
     case 'pending':
     default:
@@ -211,17 +214,34 @@ function bookingTone(status: BookingStatus): { bg: string; fg: string } {
 }
 
 /** Human-friendly status names — raw enums read like machine output. */
+const BOOKING_STATUS_LABELS: Record<string, string> = {
+  pending: 'New request',
+  confirmed: 'Confirmed',
+  in_progress: 'Shoot in progress',
+  completed: 'Shot · delivery pending',
+  delivered: 'Delivered',
+  declined: 'Declined',
+  cancelled: 'Cancelled',
+};
 function statusLabel(status: BookingStatus): string {
-  switch (status) {
-    case 'pending':
-      return 'New request';
-    case 'in_progress':
-      return 'In progress';
-    case 'declined':
-      return 'Declined';
-    default:
-      return status.replace('_', ' ');
-  }
+  return BOOKING_STATUS_LABELS[status] ?? String(status).replace(/_/g, ' ');
+}
+
+/** The only manual status moves that make sense from each state. Accept/decline
+ *  of a new request has its own buttons, and quote/advance steps move by themselves. */
+const MANUAL_STATUS_MOVES: Record<string, BookingStatus[]> = {
+  pending: ['pending', 'cancelled'],
+  confirmed: ['confirmed', 'in_progress', 'cancelled'],
+  in_progress: ['in_progress', 'completed', 'cancelled'],
+  completed: ['completed', 'in_progress', 'delivered'],
+  delivered: ['delivered', 'completed'],
+  declined: ['declined', 'pending'],
+  cancelled: ['cancelled', 'confirmed'],
+};
+
+const PAYMENT_LABELS: Record<string, string> = { unpaid: 'Not paid', requested: 'Payment due', paid: 'Paid', failed: 'Failed', partially_paid: 'Part paid' };
+function paymentLabel(payment: string | undefined): string {
+  return PAYMENT_LABELS[payment ?? 'unpaid'] ?? String(payment).replace(/_/g, ' ');
 }
 
 function paymentTone(payment: PaymentStatus): { fg: string } {
@@ -334,18 +354,19 @@ function usePhotographers() {
 // ─── Status & Payment Options ───────────────────────────────
 const STATUS_OPTIONS: { label: string; value: string }[] = [
   { label: 'All Statuses', value: '' },
-  { label: 'Leads / enquiries', value: 'pending' },
+  { label: 'New requests', value: 'pending' },
   { label: 'Confirmed', value: 'confirmed' },
-  { label: 'In Progress', value: 'in_progress' },
-  { label: 'Completed', value: 'completed' },
+  { label: 'Shoot in progress', value: 'in_progress' },
+  { label: 'Delivery pending', value: 'completed' },
   { label: 'Delivered', value: 'delivered' },
   { label: 'Declined', value: 'declined' },
+  { label: 'Cancelled', value: 'cancelled' },
 ];
 
 const PAYMENT_OPTIONS: { label: string; value: string }[] = [
   { label: 'All Payments', value: '' },
-  { label: 'Unpaid', value: 'unpaid' },
-  { label: 'Requested', value: 'requested' },
+  { label: 'Not paid', value: 'unpaid' },
+  { label: 'Payment due', value: 'requested' },
   { label: 'Paid', value: 'paid' },
 ];
 
@@ -413,19 +434,29 @@ export default function BookingsPage() {
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const queryClient = useQueryClient();
 
-  // Auto-open a booking when arriving with ?open=<id> (from dashboard quick links).
-  // Consume-once: the 60s refetch re-runs this effect and would otherwise pop
-  // the workspace back open every minute after the admin closes it.
-  const openedFromLink = useRef<string | null>(null);
+  // The open job lives in the URL (?open=<id>) so browser Back closes it,
+  // refresh keeps it open, and links from Home/Calendar/alerts land on it.
+  const router = useRouter();
+  const openId = searchParams?.get('open') ?? null;
+  const openBooking = useCallback((booking: BookingRow) => {
+    setSelectedBooking(booking);
+    const params = new URLSearchParams(searchParams?.toString() ?? '');
+    params.set('open', booking.id);
+    router.push(`/bookings?${params.toString()}`, { scroll: false });
+  }, [router, searchParams]);
+  const closeBooking = useCallback(() => {
+    setSelectedBooking(null);
+    const params = new URLSearchParams(searchParams?.toString() ?? '');
+    params.delete('open');
+    const query = params.toString();
+    router.push(query ? `/bookings?${query}` : '/bookings', { scroll: false });
+  }, [router, searchParams]);
   useEffect(() => {
-    const openId = searchParams?.get('open');
-    if (!openId || !bookings || openedFromLink.current === openId) return;
+    if (!openId) { setSelectedBooking(null); return; }
+    if (!bookings) return;
     const match = bookings.find((b) => b.id === openId);
-    if (match) {
-      openedFromLink.current = openId;
-      setSelectedBooking(match);
-    }
-  }, [bookings, searchParams]);
+    if (match) setSelectedBooking(current => (current?.id === match.id ? current : match));
+  }, [bookings, openId]);
 
   // Deep-link a status filter, e.g. /bookings?status=pending ("new requests").
   useEffect(() => {
@@ -471,7 +502,7 @@ export default function BookingsPage() {
         <BookingDetail
           booking={selectedBooking}
           adminUid={authUid}
-          onClose={() => setSelectedBooking(null)}
+          onClose={closeBooking}
           onToast={(message, type) => setToast({ message, type })}
         />
       </>
@@ -672,7 +703,7 @@ export default function BookingsPage() {
                           : '2px solid transparent',
                     opacity: b.status === 'declined' ? 0.55 : 1,
                   }}
-                  onClick={() => setSelectedBooking(b)}
+                  onClick={() => openBooking(b)}
                 >
                   {/* Customer with avatar */}
                   <div className="flex items-center gap-[12px] min-w-0">
@@ -689,7 +720,7 @@ export default function BookingsPage() {
                       {customerInitials(b.customerName)}
                     </div>
                     <div className="min-w-0">
-                      <button className="text-[13px] font-semibold text-left" style={{ color: '#F5F2EA' }} aria-label={`Open booking for ${b.customerName}`} onClick={() => setSelectedBooking(b)}>
+                      <button className="text-[13px] font-semibold text-left" style={{ color: '#F5F2EA' }} aria-label={`Open booking for ${b.customerName}`} onClick={() => openBooking(b)}>
                         {b.customerName}
                       </button>
                       <div className="text-[10.5px] mt-[2px]" style={{ color: '#A1A1AC' }}>
@@ -770,7 +801,9 @@ export default function BookingsPage() {
                     >
                       {b.advance?.status === 'paid' && b.paymentStatus !== 'paid'
                         ? 'Advance received'
-                        : b.paymentStatus}
+                        : b.paymentStatus !== 'paid' && b.quotation?.status !== 'accepted' && !b.price
+                        ? 'No quote yet'
+                        : paymentLabel(b.paymentStatus)}
                     </span>
                     {(b.price ?? b.quotation?.totalAmount) ? (
                       <div
@@ -787,6 +820,8 @@ export default function BookingsPage() {
                       <span className="text-[11px]" style={{ color: '#65B998' }}>
                         Paid
                       </span>
+                    ) : ['pending', 'declined', 'cancelled'].includes(b.status) || (b.quotation?.status !== 'accepted' && !b.price) ? (
+                      <span className="text-[11px]" style={{ color: '#8A8A95' }}>—</span>
                     ) : (
                       <RecordCashButton
                         compact
@@ -936,7 +971,7 @@ function BookingDetail({
       updateBooking.mutate(
         { status },
         {
-          onSuccess: () => onToast(`Status updated to ${status.replace('_', ' ')}`, 'success'),
+          onSuccess: () => onToast(`Status updated to ${statusLabel(status)}`, 'success'),
           onError: () => onToast('Failed to update status', 'error'),
         },
       );
@@ -991,11 +1026,11 @@ function BookingDetail({
   const progressTotal = PROGRESS_STAGE_ORDER.length;
 
   const TABS: { id: WorkspaceTab; label: string }[] = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'events', label: 'Events' },
-    { id: 'crew', label: 'Team' },
-    { id: 'deliverables', label: 'Photos & delivery' },
-    { id: 'payments', label: 'Payments' },
+    { id: 'overview', label: '1 · Overview' },
+    { id: 'payments', label: '2 · Quote & payments' },
+    { id: 'crew', label: '3 · Team' },
+    { id: 'events', label: '4 · Shoot day' },
+    { id: 'deliverables', label: '5 · Photos & delivery' },
     { id: 'activity', label: 'Activity' },
   ];
 
@@ -1124,12 +1159,8 @@ function BookingDetail({
             </div>
             <div className="flex gap-[24px]">
               <HeroKPI
-                label="Stage"
-                value={
-                  progressIdx >= 0
-                    ? `${progressIdx + 1}/${progressTotal}`
-                    : '—'
-                }
+                label="Status"
+                value={statusLabel(liveBooking.status)}
                 color="#C9A84C"
               />
               <HeroKPI
@@ -1202,7 +1233,7 @@ function BookingDetail({
                 />
               )}
 
-              {activeTab === 'overview' && <><QuotePreview quotation={liveBooking.quotation}/><Section title="Requested coverage"><BookingRequirementsEditor key={liveBooking.id} booking={liveBooking} onSave={async updates=>{await updateBooking.mutateAsync(updates);setLiveBooking(current=>({...current,...updates}));onToast('Requested coverage saved','success');}}/><a className="text-sm text-gold underline" href={`/operations?parentType=booking&parentId=${encodeURIComponent(liveBooking.id)}`}>Shoot costs, payments and profit</a></Section></>}
+              {activeTab === 'overview' && <><QuotePreview quotation={liveBooking.quotation}/><Section title="Requested coverage"><BookingRequirementsEditor key={liveBooking.id} booking={liveBooking} onSave={async updates=>{await updateBooking.mutateAsync(updates);setLiveBooking(current=>({...current,...updates}));onToast('Requested coverage saved','success');}}/><a className="mt-3 inline-block text-sm text-gold underline" href={`/operations?parentType=booking&parentId=${encodeURIComponent(liveBooking.id)}`}>Shoot costs, payments and profit</a></Section></>}
               {/* ── OVERVIEW: Live event hero card ── */}
               {activeTab === 'overview' && (
                 <OverviewLiveCard booking={liveBooking} />
@@ -1301,9 +1332,9 @@ function BookingDetail({
                         }
                         className="appearance-none bg-[#121214] border border-[#2A2A3A] rounded-lg px-3 py-2 pr-8 text-sm text-[#F5F2EA] outline-none transition-all focus:border-gold/50"
                       >
-                        {STATUS_OPTIONS.filter((o) => o.value).map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.label}
+                        {(MANUAL_STATUS_MOVES[liveBooking.status] ?? [liveBooking.status]).map((value) => (
+                          <option key={value} value={value}>
+                            {value === liveBooking.status ? `${statusLabel(value)} (current)` : `Move to: ${statusLabel(value)}`}
                           </option>
                         ))}
                       </select>
@@ -1379,11 +1410,11 @@ function BookingDetail({
                 >
                   <div>
                     <div className="font-semibold" style={{ fontSize: 14, color: '#F5F2EA' }}>
-                      Customer paid in cash?
+                      Customer paid you?
                     </div>
                     <p className="text-[12px] mt-1" style={{ color: '#A1A1AC' }}>
-                      Record it here. The customer app updates at once — no
-                      online checkout.
+                      Record cash or UPI here once it reaches you. The customer
+                      app updates at once.
                     </p>
                   </div>
                   <RecordCashButton onClick={() => setShowRecordCash(true)} />
@@ -1621,6 +1652,22 @@ function NextStepCard({
   onNavigate: (tab: 'events' | 'crew' | 'deliverables' | 'payments') => void;
   onRecordCash?: () => void;
 }) {
+  const queryClient = useQueryClient();
+  const [agreeing, setAgreeing] = useState(false);
+  const [agreeError, setAgreeError] = useState<string | null>(null);
+  const markAgreed = async () => {
+    if (!window.confirm(`Record that ${booking.customerName ?? 'the customer'} agreed to this quotation in person or by phone?`)) return;
+    setAgreeing(true);
+    setAgreeError(null);
+    try {
+      await callFn('acceptBookingQuotation', { bookingId: booking.id, expectedVersion: booking.quotation?.version ?? 0 });
+      await queryClient.invalidateQueries({ queryKey: ['bookings'] });
+    } catch (error) {
+      setAgreeError(error instanceof Error ? error.message : 'Could not record the agreement.');
+    } finally {
+      setAgreeing(false);
+    }
+  };
   const qStatus = booking.quotation?.status ?? 'draft';
   const advStatus = booking.advance?.status ?? 'not_requested';
   const name = booking.customerName ?? 'the customer';
@@ -1725,27 +1772,28 @@ function NextStepCard({
       actionLabel = 'Prepare quotation';
       actionTab = 'payments';
     } else if (qStatus === 'sent' || qStatus === 'revised') {
-      text = `Quotation sent — waiting for ${name} to review it.`;
+      text = `Quotation sent — waiting for ${name} to accept it in the app. If they agreed in person or by phone, record it here.`;
       waiting = true;
+      actionLabel = 'Customer agreed — mark accepted';
     } else if (qStatus === 'rejected') {
       text = `${name} declined the quotation. Revise it and resend.`;
       actionLabel = 'Revise quotation';
       actionTab = 'payments';
     } else if (advStatus === 'not_requested') {
-      text = 'Quotation accepted. Set the cash advance due to lock the date in.';
-      actionLabel = 'Set cash advance';
+      text = 'Quotation accepted. Set the advance amount to lock the date in.';
+      actionLabel = 'Set advance';
       actionTab = 'payments';
     } else if (advStatus === 'requested') {
-      text = `Cash advance due — record it when ${name} pays at the studio.`;
+      text = `Advance due — record it when ${name} pays you (UPI or cash).`;
       waiting = true;
-      actionLabel = 'Record cash received';
+      actionLabel = 'Record payment';
     } else if (!booking.assignedPhotographerId) {
       text = 'Advance received. Assign a photographer to own this event.';
       actionLabel = 'Assign crew';
       actionTab = 'crew';
     } else {
-      text = 'All set — live tracking starts automatically on event day.';
-      actionLabel = 'Open tracking';
+      text = 'All set. On the shoot day, the crew starts the job from their app — or update the stages yourself here.';
+      actionLabel = 'Open shoot day';
       actionTab = 'events';
     }
   } else if (booking.status === 'in_progress') {
@@ -1757,14 +1805,16 @@ function NextStepCard({
       'Session complete. Move photos through album & disk delivery, then release.';
     actionLabel = 'Go to deliverables';
     actionTab = 'deliverables';
+  } else if (booking.status === 'cancelled') {
+    text = 'This booking was cancelled. Nothing else to do.';
   } else if (booking.status === 'delivered') {
     if (booking.paymentStatus === 'paid') {
       text = 'Fully delivered and paid — nothing left to do.';
       waiting = false;
     } else {
-      text = 'Delivered. Record remaining cash when the customer pays.';
+      text = 'Delivered. Record the remaining balance when the customer pays.';
       waiting = true;
-      actionLabel = 'Record cash received';
+      actionLabel = 'Record payment';
     }
   }
 
@@ -1789,14 +1839,18 @@ function NextStepCard({
             boxShadow: waiting ? 'none' : '0 0 6px rgba(201,168,76,0.6)',
           }}
         />
-        <span className="text-[12.5px] truncate" style={{ color: '#F5F2EA' }}>
+        <span className="text-[12.5px]" style={{ color: '#F5F2EA', lineHeight: 1.45 }}>
           {text}
+          {agreeError && <span className="block mt-1" style={{ color: '#E38178' }}>{agreeError}</span>}
         </span>
       </div>
       {actionLabel && (
         <button
+          disabled={agreeing}
           onClick={() =>
-            actionLabel === 'Record cash received' && onRecordCash
+            actionLabel === 'Customer agreed — mark accepted'
+              ? void markAgreed()
+              : actionLabel === 'Record payment' && onRecordCash
               ? onRecordCash()
               : onNavigate(actionTab)
           }
@@ -1883,7 +1937,7 @@ function BookingWorkspaceSidebar({
                 }}
               />
             </div>
-            <SideRow label={booking.paymentStatus.toUpperCase()} value={total ? formatRupees(total) : 'No quote'} valueTone="#C9A84C" />
+            <SideRow label={paymentLabel(booking.paymentStatus)} value={total ? formatRupees(total) : 'No quote'} valueTone="#C9A84C" />
             {outstanding > 0 && (
               <SideRow label="Outstanding" value={formatRupees(outstanding)} valueTone="#D89D5C" />
             )}
@@ -1972,12 +2026,12 @@ function BookingWorkspaceSidebar({
             />
             <SideRow
               label="Advance"
-              value={(booking.advance?.status ?? 'not_requested').replace(/_/g, ' ').toUpperCase()}
+              value={humanize(booking.advance?.status ?? 'not_requested')}
               valueTone={booking.advance?.status === 'paid' ? '#65B998' : '#C9A84C'}
             />
             <SideRow
               label="Final payment"
-              value={booking.paymentStatus.toUpperCase()}
+              value={paymentLabel(booking.paymentStatus)}
               valueTone={booking.paymentStatus === 'paid' ? '#65B998' : '#C9A84C'}
             />
           </SidePanel>
@@ -2166,7 +2220,7 @@ function PaymentQuickActions({ booking }: { booking: BookingRow }) {
           <div className="px-[2px] pb-[4px]">
             <RecordCashButton onClick={() => setShowRecord(true)} />
             <p className="text-[11px] mt-2" style={{ color: '#A1A1AC' }}>
-              Marks the customer app as paid immediately.
+              Updates the customer app immediately.
             </p>
           </div>
           <ActionRow
@@ -2560,13 +2614,13 @@ function BalancePaymentSection({
         <div className="flex items-center gap-3">
           <span className="text-sm text-gray-400 w-28">Status</span>
           <span className={paymentStatusColor(booking.paymentStatus)}>
-            {booking.paymentStatus}
+            {paymentLabel(booking.paymentStatus)}
           </span>
         </div>
 
         {booking.paymentStatus !== 'paid' && balance != null && balance > 0 && (
           <p className="text-[12px]" style={{ color: '#A1A1AC' }}>
-            {formatRupees(balance)} remaining. Record cash received from Quick
+            {formatRupees(balance)} remaining. Record the payment from Quick
             actions when the customer pays at the studio.
           </p>
         )}
@@ -2622,7 +2676,7 @@ function DeliverablesStatsRow({ booking }: { booking: BookingRow }) {
       />
       <DStat
         label="Album stage"
-        value={String(albumStage).replace(/_/g, ' ')}
+        value={humanize(albumStage)}
         sub={booking.album?.trackingNumber ? `Tracking ${booking.album.trackingNumber}` : 'No tracking yet'}
       />
     </div>
@@ -2706,7 +2760,7 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
     {
       item: 'Album',
       source: 'Premium leather bind',
-      stage: String(booking.album?.stage ?? 'not_started').replace(/_/g, ' '),
+      stage: humanize(booking.album?.stage ?? 'not_started'),
       tone: booking.album?.stage === 'delivered' ? 'green' : booking.album?.stage ? 'gold' : 'mute',
       progress:
         booking.album?.stage === 'delivered'
@@ -2725,7 +2779,7 @@ function DeliverablesPipeline({ booking }: { booking: BookingRow }) {
     {
       item: 'Disk delivery',
       source: 'Physical hard disk',
-      stage: String(booking.diskDelivery?.stage ?? 'not_started').replace(/_/g, ' '),
+      stage: humanize(booking.diskDelivery?.stage ?? 'not_started'),
       tone:
         booking.diskDelivery?.stage === 'delivered'
           ? 'green'
@@ -3046,7 +3100,7 @@ function ActivityTimelineSection({ booking }: { booking: BookingRow }) {
       tone: 'mute',
       who: 'Crew',
       what: 'updated stage',
-      sub: String(h.stage).replace(/_/g, ' '),
+      sub: humanize(h.stage),
     });
   });
   // album / disk
@@ -3058,7 +3112,7 @@ function ActivityTimelineSection({ booking }: { booking: BookingRow }) {
       tone: 'mute',
       who: 'Studio',
       what: 'album stage',
-      sub: String(h.stage).replace(/_/g, ' '),
+      sub: humanize(h.stage),
     });
   });
   booking.diskDelivery?.history?.forEach((h) => {
@@ -3069,7 +3123,7 @@ function ActivityTimelineSection({ booking }: { booking: BookingRow }) {
       tone: 'mute',
       who: 'Studio',
       what: 'disk lifecycle',
-      sub: String(h.stage).replace(/_/g, ' '),
+      sub: humanize(h.stage),
     });
   });
   if (booking.updatedAt) {
@@ -3426,7 +3480,18 @@ function AdvanceSection({
   const advanceStatus = advance?.status ?? 'not_requested';
   const quotationAccepted = quotation?.status === 'accepted';
 
-  const [percentage, setPercentage] = useState<number>(advance?.percentage ?? 20);
+  const [percentage, setPercentage] = useState<number>(advance?.percentage ?? 30);
+  // Pre-fill from Settings → "Default advance percentage" until the owner picks one.
+  const touchedPercentage = useRef(advance?.percentage != null);
+  useEffect(() => {
+    if (touchedPercentage.current) return;
+    let active = true;
+    getDoc(doc(clientDb, 'settings', 'studio')).then(snapshot => {
+      const pct = Number(snapshot.data()?.defaultAdvancePct);
+      if (active && !touchedPercentage.current && Number.isInteger(pct) && pct >= 1 && pct <= 100) setPercentage(pct);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   const [requesting, setRequesting] = useState(false);
 
   const computedAmount = useMemo(() => {
@@ -3439,11 +3504,11 @@ function AdvanceSection({
     setRequesting(true);
     try {
       await callFn('setBookingAdvance', { bookingId: booking.id, percentage });
-      onToast(`Cash advance set (${percentage}%)`, 'success');
+      onToast(`Advance set (${percentage}%)`, 'success');
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
     } catch (err: unknown) {
       const e = err as { message?: string };
-      onToast(e?.message || 'Failed to set cash advance', 'error');
+      onToast(e?.message || 'Failed to set the advance', 'error');
     } finally {
       setRequesting(false);
     }
@@ -3454,7 +3519,7 @@ function AdvanceSection({
       <Section title="Advance Payment" icon={<Wallet className="w-3.5 h-3.5" />}>
         <p className="text-sm text-gray-500 italic flex items-center gap-2">
           <Lock className="w-3.5 h-3.5" />
-          Customer must accept the quotation before you can set a cash advance.
+          The quote must be accepted first — by the customer in the app, or by you with “Customer agreed”.
         </p>
       </Section>
     );
@@ -3535,7 +3600,7 @@ function AdvanceSection({
             return (
               <button
                 key={p}
-                onClick={() => setPercentage(p)}
+                onClick={() => { touchedPercentage.current = true; setPercentage(p); }}
                 className={cn(
                   'px-3 py-1.5 rounded-full text-xs font-medium border transition-colors',
                   active
@@ -3554,7 +3619,7 @@ function AdvanceSection({
             value={percentage}
             onChange={(e) => {
               const v = parseInt(e.target.value, 10);
-              if (!isNaN(v)) setPercentage(Math.min(100, Math.max(1, v)));
+              if (!isNaN(v)) { touchedPercentage.current = true; setPercentage(Math.min(100, Math.max(1, v))); }
             }}
             className="w-20 bg-[#121214] border border-[#2A2A3A] rounded-lg px-2 py-1.5 text-xs text-[#F5F2EA] outline-none focus:border-gold/50 text-center"
           />
@@ -3580,7 +3645,7 @@ function AdvanceSection({
           ) : (
             <>
               <Send className="w-4 h-4" />
-              Set cash advance ({percentage}%)
+              Set advance ({percentage}%)
             </>
           )}
         </button>
@@ -3632,7 +3697,7 @@ function InfoRow({
 // ─── Overview: Live event hero (top of Overview tab) ──────
 function OverviewLiveCard({ booking }: { booking: BookingRow }) {
   const isLive = booking.status === 'in_progress';
-  const status = booking.status?.replace('_', ' ');
+  const status = statusLabel(booking.status);
   const eventDate = booking.eventDate?.toDate?.();
   const start = eventDate
     ? eventDate.toLocaleTimeString('en-IN', {
@@ -3644,7 +3709,7 @@ function OverviewLiveCard({ booking }: { booking: BookingRow }) {
   const cardBg = isLive ? 'rgba(62,157,124,0.06)' : 'rgba(255,255,255,0.025)';
   const borderColor = isLive ? 'rgba(62,157,124,0.25)' : 'rgba(255,255,255,0.12)';
   const stageLabel = booking.progress?.stage
-    ? String(booking.progress.stage).replace(/_/g, ' ')
+    ? humanize(booking.progress.stage)
     : status ?? '—';
   return (
     <div
@@ -3710,7 +3775,7 @@ function OverviewLiveCard({ booking }: { booking: BookingRow }) {
         />
         <KvBlock
           label="Payment"
-          value={booking.paymentStatus.toUpperCase()}
+          value={paymentLabel(booking.paymentStatus)}
           color={
             booking.paymentStatus === 'paid'
               ? '#65B998'
@@ -3829,7 +3894,7 @@ function OverviewStageTimeline({ booking }: { booking: BookingRow }) {
                   fontWeight: live ? 600 : 500,
                 }}
               >
-                {stage.replace(/_/g, ' ')}
+                {humanize(stage)}
               </div>
               <div>
                 {done && (
@@ -4031,7 +4096,7 @@ function BookingRequirementsEditor({booking,onSave}: {booking:BookingRow;onSave:
   const [name,setName]=useState(booking.customLabel ?? '');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  if (!editing) return <><p className="text-sm text-gray-300">{booking.customLabel || SERVICE_LABELS[booking.serviceType]}</p><p className="text-sm text-gray-400">{requirementsSummary(booking.serviceRequirements)}</p><button type="button" className="text-sm text-gold underline" onClick={()=>{setRequirements(booking.serviceRequirements??{});setName(booking.customLabel??'');setError('');setEditing(true);}}>Edit requested services</button></>;
+  if (!editing) return <><p className="text-sm text-gray-300">{booking.customLabel || SERVICE_LABELS[booking.serviceType]}</p><p className="text-sm text-gray-400">{requirementsSummary(booking.serviceRequirements)}</p><button type="button" className="mt-2 mr-4 block text-sm text-gold underline" onClick={()=>{setRequirements(booking.serviceRequirements??{});setName(booking.customLabel??'');setError('');setEditing(true);}}>Edit requested services</button></>;
   async function save() {
     if(busy)return;
     if(booking.serviceType==='other'&&!name.trim()){setError('Name the special event.');return;}

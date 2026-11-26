@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { adminGet } from '@/lib/admin-fetch';
+import { humanize } from '@/lib/labels';
 import AdminTopbar from '@/components/ui/AdminTopbar';
 import { Panel, PanelHeader } from '@/components/ui/AdminPanel';
 import {
@@ -27,6 +28,8 @@ interface Job {
   href: string;
   /** Distinct job identity used for double-booking checks. */
   parentId: string;
+  /** Someone is on the job's own roster (booking photographer or function side team). */
+  rostered: boolean;
 }
 
 interface CrewDay {
@@ -121,8 +124,12 @@ function useSchedule(monthStart: Date, monthEnd: Date) {
           subtitle: couple,
           time: (raw.startTime as string) ?? '',
           kind: 'wedding',
-          href: `/weddings?id=${weddingId}`,
+          href: `/weddings?open=${weddingId}`,
           parentId: `${weddingId}__${raw.id}`,
+          rostered: [raw.brideSide, raw.groomSide].some((side) => {
+            const s = side as { teamLeadId?: string; photographerIds?: string[]; videographerIds?: string[] } | undefined;
+            return Boolean(s?.teamLeadId || s?.photographerIds?.length || s?.videographerIds?.length);
+          }),
         });
       }
 
@@ -135,18 +142,20 @@ function useSchedule(monthStart: Date, monthEnd: Date) {
           id: raw.id,
           dayKey: dayKeyOf(date),
           date,
-          title: String(raw.serviceType ?? 'Shoot').replace(/_/g, ' '),
+          title: (raw.customLabel as string) || humanize(raw.serviceType ?? 'Shoot'),
           subtitle: (raw.customerName as string) ?? 'Customer',
           time: (() => {
             const start = raw.startTime as string | undefined;
             if (start) return start;
+            if (raw.eventTimeSet === false) return '';
             return `${String(date.getHours()).padStart(2, '0')}:${String(
               date.getMinutes(),
             ).padStart(2, '0')}`;
           })(),
           kind: 'booking',
-          href: `/bookings?id=${raw.id}`,
+          href: `/bookings?open=${raw.id}`,
           parentId: raw.id,
+          rostered: Boolean(raw.assignedPhotographerId),
         });
       }
 
@@ -233,7 +242,7 @@ export default function SchedulePage() {
         c.jobs.map((j: { parentId: string }) => j.parentId),
       ),
     );
-    return (data?.jobs ?? []).filter((j) => !staffedParents.has(j.parentId));
+    return (data?.jobs ?? []).filter((j) => !j.rostered && !staffedParents.has(j.parentId));
   }, [data]);
 
   const conflictDays = useMemo(

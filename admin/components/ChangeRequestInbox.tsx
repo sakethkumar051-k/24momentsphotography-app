@@ -168,8 +168,8 @@ export default function ChangeRequestInbox() {
                   <Link
                     href={
                       req.parentType === 'booking'
-                        ? `/bookings?id=${req.parentId}`
-                        : `/weddings?id=${req.parentId}`
+                        ? `/bookings?open=${req.parentId}`
+                        : `/weddings?open=${req.parentId}`
                     }
                     className="underline decoration-dotted"
                   >

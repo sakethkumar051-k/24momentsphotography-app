@@ -141,6 +141,7 @@ export default function RecordPaymentDialog({
   const [installmentId, setInstallmentId] = useState<string>('');
   const [rupees, setRupees] = useState('');
   const [note, setNote] = useState('');
+  const [method, setMethod] = useState<'cash' | 'upi'>('cash');
   const [receivedOn, setReceivedOn] = useState(
     () => new Date().toISOString().slice(0, 10),
   );
@@ -218,7 +219,7 @@ export default function RecordPaymentDialog({
     setError(null);
     try {
       const receivedAt = new Date(`${receivedOn}T12:00:00`).toISOString();
-      const signature = JSON.stringify({ parentType, parentId, target, installmentId, amountPaise, note, receivedAt });
+      const signature = JSON.stringify({ parentType, parentId, target, installmentId, amountPaise, note, receivedAt, method });
       if (requestRef.current?.signature !== signature) {
         requestRef.current = { signature, key: crypto.randomUUID() };
       }
@@ -229,7 +230,7 @@ export default function RecordPaymentDialog({
         installmentId: target === 'installment' ? installmentId : undefined,
         amount: amountPaise,
         idempotencyKey: requestRef.current.key,
-        method: 'cash',
+        method,
         note,
         receivedAt,
       });
@@ -251,11 +252,12 @@ export default function RecordPaymentDialog({
           <div>
             <div className="panel-title flex items-center gap-[7px]">
               <Banknote className="w-[14px] h-[14px] text-gold" />
-              Record cash received
+              Record payment received
             </div>
             <div className="panel-sub">
-              Mark cash collected at the studio or venue. This unlocks the
-              customer&apos;s dashboard once the advance is recorded.
+              Record money after it reaches you — cash in hand or a UPI transfer
+              you can see in your bank app. Recording the advance unlocks the
+              customer&apos;s dashboard.
             </div>
           </div>
           <button
@@ -274,19 +276,40 @@ export default function RecordPaymentDialog({
             <p className="text-[12.5px] text-[#A1A1AC]">Loading part payments…</p>
           ) : installmentsStatus === 'error' ? (
             <div role="alert" className="space-y-3 text-[12.5px] text-error">
-              <p>Could not load part payments. No cash has been recorded.</p>
+              <p>Could not load part payments. No payment has been recorded.</p>
               <button type="button" className="btn-subtle px-3 py-2" onClick={() => setLoadAttempt((n) => n + 1)}>Retry loading</button>
             </div>
           ) : targets.length === 0 ? (
             <p className="text-[12.5px] text-[#A1A1AC]">
-              No cash amount is due yet. Set an advance or part payment first,
+              No payment is due yet. Set an advance or part payment first,
               or download a receipt from the Payments tab if this record is paid.
             </p>
           ) : (
             <>
               <div>
+                <span className="eyebrow block mb-[7px]">How was it paid?</span>
+                <div className="flex gap-[6px]" role="radiogroup" aria-label="Payment method">
+                  {(['cash', 'upi'] as const).map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={method === value}
+                      onClick={() => setMethod(value)}
+                      className={`flex-1 px-[12px] py-[10px] rounded-lg border text-[12.5px] transition-colors ${
+                        method === value
+                          ? 'border-gold/40 bg-gold/[0.08] text-[#F5F2EA]'
+                          : 'border-white/[0.06] bg-white/[0.02] text-[#A1A1AC] hover:text-[#F5F2EA]'
+                      }`}
+                    >
+                      {value === 'cash' ? 'Cash' : 'UPI transfer'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
                 <label className="eyebrow block mb-[7px]">
-                  What is this cash for?
+                  What is this payment for?
                 </label>
                 <div className="flex flex-col gap-[6px]">
                   {targets.map((t) => (
@@ -388,7 +411,7 @@ export default function RecordPaymentDialog({
                   )}
                   {amountPaise !== null
                     ? `Record ${formatCurrency(amountPaise)} cash`
-                    : 'Record cash'}
+                    : 'Record payment'}
                 </button>
                 <button
                   type="button"

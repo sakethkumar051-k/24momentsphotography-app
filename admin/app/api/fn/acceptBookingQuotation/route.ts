@@ -15,7 +15,8 @@ export const POST = defineFn(async (ctx, input) => {
     const snap = await transaction.get(ref);
     if (!snap.exists) throw new FnError('Booking not found', 404);
     const booking = snap.data()!;
-    if (booking.customerId !== ctx.uid) throw new FnError('Not your booking', 403);
+    const byStudio = ctx.role === 'admin';
+    if (booking.customerId !== ctx.uid && !byStudio) throw new FnError('Not your booking', 403);
     if (['cancelled', 'declined'].includes(booking.status)) throw new FnError('This booking is cancelled or declined', 409);
     const version = booking.quotation?.version ?? 0;
     // Older apps did not send a version. They may accept an initial quotation,
@@ -28,12 +29,14 @@ export const POST = defineFn(async (ctx, input) => {
     transaction.update(ref, {
       'quotation.status': 'accepted',
       'quotation.acceptedAt': FieldValue.serverTimestamp(),
+      // Walk-in customers have no app login; the studio records their agreement.
+      ...(byStudio ? { 'quotation.acceptedBy': 'studio', 'quotation.acceptedByUid': ctx.uid } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     });
-    return { changed: true, version, customerName: booking.customerName };
+    return { changed: true, version, customerName: booking.customerName, byStudio };
   });
   // Only the transaction that performs the transition sends the notice.
-  if (outcome.changed) await notifyAllAdmins(
+  if (outcome.changed && !('byStudio' in outcome && outcome.byStudio)) await notifyAllAdmins(
     'Quotation accepted',
     `${outcome.customerName ?? 'Customer'} accepted the quotation`,
     { type: 'quotation_accepted', bookingId: input.bookingId },

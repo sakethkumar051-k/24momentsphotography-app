@@ -1,4 +1,5 @@
 'use client';
+import { humanize } from '@/lib/labels';
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -344,6 +345,13 @@ export default function ReportsClient({
     value: Math.round(m.paise / 100),
     color: METHOD_COLORS[i % METHOD_COLORS.length],
   }));
+
+  const jobName = (kind: string, id: string) => {
+    const list = (kind === 'wedding' ? data?.weddings : data?.bookings) ?? [];
+    const job = list.find(item => (item as { id?: string }).id === id) as { customerName?: string; brideName?: string; groomName?: string } | undefined;
+    const name = job?.brideName && job?.groomName ? `${job.brideName} & ${job.groomName}` : job?.customerName;
+    return `${name ?? 'Customer'} · ${kind === 'wedding' ? 'Wedding' : 'Booking'}`;
+  };
 
   const dues = useMemo(
     () => upcomingDues(data?.installments ?? [], now, 60),
@@ -780,8 +788,8 @@ export default function ReportsClient({
                   day: 'numeric',
                   month: 'short',
                 }),
-                `${d.parentKind} · ${d.parentId.slice(0, 8)}`,
-                d.overdue ? 'Overdue' : d.status,
+                jobName(d.parentKind, d.parentId),
+                d.overdue ? 'Overdue' : humanize(d.status),
                 formatRupees(d.amountPaise),
               ])}
             />

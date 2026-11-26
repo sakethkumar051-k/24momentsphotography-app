@@ -32,7 +32,7 @@ test('weddings require both names', () => {
 });
 test('new bookings cannot accidentally imply payment or an accepted quotation', () => {
   const job = jobDefaults(newJobSchema.parse(valid));
-  assert.equal(job.status, 'pending');
+  assert.equal(job.status, 'confirmed');
   assert.equal(job.price, null);
   assert.equal(job.paymentStatus, 'unpaid');
   assert.equal(job.quotation.status, 'draft');

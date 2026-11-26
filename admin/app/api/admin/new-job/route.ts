@@ -68,7 +68,8 @@ export async function POST(request: NextRequest) {
       tx.create(ref, {
         ...jobDefaults({ ...input, customerName: name, customerPhone: phone }),
         customerId: customerRef.id,
-        [input.kind === 'wedding' ? 'weddingDate' : 'eventDate']: Timestamp.fromDate(new Date(`${input.date}T12:00:00+05:30`)),
+        [input.kind === 'wedding' ? 'weddingDate' : 'eventDate']: Timestamp.fromDate(new Date(`${input.date}T${input.kind === 'booking' && input.time ? input.time : '12:00'}:00+05:30`)),
+        ...(input.kind === 'booking' ? { eventTimeSet: Boolean(input.time) } : {}),
         source: 'admin', createdByAdminId: admin.uid, createdAt: now, updatedAt: now,
       });
     });

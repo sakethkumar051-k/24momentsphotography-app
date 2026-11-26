@@ -31,7 +31,7 @@ export default function RecordCashButton({
       }}
     >
       <Banknote className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-      {compact ? 'Cash' : 'Record cash'}
+      {compact ? 'Payment' : 'Record payment'}
     </button>
   );
 }

@@ -15,7 +15,8 @@ export const POST = defineFn(async (ctx, input) => {
     const snap = await transaction.get(ref);
     if (!snap.exists) throw new FnError('Wedding not found', 404);
     const wedding = snap.data()!;
-    if (wedding.customerId !== ctx.uid) throw new FnError('Not your wedding', 403);
+    const byStudio = ctx.role === 'admin';
+    if (wedding.customerId !== ctx.uid && !byStudio) throw new FnError('Not your wedding', 403);
     const version = wedding.quotation?.version ?? 0;
     // Older apps did not send a version. They may accept an initial quotation,
     // but must update to review revised terms explicitly before acceptance.
@@ -28,12 +29,14 @@ export const POST = defineFn(async (ctx, input) => {
       status: 'quotation_accepted',
       'quotation.status': 'accepted',
       'quotation.acceptedAt': FieldValue.serverTimestamp(),
+      // Walk-in customers have no app login; the studio records their agreement.
+      ...(byStudio ? { 'quotation.acceptedBy': 'studio', 'quotation.acceptedByUid': ctx.uid } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     });
-    return { changed: true, version, customerName: wedding.customerName };
+    return { changed: true, version, customerName: wedding.customerName, byStudio };
   });
   // Only the transaction that performs the transition sends the notice.
-  if (outcome.changed) await notifyAllAdmins(
+  if (outcome.changed && !('byStudio' in outcome && outcome.byStudio)) await notifyAllAdmins(
     'Quotation accepted',
     `${outcome.customerName ?? 'Customer'} accepted the quotation for their wedding`,
     { type: 'quotation_accepted', weddingId: input.weddingId },

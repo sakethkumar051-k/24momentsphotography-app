@@ -501,6 +501,8 @@ export interface WeddingDocument {
   deliverables: WeddingDeliverables;
 
   notes: string;
+  /** Studio notes; the customer app does not display them. */
+  adminNotes?: string;
   requestedEvents?: Array<{ eventType: WeddingEventType; customLabel?: string | null; serviceRequirements?: ServiceRequirements; coverageSide?: CoverageSide; eventDate: Timestamp | null; location: string }>;
   createdAt: Timestamp;
   updatedAt: Timestamp;
