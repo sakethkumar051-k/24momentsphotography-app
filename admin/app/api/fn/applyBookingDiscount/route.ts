@@ -44,7 +44,11 @@ export const POST = defineFn(
     }
 
     // Pre-discount total — must come from the quotation
-    const preDiscount: number = booking.quotation?.totalAmount ?? 0;
+    // "Update discount" replaces the current discount instead of stacking a
+    // second one on the already-discounted total.
+    const currentDiscount = booking.quotation?.discount?.amountPaise;
+    const preDiscount: number = (booking.quotation?.totalAmount ?? 0) +
+      (Number.isSafeInteger(currentDiscount) && currentDiscount > 0 ? currentDiscount : 0);
     const result = computeDiscount({
       preTotalPaise: preDiscount,
       amountPaise: input.amountPaise,
@@ -102,7 +106,7 @@ export const POST = defineFn(
     });
     const { preDiscount, discountAmount, newTotal } = outcome;
 
-    const rupees = (newTotal / 100).toLocaleString('en-IN');
+    const rupees = (newTotal / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, '');
     await sendPushNotification(
       outcome.customerId,
       'Discount applied',

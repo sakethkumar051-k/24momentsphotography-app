@@ -100,4 +100,9 @@ test('new Other functions need a name and older edits preserve saved custom labe
  assert.equal((await h.route.POST(h.request({...payload,eventType:'other',customLabel:'Special ceremony'}))).status,200);
  await h.route.POST(h.request({...payload,eventType:'other',create:false}));
  assert.equal(h.records.get('weddings/w1/events/function1').customLabel,'Special ceremony');
+ assert.equal((await h.route.POST(h.request({...payload,eventType:'other',create:false,customLabel:''}))).status,400);
+ assert.equal(h.records.get('weddings/w1/events/function1').customLabel,'Special ceremony');
+ // Changing a special function to a named type must not keep showing the old custom name.
+ assert.equal((await h.route.POST(h.request({...payload,eventType:'sangeet',create:false,customLabel:'Special ceremony'}))).status,200);
+ assert.equal(h.records.get('weddings/w1/events/function1').customLabel,null);
 });

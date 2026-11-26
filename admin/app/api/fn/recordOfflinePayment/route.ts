@@ -185,7 +185,7 @@ export const POST = defineFn(
     // A notification must not turn a committed payment into a retryable error.
     if (!outcome.alreadyRecorded && outcome.customerId) {
       try {
-        const rupees = (input.amount / 100).toLocaleString('en-IN');
+        const rupees = (input.amount / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, '');
         await sendPushNotification(
           outcome.customerId,
           'Payment received',

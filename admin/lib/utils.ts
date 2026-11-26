@@ -7,7 +7,7 @@ export function cn(...inputs: ClassValue[]) {
 
 export function formatCurrency(paise: number): string {
   const rupees = paise / 100;
-  return `₹${rupees.toLocaleString('en-IN')}`;
+  return `₹${rupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, '')}`;
 }
 
 function coerceDate(

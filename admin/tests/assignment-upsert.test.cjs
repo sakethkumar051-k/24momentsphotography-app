@@ -4,8 +4,9 @@ const fs = require('node:fs');
 const ts = require('typescript');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../app/api/fn/upsertWorkAssignment/route.ts'), 'utf8');
-function setup({ role = 'editor', active = true } = {}) {
-  const records = new Map([
+function loadTs(file, imports = {}) { const mod = { exports: {} }; new Function('require', 'module', 'exports', ts.transpileModule(fs.readFileSync(path.join(__dirname, file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText)(name => imports[name] || require(name), mod, mod.exports); return mod.exports; }
+function setup({ role = 'editor', active = true, extra = [] } = {}) {
+  const records = new Map([...extra,
     ['users/crew', { name: 'Alex', role, isActive: active }],
     ['bookings/booking', { customerName: 'Couple', serviceType: 'Portrait', eventDate: { toDate: () => new Date('2026-11-01T12:00:00') }, assignedCrewUids: [] }],
   ]);
@@ -29,6 +30,7 @@ function setup({ role = 'editor', active = true } = {}) {
     '@/lib/firebase-admin': { adminDb: db },
     '@/lib/api-fn': { FnError: class FnError extends Error { constructor(message, status) { super(message); this.status = status; } }, defineFn: (fn, opts) => async body => { try { const parsed = opts.schema.parse(body); return { status: 200, data: await fn({ uid: 'owner' }, parsed) }; } catch (err) { return { status: err instanceof require('zod').ZodError ? 400 : err.status ?? 500, data: { error: err.message } }; } } },
     '@/lib/notifications': { sendPushNotification: async () => { pushCount++; } },
+    '@/lib/labels': loadTs('../lib/labels.ts', { '@/types': loadTs('../types/index.ts') }),
   };
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText)(name => imports[name] || require(name), mod, mod.exports);
@@ -65,4 +67,19 @@ test('assignment identifiers cannot contain Firestore path separators', async ()
   const h = setup();
   assert.equal((await h.post({ ...payload, bookingId: 'other/path' })).status, 400);
   assert.equal((await h.post({ ...payload, assignmentId: 'other/path' })).status, 400);
+});
+test('assignment labels are readable when a wedding has no couple names or a booking lacks details', async () => {
+  const h = setup({ extra: [
+    ['weddings/w1', { customerName: 'Walk-in Wedding' }],
+    ['weddings/w1/events/e1', { eventType: 'pre_wedding_shoot' }],
+    ['bookings/bare', {}],
+  ] });
+  const wedding = await h.post({ ...payload, parentType: 'weddingEvent', bookingId: undefined, weddingId: 'w1', eventId: 'e1', requestId: 'wedding-label' });
+  assert.equal(wedding.status, 200, JSON.stringify(wedding.data));
+  const bare = await h.post({ ...payload, bookingId: 'bare', requestId: 'bare-label' });
+  assert.equal(bare.status, 200, JSON.stringify(bare.data));
+  const labels = [...h.records].filter(([k]) => k.startsWith('workAssignments/')).map(([, v]) => v.parentLabel);
+  assert.ok(labels.includes('Walk-in Wedding · Pre wedding shoot'), labels.join(' | '));
+  assert.ok(labels.includes('Booking'), labels.join(' | '));
+  assert.ok(labels.every(l => !/undefined|·\s*$|·\s*·/.test(l)), labels.join(' | '));
 });

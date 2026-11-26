@@ -70,7 +70,7 @@ export const createInstallment = onCall(
       return parent.customerId as string;
     });
     const rupees = (input.amount / 100).toLocaleString('en-IN');
-    await sendPushNotification(customerId, `Installment ${input.installmentNumber} is due`, `₹${rupees} is due in cash at the studio.`, {
+    await sendPushNotification(customerId, `Installment ${input.installmentNumber} is due`, `₹${rupees} is due by cash or UPI.`, {
       type: 'installment_requested', weddingId: input.weddingId, installmentId: installmentRef.id,
     });
     return { installmentId: installmentRef.id };

@@ -174,6 +174,8 @@ function useSchedule(monthStart: Date, monthEnd: Date) {
         .filter((j) => j.date.getTime() >= todayMs && j.date.getTime() <= horizonMs)
         .slice(0, 14);
 
+      // Prefer the live job name over the label stored on old assignments.
+      const jobNames = new Map(jobs.map((j) => [j.parentId, `${j.title} · ${j.subtitle}`]));
       const crewMap = new Map<string, CrewDay>();
       for (const raw of json.assignments ?? []) {
         const date = toDate(raw.workDate);
@@ -193,7 +195,7 @@ function useSchedule(monthStart: Date, monthEnd: Date) {
         if (!entry.jobs.some((j) => j.parentId === parentId)) {
           entry.jobs.push({
             parentId,
-            label: (raw.parentLabel as string) ?? (raw.title as string) ?? 'Job',
+            label: jobNames.get(parentId) ?? cleanStoredLabel((raw.parentLabel as string) ?? (raw.title as string)),
           });
         }
         crewMap.set(key, entry);
@@ -202,6 +204,12 @@ function useSchedule(monthStart: Date, monthEnd: Date) {
       return { jobs: monthJobs, upcoming, crewDays: Array.from(crewMap.values()) };
     },
   });
+}
+
+/** Older assignments stored labels like "undefined & undefined · wedding · ". */
+function cleanStoredLabel(label: string | undefined): string {
+  const parts = (label ?? '').split('·').map((part) => part.trim()).filter((part) => part && !/^undefined( & undefined)?$/.test(part));
+  return parts.map((part) => part.charAt(0).toUpperCase() + part.slice(1).replace(/_/g, ' ')).join(' · ') || 'Job';
 }
 
 export default function SchedulePage() {
@@ -365,7 +373,7 @@ export default function SchedulePage() {
                           })()}
                         </p>
                         <p className="text-[11px] text-gray-400 mt-0.5">
-                          {c.jobs.map((j: { label: string }) => j.label).join('  ·  ')}
+                          {c.jobs.map((j: { label: string }) => j.label).join('  |  ')}
                         </p>
                       </div>
                     </div>

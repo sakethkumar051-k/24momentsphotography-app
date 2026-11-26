@@ -35,3 +35,18 @@ test('a failed cancellation commit leaves both the job and customer request unch
   assert.equal(h.records.get('bookings/p1').status, 'confirmed');
   assert.equal(h.records.get('changeRequests/r1').status, 'open');
 });
+test('a booking change request is labelled with readable shoot words, not the stored key', async () => {
+  const h = serverFlow({ 'bookings/p1': { ...parent, serviceType: 'birthday_pre_shoot' } });
+  await h.handler('createChangeRequest')(createInput, 'customer');
+  const [key] = [...h.records.keys()].filter(k => k.startsWith('changeRequests/'));
+  assert.equal(h.records.get(key).parentLabel, 'Birthday pre-shoot');
+});
+test('approving a booking date change keeps the original start time (Indian time)', async () => {
+  const h = serverFlow({
+    'bookings/p1': { ...parent, eventDate: new Date('2026-12-17T10:30:00.000Z') }, // 4:00 pm IST
+    'changeRequests/r1': { ...request, kind: 'reschedule' },
+  });
+  // The inbox sends the chosen day at 9:00 am local time.
+  await h.handler('resolveChangeRequest')({ requestId: 'r1', outcome: 'approved', newDate: '2026-12-24T03:30:00.000Z' });
+  assert.equal(h.records.get('bookings/p1').eventDate, '2026-12-24T10:30:00.000Z');
+});

@@ -66,7 +66,7 @@ export const sendQuotation = onCall(
         const event = await transaction.get(weddingRef.collection('events').doc(row.eventId));
         if (!event.exists) throw new HttpsError('invalid-argument', 'Check function prices and total before sending.');
         const details = event.data()!;
-        const name = details.customLabel || String(details.eventType || 'Function').replace(/_/g, ' ');
+        const name = details.customLabel || String(details.eventType || 'Function').replace(/_/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
         const services = Object.entries(details.serviceRequirements ?? {}).filter(([, count]) => typeof count === 'number' && count > 0).map(([service, count]) => `${service} × ${count}`).join(' · ');
         const side = details.coverageSide ? ` · ${details.coverageSide} side` : '';
         return { label: `${name}${services ? ` — ${services}` : ''}${side}`, amount: row.price };
@@ -84,6 +84,8 @@ export const sendQuotation = onCall(
         'quotation.notes': input.notes,
         'quotation.sentAt': FieldValue.serverTimestamp(),
         'quotation.version': nextVersion,
+        // A revised quote replaces the old price, so an earlier discount no longer applies.
+        'quotation.discount': null,
         updatedAt: FieldValue.serverTimestamp(),
       });
 

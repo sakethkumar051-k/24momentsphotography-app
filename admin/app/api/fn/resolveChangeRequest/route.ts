@@ -32,7 +32,8 @@ export const POST = defineFn(
       req.parentType === 'booking' ? 'bookings' : 'weddings';
     const parentRef = adminDb.collection(collectionName).doc(req.parentId);
 
-    if (!(await transaction.get(parentRef)).exists) throw new FnError('Record not found', 404);
+    const parentSnap = await transaction.get(parentRef);
+    if (!parentSnap.exists) throw new FnError('Record not found', 404);
 
     if (input.outcome === 'approved') {
       if (req.kind === 'reschedule') {
@@ -42,8 +43,15 @@ export const POST = defineFn(
           throw new FnError('Set the new date you agreed with the customer', 400);
         }
         if (req.parentType === 'booking') {
+          // The inbox only picks a day. Keep the booking's original start time
+          // (Indian time) instead of resetting every moved shoot to 9:00 am.
+          const rawPrevious = parentSnap.data()?.eventDate;
+          const previous = (rawPrevious instanceof Date ? rawPrevious : rawPrevious?.toDate?.()) as Date | undefined;
+          const moved = previous && !Number.isNaN(previous.getTime())
+            ? new Date(`${parsed.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}T${previous.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })}:00+05:30`)
+            : parsed;
           transaction.update(parentRef,{
-            eventDate: Timestamp.fromDate(parsed),
+            eventDate: Timestamp.fromDate(Number.isNaN(moved.getTime()) ? parsed : moved),
             updatedAt: FieldValue.serverTimestamp(),
           });
         } else {

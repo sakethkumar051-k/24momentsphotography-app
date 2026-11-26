@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { clientDb } from '@/lib/firebase-client';
 import { callFn } from '@/lib/call-fn';
+import { humanize } from '@/lib/labels';
 import { Panel, PanelHeader } from '@/components/ui/AdminPanel';
 import {
   CalendarClock,
@@ -104,8 +105,8 @@ export default function ChangeRequestInbox() {
       outcome === 'declined'
         ? `Decline this request from ${req.customerName || 'the customer'}?`
         : req.kind === 'cancel'
-          ? `Cancel "${req.parentLabel}"? This marks the booking cancelled.`
-          : `Move "${req.parentLabel}" to ${dates[req.id]}?`;
+          ? `Cancel "${humanize(req.parentLabel)}"? This marks the booking cancelled.`
+          : `Move "${humanize(req.parentLabel)}" to ${dates[req.id]}?`;
     if (!window.confirm(confirmText)) return;
 
     setBusyId(req.id);
@@ -173,7 +174,7 @@ export default function ChangeRequestInbox() {
                     }
                     className="underline decoration-dotted"
                   >
-                    {req.parentLabel}
+                    {humanize(req.parentLabel)}
                   </Link>
                 </p>
                 <p className="text-[11.5px] text-gray-400 mt-1">

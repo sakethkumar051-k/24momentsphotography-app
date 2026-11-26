@@ -72,6 +72,8 @@ export const sendBookingQuotation = onCall(
       'quotation.version': nextVersion,
       'quotation.sentAt': FieldValue.serverTimestamp(),
       'quotation.acceptedAt': null,
+      // A revised quote replaces the old price, so an earlier discount no longer applies.
+      'quotation.discount': null,
       price: totalAmount,
       updatedAt: FieldValue.serverTimestamp(),
     });

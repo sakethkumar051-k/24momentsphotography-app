@@ -3,6 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { verifyAdmin } from '@/lib/auth';
 import { adminDb } from '@/lib/firebase-admin';
 import { isSameRequestOrigin } from '@/lib/request-origin';
+import { humanize } from '@/lib/labels';
 import { diskSchema, folderSchema, diskLabel, assertDiskFits, assertFolderFits, belongsToDisk, type StorageDisk, type DiskFolder, type StorageTarget } from '@/lib/disk-storage';
 
 export const dynamic = 'force-dynamic';
@@ -15,10 +16,13 @@ export async function GET() {
       adminDb.collection('storageDisks').get(), adminDb.collection('storageRecords').get(),
       adminDb.collection('bookings').get(), adminDb.collection('weddings').get(),
     ]);
-    const targets: StorageTarget[] = bookings.docs.map(doc => ({ key: `booking:${doc.id}`, parentType: 'booking', bookingId: doc.id, label: `${doc.data().customerName || doc.id} · ${doc.data().serviceType || 'Booking'} · ${doc.id}` }));
+    // Owner-facing labels: name, type and date — never raw document IDs.
+    const day = (value: unknown) => { const date = value && typeof (value as { toDate?: unknown }).toDate === 'function' ? (value as { toDate: () => Date }).toDate() : null; return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : null; };
+    const label = (...parts: unknown[]) => parts.filter(Boolean).join(' · ');
+    const targets: StorageTarget[] = bookings.docs.map(doc => ({ key: `booking:${doc.id}`, parentType: 'booking', bookingId: doc.id, label: label(doc.data().customerName || 'Customer', doc.data().serviceType ? humanize(doc.data().serviceType) : 'Booking', day(doc.data().eventDate)) }));
     const eventGroups = await Promise.all(weddings.docs.map(async wedding => {
       const events = await adminDb.collection('weddings').doc(wedding.id).collection('events').get();
-      return events.docs.map(event => ({ key: `weddingEvent:${wedding.id}:${event.id}`, parentType: 'weddingEvent' as const, weddingId: wedding.id, weddingEventId: event.id, label: `${wedding.data().customerName || wedding.data().brideName || wedding.id} · ${event.data().customLabel || event.data().eventType || 'Function'} · ${event.id}` }));
+      return events.docs.map(event => ({ key: `weddingEvent:${wedding.id}:${event.id}`, parentType: 'weddingEvent' as const, weddingId: wedding.id, weddingEventId: event.id, label: label(wedding.data().customerName || wedding.data().coupleName || wedding.data().brideName || 'Wedding', event.data().customLabel || (event.data().eventType ? humanize(event.data().eventType) : 'Function'), day(event.data().eventDate)) }));
     }));
     return NextResponse.json({ disks: disks.docs.map(d => ({ ...d.data(), id: d.id })), records: records.docs.map(d => ({ ...d.data(), id: d.id })), targets: [...targets, ...eventGroups.flat()] }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {
@@ -74,7 +78,7 @@ export async function POST(request: NextRequest) {
     });
     return NextResponse.json({ success: true, id });
   } catch (error) {
-    const status = error instanceof StorageError ? error.status : error instanceof Error && /capacity|already exists/i.test(error.message) ? 409 : 500;
+    const status = error instanceof StorageError ? error.status : error instanceof Error && /capacity|already exists|free space/i.test(error.message) ? 409 : 500;
     return NextResponse.json({ error: status === 500 ? 'Could not save storage. Your draft is preserved; please retry.' : (error as Error).message }, { status });
   }
 }

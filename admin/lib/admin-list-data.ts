@@ -173,8 +173,40 @@ export async function loadGear() {
   } catch {
     checkoutSnap = await adminDb.collection('gearCheckouts').limit(200).get();
   }
+  const checkouts = mapAdminDocs(checkoutSnap) as Array<Record<string, unknown>>;
   return {
     assets: mapAdminDocs(assetSnap),
-    checkouts: mapAdminDocs(checkoutSnap),
+    checkouts: await withCheckoutJobNames(checkouts),
   };
+}
+
+/** Adds an owner-readable job name so the gear log never shows raw document IDs. */
+async function withCheckoutJobNames(checkouts: Array<Record<string, unknown>>) {
+  const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  const refs = new Map<string, FirebaseFirestore.DocumentReference>();
+  for (const c of checkouts) {
+    const bookingId = str(c.bookingId) ?? (c.parentType === 'booking' ? str(c.parentId) : null);
+    const weddingId = str(c.weddingId);
+    const eventId = str(c.weddingEventId);
+    if (c.parentType === 'booking' && bookingId) refs.set(`b:${bookingId}`, adminDb.collection('bookings').doc(bookingId));
+    if (c.parentType !== 'booking' && weddingId) {
+      refs.set(`w:${weddingId}`, adminDb.collection('weddings').doc(weddingId));
+      if (eventId) refs.set(`e:${weddingId}:${eventId}`, adminDb.collection('weddings').doc(weddingId).collection('events').doc(eventId));
+    }
+  }
+  const keys = Array.from(refs.keys());
+  const snaps = keys.length ? await adminDb.getAll(...keys.map(k => refs.get(k)!)).catch(() => []) : [];
+  const data = new Map(keys.map((k, i) => [k, snaps[i]?.exists ? snaps[i].data() ?? {} : null]));
+  const words = (v: unknown) => { const t = String(v ?? '').replace(/[_-]+/g, ' ').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; };
+  return checkouts.map(c => {
+    if (c.parentType === 'booking') {
+      const b = data.get(`b:${str(c.bookingId) ?? str(c.parentId)}`);
+      return { ...c, parentName: b ? [b.customerName || 'Customer', b.serviceType ? words(b.serviceType) : 'Booking'].join(' · ') : 'Booking' };
+    }
+    const w = data.get(`w:${str(c.weddingId)}`);
+    const e = data.get(`e:${str(c.weddingId)}:${str(c.weddingEventId)}`);
+    const couple = w ? (w.customerName || w.coupleName || [w.brideName, w.groomName].filter(Boolean).join(' & ') || 'Wedding') : 'Wedding';
+    const fn = e ? (e.customLabel || words(e.eventType) || 'Function') : 'Function';
+    return { ...c, parentName: `${couple} · ${fn}` };
+  });
 }

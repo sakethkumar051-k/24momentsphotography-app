@@ -47,11 +47,11 @@ export const POST = defineFn(
     });
     const { advanceAmount } = outcome;
 
-    const rupees = (advanceAmount / 100).toLocaleString('en-IN');
+    const rupees = (advanceAmount / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, '');
     await sendPushNotification(
       outcome.customerId,
       'Cash advance due',
-      `Please pay ₹${rupees} in cash at the studio (${input.percentage}%) to confirm your photography session.`,
+      `Please pay ₹${rupees} by cash or UPI (${input.percentage}%) to confirm your photography session.`,
       { type: 'advance_requested', bookingId: input.bookingId },
     );
 

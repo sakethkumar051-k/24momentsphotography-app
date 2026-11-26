@@ -22,5 +22,6 @@ export function assertDiskFits(disk: StorageDisk, records: DiskFolder[]) { if (d
 export function assertFolderFits(folder: DiskFolder, disk: StorageDisk, records: DiskFolder[]) {
   const others = records.filter(f=>f.id !== folder.id);
   if (others.some(f=>belongsToDisk(f,disk) && canonicalPath(f.folderPath ?? '') === canonicalPath(folder.folderPath ?? ''))) throw new Error('This folder already exists on this disk. Edit its existing record.');
-  assertDiskFits(disk,[...others,folder]);
+  const after = diskUsage(disk,[...others,folder]);
+  if (after.usedGb > disk.capacityGb) throw new Error(`Not enough free space on this disk: ${diskUsage(disk,others).freeGb} GB free, this folder is ${folder.sizeGb} GB.`);
 }

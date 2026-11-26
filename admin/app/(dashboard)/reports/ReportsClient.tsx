@@ -69,6 +69,9 @@ const SERVICE_COLORS: Record<string, string> = {
   corporate: '#10B981',
   maternity: '#F59E0B',
   newborn: '#EF4444',
+  birthday_pre_shoot: '#EC4899',
+  birthday_shoot: '#F472B6',
+  cradle_shoot: '#14B8A6',
   other: '#6B7280',
 };
 
@@ -79,8 +82,12 @@ const SERVICE_LABELS: Record<string, string> = {
   corporate: 'Corporate',
   maternity: 'Maternity',
   newborn: 'Newborn',
+  birthday_pre_shoot: 'Birthday pre-shoot',
+  birthday_shoot: 'Birthday shoot',
+  cradle_shoot: 'Cradle shoot',
   other: 'Other',
 };
+const serviceLabel = (type: string) => SERVICE_LABELS[type] || humanize(type);
 
 const AGING_COLORS: Record<AgingKey, string> = {
   current: '#65B998',
@@ -113,7 +120,8 @@ const formatRupees = (paise: number) =>
   new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    minimumFractionDigits: 0,
+    // Show paise as two digits (₹42,500.50), never one (₹42,500.5).
+    minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(paise / 100);
 
@@ -198,6 +206,7 @@ export default function ReportsClient({
   const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
   const [startDate, setStartDate] = useState(toLocalDayKey(sixMonthsAgo));
   const [endDate, setEndDate] = useState(toLocalDayKey(now));
+  const [exportNote, setExportNote] = useState('');
 
   const startMs = parseLocalDayKey(startDate).getTime();
   const endMs = parseLocalDayKey(endDate).getTime() + 86_400_000;
@@ -381,7 +390,7 @@ export default function ReportsClient({
       map.set('wedding', (map.get('wedding') || 0) + weddingsInRange);
     }
     return Array.from(map.entries()).map(([name, value]) => ({
-      name: SERVICE_LABELS[name] || name,
+      name: serviceLabel(name),
       value,
       color: SERVICE_COLORS[name] || '#6B7280',
     }));
@@ -436,11 +445,11 @@ export default function ReportsClient({
     const rows = periodJobs.map((j) => {
       const ar = arRows.find((r) => r.id === j.id && r.kind === j.kind);
       return {
-        Type: j.kind,
+        Type: j.kind === 'wedding' ? 'Wedding' : 'Booking',
         ID: j.id,
         Customer: j.customerName || '',
-        Service: j.kind === 'wedding' ? 'wedding' : j.serviceType || '',
-        Status: j.status || '',
+        Service: j.kind === 'wedding' ? 'Wedding' : j.serviceType ? serviceLabel(j.serviceType) : '',
+        Status: j.status ? humanize(j.status) : '',
         Photographer: j.assignedPhotographerName || '',
         'Contract (₹)': ar
           ? ar.totalPaise / 100
@@ -450,12 +459,12 @@ export default function ReportsClient({
         Created: toDate(j.createdAt)?.toISOString().split('T')[0] || '',
       };
     });
-    downloadCsv(rows, `jobs-${startDate}-to-${endDate}.csv`);
+    setExportNote(downloadCsv(rows, `jobs-${startDate}-to-${endDate}.csv`) ? '' : 'No jobs in these dates, so there is nothing to download.');
   }
 
   function exportArCSV() {
     const rows = arRows.map((r) => ({
-      Type: r.kind,
+      Type: r.kind === 'wedding' ? 'Wedding' : 'Booking',
       ID: r.id,
       Customer: r.name,
       Bucket: AGING_LABELS[r.aging],
@@ -465,7 +474,7 @@ export default function ReportsClient({
       'Received (₹)': r.receivedPaise / 100,
       'Outstanding (₹)': r.outstandingPaise / 100,
     }));
-    downloadCsv(rows, `ar-aging-${startDate}.csv`);
+    setExportNote(downloadCsv(rows, `ar-aging-${startDate}.csv`) ? '' : 'No customer balances are open, so there is nothing to download.');
   }
 
   return (
@@ -501,6 +510,8 @@ export default function ReportsClient({
               Money received uses these dates. Customer balances show what is owed now.
             </p>
           </div>
+          {startDate > endDate && <p role="alert" className="text-[12px] text-amber-300">The “From” date is after the “To” date. Swap them to see this period.</p>}
+          {exportNote && <p role="status" className="text-[12px] text-[#A1A1AC]">{exportNote}</p>}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <Kpi
@@ -868,9 +879,10 @@ export default function ReportsClient({
   );
 }
 
-function downloadCsv(rows: object[], filename: string) {
-  if (!rows.length) return;
-  const csv = Papa.unparse(rows);
+function downloadCsv(rows: object[], filename: string): boolean {
+  if (!rows.length) return false;
+  // Customer-entered names must not run as spreadsheet formulas.
+  const csv = Papa.unparse(rows, { escapeFormulae: true });
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -878,6 +890,7 @@ function downloadCsv(rows: object[], filename: string) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+  return true;
 }
 
 function ExportBtn({ onClick, label }: { onClick: () => void; label: string }) {

@@ -25,7 +25,7 @@ export const POST = defineFn(
       throw new FnError('This record has no customer attached', 409);
     }
 
-    const rupees = (paise: number) => (paise / 100).toLocaleString('en-IN');
+    const rupees = (paise: number) => (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, '');
     const idField: Record<string, string> =
       input.parentType === 'booking'
         ? { bookingId: input.parentId }
@@ -45,7 +45,7 @@ export const POST = defineFn(
       await sendPushNotification(
         parent.customerId,
         'Cash advance is due',
-        `Please pay ₹${rupees(parent.advance.amount)} in cash at the studio to hold your dates.`,
+        `Please pay ₹${rupees(parent.advance.amount)} by cash or UPI to hold your dates.`,
         { type: 'advance_requested', ...idField },
       );
       return { success: true, reminded: 'advance' };
@@ -68,7 +68,7 @@ export const POST = defineFn(
       await sendPushNotification(
         parent.customerId,
         'A part payment is due',
-        `Please pay ₹${rupees(inst.amount ?? 0)} in cash at the studio for part payment ${inst.installmentNumber ?? ''}.`,
+        `Please pay ₹${rupees(inst.amount ?? 0)} by cash or UPI for part payment ${inst.installmentNumber ?? ''}.`,
         { type: 'installment_requested', ...idField },
       );
       return { success: true, reminded: 'installment' };
@@ -82,7 +82,7 @@ export const POST = defineFn(
       await sendPushNotification(
         parent.customerId,
         'Cash is due',
-        `Please pay ₹${rupees(parent.price)} in cash at the studio to complete your booking.`,
+        `Please pay ₹${rupees(parent.price)} by cash or UPI to complete your booking.`,
         { type: 'payment_request', ...idField },
       );
       return { success: true, reminded: 'balance' };

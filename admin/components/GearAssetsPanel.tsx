@@ -86,7 +86,8 @@ const RETURN_STATUSES: {
   { value: 'missing', label: 'Missing' },
 ];
 
-function parentLabel(c: GearCheckoutDocument): string {
+function parentLabel(c: GearCheckoutDocument & { parentName?: string }): string {
+  if (c.parentName) return c.parentName;
   if (c.parentType === 'booking') {
     return `Booking ${shortId(c.bookingId || c.parentId)}`;
   }
@@ -277,7 +278,7 @@ export function GearAssetsPanel({ onToast }: Props) {
                         c.status === 'missing' && 'bg-red-500/15 text-red-400',
                       )}
                     >
-                      {c.status}
+                      {c.status === 'out' ? 'Out' : RETURN_STATUSES.find(r => r.value === c.status)?.label ?? c.status}
                     </span>
                     <p className="text-[10px] text-gray-500 mt-1">
                       Out{' '}
@@ -344,12 +345,14 @@ function AddAssetModal({
   const [serialNumber, setSerialNumber] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const [requestId] = useState(() => crypto.randomUUID());
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setError('');
     if (!name.trim()) {
-      onToast('Name is required', 'error');
+      setError('Name is required');
       return;
     }
     setSaving(true);
@@ -359,7 +362,7 @@ function AddAssetModal({
       onToast('Asset added', 'success');
       onClose();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Could not add asset', 'error');
+      setError(err instanceof Error ? err.message : 'Could not add asset');
     } finally {
       setSaving(false);
     }
@@ -407,7 +410,7 @@ function AddAssetModal({
             className={cn(inputClass, 'resize-none')}
           />
         </Field>
-        <ModalActions saving={saving} onClose={onClose} submitLabel="Add" />
+        <ModalActions error={error} saving={saving} onClose={onClose} submitLabel="Add" />
       </form>
     </ModalShell>
   );
@@ -441,6 +444,7 @@ function CheckoutModal({
   const [eventId, setEventId] = useState('');
   const [conditionOut, setConditionOut] = useState('');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const [requestId] = useState(() => crypto.randomUUID());
 
   const projects = useQuery({
@@ -464,6 +468,7 @@ function CheckoutModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setError('');
 
     let parentId = '';
     let bookingIdVal: string | null = null;
@@ -472,14 +477,14 @@ function CheckoutModal({
 
     if (parentType === 'booking') {
       if (!bookingId.trim()) {
-        onToast('Select a booking', 'error');
+        setError('Select a booking');
         return;
       }
       parentId = bookingId.trim();
       bookingIdVal = bookingId.trim();
     } else {
       if (!weddingId.trim() || !eventId.trim()) {
-        onToast('Choose a wedding and function', 'error');
+        setError('Choose a wedding and function');
         return;
       }
       weddingIdVal = weddingId.trim();
@@ -494,10 +499,7 @@ function CheckoutModal({
       onToast(`${asset.name} checked out`, 'success');
       onClose();
     } catch (err) {
-      onToast(
-        err instanceof Error ? err.message : 'Checkout failed',
-        'error',
-      );
+      setError(err instanceof Error ? err.message : 'Checkout failed');
     } finally {
       setSaving(false);
     }
@@ -527,9 +529,9 @@ function CheckoutModal({
         </Field>
 
         {projects.isPending ? <p role="status">Loading jobs…</p> : projects.isError ? <LoadError subject="jobs" retry={() => { void projects.refetch(); }} /> : <>
-          {parentType === 'booking' ? <Field label="Booking" required><select required aria-label="Booking" className={inputClass} value={bookingId} onChange={e => setBookingId(e.target.value)}><option value="">Choose a booking</option>{projects.data.bookings.filter(b => !['cancelled', 'declined'].includes(b.status)).map(b => <option key={b.id} value={b.id}>{b.customerName} · {b.serviceType.replace(/_/g, ' ')}</option>)}</select></Field> : <>
+          {parentType === 'booking' ? <Field label="Booking" required><select required aria-label="Booking" className={inputClass} value={bookingId} onChange={e => setBookingId(e.target.value)}><option value="">Choose a booking</option>{projects.data.bookings.filter(b => !['cancelled', 'declined'].includes(b.status)).map(b => <option key={b.id} value={b.id}>{b.customerName || 'Customer'} · {b.serviceType ? (b.serviceType.charAt(0).toUpperCase() + b.serviceType.slice(1)).replace(/_/g, ' ') : 'Booking'}</option>)}</select></Field> : <>
             <Field label="Wedding" required><select required aria-label="Wedding" className={inputClass} value={weddingId} onChange={e => { setWeddingId(e.target.value); setEventId(''); }}><option value="">Choose a wedding</option>{projects.data.weddings.filter(w => w.status !== 'cancelled').map(w => <option key={w.id} value={w.id}>{w.brideName} & {w.groomName}</option>)}</select></Field>
-            {weddingId && (functions.isPending ? <p role="status">Loading functions…</p> : functions.isError ? <LoadError subject="wedding functions" retry={() => { void functions.refetch(); }} /> : <Field label="Function" required><select required aria-label="Function" className={inputClass} value={eventId} onChange={e => setEventId(e.target.value)}><option value="">Choose a function</option>{functions.data.map(f => <option key={f.id} value={f.id}>{f.customLabel || f.eventType.replace(/_/g, ' ')}{f.location ? ` · ${f.location}` : ''}</option>)}</select></Field>)}
+            {weddingId && (functions.isPending ? <p role="status">Loading functions…</p> : functions.isError ? <LoadError subject="wedding functions" retry={() => { void functions.refetch(); }} /> : <Field label="Function" required><select required aria-label="Function" className={inputClass} value={eventId} onChange={e => setEventId(e.target.value)}><option value="">Choose a function</option>{functions.data.map(f => <option key={f.id} value={f.id}>{f.customLabel || (f.eventType ? (f.eventType.charAt(0).toUpperCase() + f.eventType.slice(1)).replace(/_/g, ' ') : 'Function')}{f.location ? ` · ${f.location}` : ''}</option>)}</select></Field>)}
           </>}
         </>}
 
@@ -548,6 +550,7 @@ function CheckoutModal({
         </p>
 
         <ModalActions
+          error={error}
           saving={saving}
           onClose={onClose}
           submitLabel="Check out"
@@ -575,6 +578,7 @@ function ReturnModal({
   const [status, setStatus] =
     useState<Exclude<GearCheckoutStatus, 'out'>>('returned');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const [requestId] = useState(() => crypto.randomUUID());
 
   async function resolveOpenCheckout(): Promise<GearCheckoutDocument | null> {
@@ -598,26 +602,26 @@ function ReturnModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setError('');
     setSaving(true);
     try {
       const checkout = await resolveOpenCheckout();
       if (!checkout) {
-        onToast('No open checkout found for this asset', 'error');
+        setError('No open checkout found for this asset');
         setSaving(false);
         return;
       }
 
       await mutateGear({ action: 'return', requestId, checkoutId: checkout.id, status, conditionIn: conditionIn.trim() });
       await queryClient.invalidateQueries({ queryKey: ['admin-gear'] });
-      onToast(
-        status === 'damaged'
+      onToast(status === 'damaged'
           ? `${asset.name} returned — marked for maintenance`
           : status === 'missing' ? `${asset.name} marked missing; it remains unavailable` : `${asset.name} returned to studio`,
         'success',
       );
       onClose();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Return failed', 'error');
+      setError(err instanceof Error ? err.message : 'Return failed');
     } finally {
       setSaving(false);
     }
@@ -662,7 +666,7 @@ function ReturnModal({
             className={cn(inputClass, 'resize-none')}
           />
         </Field>
-        <ModalActions saving={saving} onClose={onClose} submitLabel="Return" />
+        <ModalActions error={error} saving={saving} onClose={onClose} submitLabel="Return" />
       </form>
     </ModalShell>
   );
@@ -736,15 +740,19 @@ function ModalShell({
 }
 
 function ModalActions({
+  error,
   saving,
   onClose,
   submitLabel,
 }: {
+  error?: string;
   saving: boolean;
   onClose: () => void;
   submitLabel: string;
 }) {
   return (
+    <>
+    {error && <p role="alert" className="rounded-lg border border-red-500/30 px-3 py-2 text-sm text-red-300">{error}</p>}
     <div className="flex gap-3 pt-2">
       <button
         type="button"
@@ -762,5 +770,6 @@ function ModalActions({
         {submitLabel}
       </button>
     </div>
+    </>
   );
 }

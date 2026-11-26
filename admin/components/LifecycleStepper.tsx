@@ -25,12 +25,15 @@ interface Props {
   lifecycle: AlbumLifecycle | DiskDeliveryLifecycle | null | undefined;
   target: Target;
   onToast: (msg: string, type: 'success' | 'error') => void;
+  /** Lets a parent that does not listen live (wedding functions) refresh. */
+  onUpdated?: () => void;
 }
 
 function nextStage(track: Track, current: string | undefined): string | null {
   const order =
     track === 'album' ? ALBUM_STAGE_ORDER : DISK_DELIVERY_STAGE_ORDER;
-  if (!current) return order[0];
+  // No record yet means the first stage; "Not started" is not a next step.
+  if (!current) return order[0] === 'not_started' ? order[1] : order[0];
   const i = order.indexOf(current as never);
   if (i < 0 || i >= order.length - 1) return null;
   return order[i + 1];
@@ -41,6 +44,7 @@ export function LifecycleStepper({
   lifecycle,
   target,
   onToast,
+  onUpdated,
 }: Props) {
   const [updating, setUpdating] = useState(false);
   const [savingTracking, setSavingTracking] = useState(false);
@@ -76,6 +80,7 @@ export function LifecycleStepper({
             };
       await callFn('setLifecycleStage', payload);
       onToast(`${track === 'album' ? 'Album' : 'Disk'} → ${labels[stage as keyof typeof labels] ?? stage}`, 'success');
+      onUpdated?.();
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Could not update lifecycle';
@@ -99,6 +104,7 @@ export function LifecycleStepper({
       setTracking(normalized);
       setSavedTracking(normalized);
       onToast(normalized ? 'Tracking saved' : 'Tracking cleared', 'success');
+      onUpdated?.();
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Could not save tracking', 'error');
     } finally {

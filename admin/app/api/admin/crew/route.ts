@@ -5,6 +5,7 @@ import { verifyAdmin } from '@/lib/auth';
 import { adminDb } from '@/lib/firebase-admin';
 import { loadCrew } from '@/lib/admin-list-data';
 import { isSameRequestOrigin } from '@/lib/request-origin';
+import { isValidIndianMobile, normalizeIndianMobile } from '@/lib/validators';
 
 export const dynamic = 'force-dynamic';
 const role = z.enum(['team_lead', 'photographer', 'videographer', 'editor']);
@@ -28,8 +29,14 @@ export async function PATCH(request: NextRequest) {
   if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!isSameRequestOrigin(request)) return NextResponse.json({ error: 'Cross-origin request rejected' }, { status: 403 });
   const parsed = schema.safeParse(await request.json().catch(() => ({})));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid crew details', issues: parsed.error.issues }, { status: 400 });
+  if (!parsed.success) {
+    const field = parsed.error.issues[0]?.path[0];
+    const error = field === 'phone' ? 'Enter a valid phone number' : field === 'name' ? 'Enter a name of at least 2 characters' : 'Check the team member details and try again';
+    return NextResponse.json({ error }, { status: 400 });
+  }
   const { uid, ...changes } = parsed.data;
+  // Store Indian mobiles in the same 10-digit form the add-member flow uses.
+  if (changes.phone && isValidIndianMobile(changes.phone)) changes.phone = normalizeIndianMobile(changes.phone);
   try {
     await adminDb.runTransaction(async tx => {
       const ref = adminDb.collection('users').doc(uid);

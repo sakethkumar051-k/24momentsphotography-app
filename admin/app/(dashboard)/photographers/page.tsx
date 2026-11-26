@@ -124,7 +124,7 @@ export default function PhotographersPage() {
     <div className="flex flex-col h-full animate-fade-in">
       <AdminTopbar
         title="Crew"
-        sub={`${photographers?.length ?? 0} members · roles, ratings, assignments`}
+        sub={`${photographers?.length ?? 0} members · roles, contact details and assignments`}
         actions={
           <div className="relative">
             <button
@@ -266,9 +266,6 @@ export default function PhotographersPage() {
                           </div>
                           <div>
                             <p className="text-[#F5F2EA] font-medium">{p.name}</p>
-                            <p className="text-xs text-gray-500 font-mono">
-                              {p.uid.slice(0, 8)}
-                            </p>
                           </div>
                         </div>
                       </td>
@@ -317,11 +314,14 @@ export default function PhotographersPage() {
                             aria-label={`${p.isActive ? 'Archive' : 'Restore'} ${p.name}`}
                             title={p.isActive ? 'Archive' : 'Restore'}
                           >
-                            {p.isActive ? (
-                              <ToggleRight className="w-5 h-5 text-emerald-400" />
-                            ) : (
-                              <ToggleLeft className="w-5 h-5" />
-                            )}
+                            <span className="flex items-center gap-1.5 text-xs">
+                              {p.isActive ? (
+                                <ToggleRight className="w-5 h-5 text-emerald-400" />
+                              ) : (
+                                <ToggleLeft className="w-5 h-5" />
+                              )}
+                              {p.isActive ? 'Archive' : 'Restore'}
+                            </span>
                           </button>
                           {(p.role === 'photographer' || p.capabilities?.includes('photographer')) && (
                             <button
@@ -337,6 +337,13 @@ export default function PhotographersPage() {
                       </td>
                     </tr>
                   ))}
+              {!isLoading && !isError && filtered?.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-5 py-8 text-center text-sm text-gray-400">
+                    {searchQuery || roleFilter ? 'No team members match this search or filter.' : 'No team members yet. Use “Add team member” to invite your first one.'}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -372,7 +379,7 @@ function EditTeamMemberModal({member,onClose}:{member:PhotographerRow;onClose:()
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   async function save(e:React.FormEvent) {
-    e.preventDefault();setBusy(true);setError('');
+    e.preventDefault();const invalid=nameError(name)||phoneError(phone,{optional:true});if(invalid){setError(invalid);return;}setBusy(true);setError('');
     try {
       const response=await adminSend('/api/admin/crew',{method:'PATCH',json:{uid:member.uid,name,phone,role,capabilities}});
       const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not update member');

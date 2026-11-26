@@ -3,6 +3,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase-admin';
 import { defineFn, FnError } from '@/lib/api-fn';
 import { sendPushNotification } from '@/lib/notifications';
+import { humanize } from '@/lib/labels';
 import { createHash } from 'node:crypto';
 
 const DocumentId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
@@ -69,8 +70,7 @@ export const POST = defineFn(
             month: 'short',
           })
         : '';
-      parentLabel =
-        `${booking.serviceType ?? 'Booking'} · ${booking.customerName ?? ''} · ${dateStr}`.trim();
+      parentLabel = [booking.serviceType ? humanize(booking.serviceType) : 'Booking', booking.customerName, dateStr].filter(Boolean).join(' · ');
       parentDocId = input.bookingId;
       parentFields = { bookingId: input.bookingId };
     } else {
@@ -94,8 +94,9 @@ export const POST = defineFn(
             month: 'short',
           })
         : '';
-      const eventLabel = event.customLabel || event.eventType || 'Event';
-      parentLabel = `${wed ? `${wed.brideName} & ${wed.groomName} · ` : ''}${eventLabel}${dateStr ? ` · ${dateStr}` : ''}`;
+      const eventLabel = event.customLabel || (event.eventType ? humanize(event.eventType) : 'Event');
+      const couple = wed ? (wed.brideName && wed.groomName ? `${wed.brideName} & ${wed.groomName}` : wed.customerName || null) : null;
+      parentLabel = [couple, eventLabel, dateStr].filter(Boolean).join(' · ');
       parentDocId = `${input.weddingId}__${input.eventId}`;
       parentFields = {
         weddingId: input.weddingId,

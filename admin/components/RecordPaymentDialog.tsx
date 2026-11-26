@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useDialog } from '@/hooks/useDialog';
 import {
   collection,
@@ -49,6 +50,7 @@ export default function RecordPaymentDialog({
   onClose,
   onRecorded,
 }: RecordPaymentDialogProps) {
+  const queryClient = useQueryClient();
   const [installments, setInstallments] = useState<InstallmentOption[]>([]);
   const [installmentsStatus, setInstallmentsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -143,7 +145,7 @@ export default function RecordPaymentDialog({
   const [note, setNote] = useState('');
   const [method, setMethod] = useState<'cash' | 'upi'>('cash');
   const [receivedOn, setReceivedOn] = useState(
-    () => new Date().toISOString().slice(0, 10),
+    () => new Date().toLocaleDateString('en-CA'),
   );
   const [saving, setSaving] = useState(false);
   const dialog = useDialog(() => { if (!saving) onClose(); });
@@ -234,6 +236,9 @@ export default function RecordPaymentDialog({
         note,
         receivedAt,
       });
+      // Part-payment lists (bookings) are cached queries, not live listeners:
+      // refresh them so a paid installment stops showing "Awaiting".
+      void queryClient.invalidateQueries({ queryKey: ['admin-installments'] });
       onRecorded();
       onClose();
     } catch (err) {
@@ -356,7 +361,7 @@ export default function RecordPaymentDialog({
               <div className="grid grid-cols-2 gap-[12px]">
                 <div>
                   <label className="eyebrow block mb-[6px]">
-                    Cash received (₹)
+                    {method === 'upi' ? 'UPI amount received (₹)' : 'Cash received (₹)'}
                   </label>
                   <input
                     type="number"
@@ -375,7 +380,7 @@ export default function RecordPaymentDialog({
                   <input
                     type="date"
                     value={receivedOn}
-                    max={new Date().toISOString().slice(0, 10)}
+                    max={new Date().toLocaleDateString('en-CA')}
                     onChange={(e) => setReceivedOn(e.target.value)}
                     className="input-field w-full"
                   />
@@ -410,7 +415,7 @@ export default function RecordPaymentDialog({
                     <Loader2 className="w-[13px] h-[13px] animate-spin" />
                   )}
                   {amountPaise !== null
-                    ? `Record ${formatCurrency(amountPaise)} cash`
+                    ? `Record ${formatCurrency(amountPaise)} ${method === 'upi' ? 'UPI payment' : 'cash'}`
                     : 'Record payment'}
                 </button>
                 <button

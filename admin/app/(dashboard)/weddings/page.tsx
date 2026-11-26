@@ -133,7 +133,8 @@ function formatRupees(paise: number | null | undefined): string {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    minimumFractionDigits: 0,
+    // Show paise as two digits (₹42,500.50), never one (₹42,500.5).
+    minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(paise / 100);
 }
@@ -240,8 +241,8 @@ export default function WeddingsAdminPage() {
             className={cn(
               'fixed top-6 right-6 z-[100] flex items-center gap-3 px-5 py-3.5 rounded-xl text-sm font-medium shadow-2xl',
               toast.type === 'success'
-                ? 'bg-emerald-500/20 border border-emerald-500/30 text-emerald-400'
-                : 'bg-red-500/20 border border-red-500/30 text-red-400',
+                ? 'bg-[#0F1F18] border border-emerald-500/30 text-emerald-400'
+                : 'bg-[#2A1414] border border-red-500/30 text-red-400',
             )}
           >
             {toast.type === 'success' ? (
@@ -268,8 +269,8 @@ export default function WeddingsAdminPage() {
           className={cn(
             'fixed top-6 right-6 z-[100] flex items-center gap-3 px-5 py-3.5 rounded-xl text-sm font-medium shadow-2xl',
             toast.type === 'success'
-              ? 'bg-emerald-500/20 border border-emerald-500/30 text-emerald-400'
-              : 'bg-red-500/20 border border-red-500/30 text-red-400',
+              ? 'bg-[#0F1F18] border border-emerald-500/30 text-emerald-400'
+              : 'bg-[#2A1414] border border-red-500/30 text-red-400',
           )}
         >
           {toast.type === 'success' ? (
@@ -444,7 +445,7 @@ export default function WeddingsAdminPage() {
                       {initials}
                     </div>
                     <div className="min-w-0">
-                      <button className="text-[13px] font-semibold text-left" style={{ color: '#F5F2EA' }} aria-label={`Open wedding for ${w.brideName} and ${w.groomName}`} onClick={() => openWedding(w)}>
+                      <button className="text-[13px] font-semibold text-left" style={{ color: '#F5F2EA' }} aria-label={`Open wedding for ${w.brideName} and ${w.groomName}`} onClick={(event) => { event.stopPropagation(); openWedding(w); }}>
                         {w.brideName} & {w.groomName}
                       </button>
                       <div className="text-[10.5px] mt-[2px]" style={{ color: '#A1A1AC' }}>
@@ -883,7 +884,7 @@ function WeddingDetail({
       ) : (
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {tab === 'overview' && (
-            <><QuotePreview quotation={live.quotation}/><a className="text-sm text-gold underline" href={`/operations?parentType=wedding&parentId=${encodeURIComponent(live.id)}`}>Wedding costs, payments and profit</a><OverviewTab wedding={live} onToast={onToast} /></>
+            <><QuotePreview quotation={live.quotation}/><a className="text-sm text-gold underline" href={`/operations?parentType=wedding&parentId=${encodeURIComponent(live.id)}`}>Wedding costs, payments and profit</a><OverviewTab wedding={live} onToast={onToast} receivedPaise={installmentsStatus === 'ready' ? payment.receivedPaise : null} installmentCounts={installmentsStatus === 'ready' ? installmentCounts(installments) : null} /></>
           )}
           {tab === 'events' && (
             <EventsTab weddingId={live.id} onToast={onToast} />
@@ -920,7 +921,7 @@ function WeddingDetail({
           onClose={() => setShowRecordCash(false)}
           onRecorded={() => {
             void queryClient.invalidateQueries({ queryKey: ['weddings'] });
-            onToast('Cash recorded — the couple’s app updates immediately', 'success');
+            onToast('Payment recorded — the couple’s app updates immediately', 'success');
           }}
         />
       )}
@@ -964,12 +965,22 @@ function WeddingHeroKPI({
 
 // ── Overview ───────────────────────────────────────────────
 
+function installmentCounts(installments: InstallmentDocument[]) {
+  // Count the live schedule instead of the parent's counters, which older
+  // records never maintained.
+  return { paid: installments.filter((i) => i.status === 'paid').length, total: installments.length };
+}
+
 function OverviewTab({
   wedding,
   onToast,
+  receivedPaise,
+  installmentCounts: counts,
 }: {
   wedding: WeddingDocument;
   onToast: (m: string, t: 'success' | 'error') => void;
+  receivedPaise: number | null;
+  installmentCounts: { paid: number; total: number } | null;
 }) {
   const functions = useWeddingEvents(wedding.id);
   const [savingDetails, setSavingDetails] = useState(false);
@@ -991,7 +1002,8 @@ function OverviewTab({
   const updated = wedding.updatedAt?.toDate?.();
   const stage = weddingStageTone(wedding.status);
   const total = wedding.quotation?.totalAmount ?? 0;
-  const paid = wedding.advance?.paidAmount ?? 0;
+  // Advance plus paid part payments, matching the Payment figure in the header.
+  const paid = receivedPaise ?? (wedding.advance?.status === 'paid' ? wedding.advance?.paidAmount ?? 0 : 0);
   const paidPct = total > 0 ? Math.round((paid / total) * 100) : 0;
 
   const deliverables = [
@@ -1126,7 +1138,7 @@ function OverviewTab({
       {/* RIGHT COLUMN — at-a-glance side panels */}
       <div className="space-y-[14px]" style={{ position: 'sticky', top: 0 }}>
         <WPanel
-          title="Quote & advance"
+          title="Quote & payments"
           right={
             total > 0 ? (
               <span
@@ -1163,8 +1175,8 @@ function OverviewTab({
             }
           />
           <KvSide
-            label="Installments"
-            value={`${wedding.paidInstallmentsCount ?? 0} / ${wedding.totalInstallments ?? 0}`}
+            label="Installments paid"
+            value={counts ? `${counts.paid} / ${counts.total}` : '—'}
             mono
           />
         </WPanel>
@@ -1658,8 +1670,8 @@ function EventDetail({
               <>
                 <div className="wedding-event-workspace-intro"><h4>Deliver to the couple</h4><p>Manage files, album, and disk handover in one place.</p></div>
                 <div className="wedding-event-subpanel"><EventDeliveryPanel weddingId={weddingId} eventId={event.id} onToast={onToast} /></div>
-                <div className="wedding-event-subpanel"><h5>Album</h5><LifecycleStepper track="album" lifecycle={event.album as never} target={{ kind: 'weddingEvent', weddingId, eventId: event.id }} onToast={onToast} /></div>
-                <div className="wedding-event-subpanel"><h5>Disk delivery</h5><LifecycleStepper track="diskDelivery" lifecycle={event.diskDelivery as never} target={{ kind: 'weddingEvent', weddingId, eventId: event.id }} onToast={onToast} /></div>
+                <div className="wedding-event-subpanel"><h5>Album</h5><LifecycleStepper track="album" lifecycle={event.album as never} target={{ kind: 'weddingEvent', weddingId, eventId: event.id }} onToast={onToast} onUpdated={() => void queryClient.invalidateQueries({ queryKey: ['wedding-events', weddingId] })} /></div>
+                <div className="wedding-event-subpanel"><h5>Disk delivery</h5><LifecycleStepper track="diskDelivery" lifecycle={event.diskDelivery as never} target={{ kind: 'weddingEvent', weddingId, eventId: event.id }} onToast={onToast} onUpdated={() => void queryClient.invalidateQueries({ queryKey: ['wedding-events', weddingId] })} /></div>
               </>
             )}
           </div>
@@ -1733,6 +1745,7 @@ function EventEditorModal({
     !!dateStr &&
     !!startTime &&
     !!endTime &&
+    (eventType !== 'other' || customLabel.trim().length > 0) &&
     location.trim().length > 0;
 
   async function handleSave() {
@@ -1741,7 +1754,7 @@ function EventEditorModal({
     try {
       const response = await fetch('/api/admin/wedding-events', {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ weddingId, eventId, create: !isEdit, eventType, customLabel, serviceRequirements, coverageSide: coverageSide ?? null, date: dateStr, startTime, endTime, location, notes }),
+        body: JSON.stringify({ weddingId, eventId, create: !isEdit, eventType, customLabel: eventType === 'other' ? customLabel : '', serviceRequirements, coverageSide: coverageSide ?? null, date: dateStr, startTime, endTime, location, notes }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not save the function.');
@@ -1948,6 +1961,7 @@ function QuotationTab({
   }
 
   const quote = wedding.quotation;
+  const currentDiscountPaise = (quote as unknown as { discount?: { amountPaise?: number } | null }).discount?.amountPaise ?? 0;
   const status = (quote.status ?? 'draft').toLowerCase();
   if (status === 'accepted') return <div className="space-y-4"><QuotePreview quotation={quote}/><WeddingDiscountPanel wedding={wedding} onToast={onToast}/></div>;
   const statusTone =
@@ -2127,6 +2141,11 @@ function QuotationTab({
           <div className="text-[11px] mt-[2px]" style={{ color: '#A1A1AC' }}>
             {events.length} {events.length === 1 ? 'event' : 'events'} priced
           </div>
+          {currentDiscountPaise ? (
+            <p className="text-[11px] mt-[6px]" style={{ color: '#D89D5C' }}>
+              The current {formatRupees(currentDiscountPaise)} discount is removed when you send a new version. Apply it again after sending if it still applies.
+            </p>
+          ) : null}
 
           <div
             style={{
@@ -2254,7 +2273,7 @@ function WeddingDiscountPanel({
         reason: reason.trim(),
       });
       onToast(
-        `Discount applied — new total ₹${(out.newTotal / 100).toLocaleString('en-IN')}`,
+        `Discount applied — new total ₹${(out.newTotal / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, '')}`,
         'success',
       );
       setOpen(false);
@@ -2403,7 +2422,7 @@ function PaymentsTab({
         weddingId: wedding.id,
         advanceAmount: paise,
       });
-      onToast('Cash advance set — customer notified', 'success');
+      onToast('Advance requested — customer notified', 'success');
       setAdvanceRupees('');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed', 'error');
@@ -2668,7 +2687,7 @@ function PaymentsTab({
                         className="text-[10.5px] mt-[2px]"
                         style={{ color: '#A1A1AC' }}
                       >
-                        {formatDateTime(wedding.advance.paidAt.toDate())}
+                        {formatDate(wedding.advance.paidAt.toDate())}
                       </div>
                     )}
                   </div>
@@ -2728,8 +2747,8 @@ function PaymentsTab({
                         key={i.id}
                         className="grid items-center"
                         style={{
-                          gridTemplateColumns: '40px 1fr 140px 80px',
-                          gap: 14,
+                          gridTemplateColumns: '28px minmax(0, 1fr) auto auto',
+                          gap: 12,
                           padding: '12px 0',
                           borderTop:
                             idx > 0
@@ -2841,8 +2860,8 @@ function PaymentsTab({
               }
             />
             <KvSide
-              label="Installments"
-              value={`${wedding.paidInstallmentsCount ?? 0} / ${wedding.totalInstallments ?? 0}`}
+              label="Installments paid"
+              value={`${installmentCounts(installments).paid} / ${installmentCounts(installments).total}`}
               mono
             />
           </WPanel>
@@ -3106,7 +3125,7 @@ function TeamAssignModal({
                 Assign {side === 'bride' ? 'Bride' : 'Groom'} Side Team
               </h3>
               <p className="text-xs text-gray-500">
-                {EVENT_LABELS[event.eventType] || event.eventType} ·{' '}
+                {event.customLabel || EVENT_LABELS[event.eventType] || event.eventType} ·{' '}
                 {event.eventDate?.toDate
                   ? formatDate(event.eventDate.toDate())
                   : ''}

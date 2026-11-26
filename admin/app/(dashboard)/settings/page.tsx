@@ -76,7 +76,9 @@ export default function SettingsPage() {
     const nameErr = nameError(form.name);
     const phoneErr = phoneError(form.phone, { optional: true });
     const waErr = phoneError(form.whatsapp, { optional: true });
-    const first = nameErr || phoneErr || waErr || (!Number.isInteger(form.defaultAdvancePct) || form.defaultAdvancePct < 5 || form.defaultAdvancePct > 80 ? 'Enter an advance percentage from 5 to 80.' : null);
+    const upi = form.upiId.trim();
+    const upiErr = upi && !/^[a-zA-Z0-9._-]+@[a-zA-Z0-9]+$/.test(upi) ? 'Enter a UPI ID such as studio@bank, without a payment link' : null;
+    const first = nameErr || phoneErr || waErr || upiErr || (!Number.isInteger(form.defaultAdvancePct) || form.defaultAdvancePct < 5 || form.defaultAdvancePct > 80 ? 'Enter an advance percentage from 5 to 80.' : null);
     if (first) {
       setError(first);
       return;

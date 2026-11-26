@@ -68,7 +68,7 @@ export const setAdvance = onCall(
     await sendPushNotification(
       customerId,
       'Cash advance due',
-      `Please pay ₹${rupees} in cash at the studio to confirm your wedding.`,
+      `Please pay ₹${rupees} by cash or UPI to confirm your wedding.`,
       { type: 'advance_requested', weddingId: input.weddingId },
     );
 

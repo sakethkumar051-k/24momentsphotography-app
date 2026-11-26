@@ -36,7 +36,7 @@ export const POST = defineFn(
       const balanceLeft = Math.max(0, total - advancePaid - scheduled);
       if (input.amount > balanceLeft) {
         throw new FnError(
-          `Amount exceeds remaining balance (₹${(balanceLeft / 100).toLocaleString('en-IN')} left after advance, paid and pending installments)`, 409,
+          `Amount exceeds remaining balance (₹${(balanceLeft / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, '')} left after advance, paid and pending installments)`, 409,
         );
       }
       transaction.create(installmentRef, {
@@ -49,8 +49,8 @@ export const POST = defineFn(
       transaction.update(ref, { totalInstallments: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
       return parent.customerId as string;
     });
-    const rupees = (input.amount / 100).toLocaleString('en-IN');
-    await sendPushNotification(customerId, `Installment ${input.installmentNumber} is due`, `₹${rupees} is due in cash at the studio.`, {
+    const rupees = (input.amount / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, '');
+    await sendPushNotification(customerId, `Installment ${input.installmentNumber} is due`, `₹${rupees} is due by cash or UPI.`, {
       type: 'installment_requested', weddingId: input.weddingId, installmentId: installmentRef.id,
     });
     return { installmentId: installmentRef.id };

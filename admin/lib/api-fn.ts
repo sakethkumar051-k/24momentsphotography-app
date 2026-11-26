@@ -137,9 +137,12 @@ export function defineFn<TInput, TOutput>(
       if (options.schema) {
         const parsed = options.schema.safeParse(body);
         if (!parsed.success) {
+          // Messages written in a schema refine are owner-readable; zod's
+          // built-in messages are not, so they get a plain fallback.
+          const custom = parsed.error.issues.find((issue) => issue.code === 'custom');
           return NextResponse.json(
             {
-              error: 'Invalid input',
+              error: custom?.message || 'Invalid input',
               issues: parsed.error.issues,
             },
             { status: 400 },

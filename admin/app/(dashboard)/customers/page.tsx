@@ -7,6 +7,8 @@ import { adminGet } from '@/lib/admin-fetch';
 import { reviveTimestamps } from '@/lib/revive-timestamps';
 import { formatDate, formatCurrency, shortId, bookingStatusColor, cn } from '@/lib/utils';
 import AdminTopbar from '@/components/ui/AdminTopbar';
+import { humanize } from '@/lib/labels';
+import { SHOOT_LABELS } from '@/lib/shoot-catalogue';
 import LoadError from '@/components/studio/LoadError';
 import AccountDeletionQueue from '@/components/AccountDeletionQueue';
 import { useDialog } from '@/hooks/useDialog';
@@ -45,6 +47,7 @@ interface CustomerBooking {
   eventLocation: string;
   price: number | null;
   paymentStatus: string;
+  advance?: { status?: string | null } | null;
   assignedPhotographerName: string | null;
   createdAt: { toDate: () => Date };
 }
@@ -67,11 +70,21 @@ const SERVICE_LABELS: Record<string, string> = {
   other: 'Other',
 };
 
+/** The stored paymentStatus stays 'unpaid' after an advance, so show what was actually received. */
+function paymentLabel(b: CustomerBooking): string {
+  if (b.paymentStatus === 'paid') return 'Paid';
+  if (b.paymentStatus === 'See payments') return 'See payments';
+  if (b.advance?.status === 'paid') return 'Advance paid';
+  if (b.paymentStatus === 'requested') return 'Payment requested';
+  return 'Unpaid';
+}
+
 const formatRupees = (paise: number) =>
   new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    minimumFractionDigits: 0,
+    // Show paise as two digits (₹42,500.50), never one (₹42,500.5).
+    minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(paise / 100);
 
@@ -376,14 +389,14 @@ function CustomerDetail({
                     <div className="flex items-start justify-between mb-2">
                       <div>
                         <span className="text-[#F5F2EA] font-medium text-sm">
-                          {b.customLabel || SERVICE_LABELS[b.serviceType] || b.serviceType}
+                          {b.customLabel || SERVICE_LABELS[b.serviceType] || (SHOOT_LABELS as Record<string, string>)[b.serviceType] || (b.serviceType ? humanize(b.serviceType) : 'Booking')}
                         </span>
                         <span className="font-mono text-[10px] text-gray-500 ml-2">
                           #{shortId(b.id)}
                         </span>
                       </div>
                       <span className={bookingStatusColor(b.status)}>
-                        {b.status?.replace('_', ' ')}
+                        {humanize(b.status)}
                       </span>
                     </div>
 
@@ -417,12 +430,14 @@ function CustomerDetail({
                             'text-[10px] px-1.5 py-0.5 rounded-full',
                             b.paymentStatus === 'paid'
                               ? 'bg-emerald-500/20 text-emerald-400'
-                              : b.paymentStatus === 'requested'
+                              : b.paymentStatus === 'See payments'
+                                ? 'bg-white/10 text-gray-300'
+                              : b.paymentStatus === 'requested' || b.advance?.status === 'paid'
                                 ? 'bg-amber-500/20 text-amber-400'
                                 : 'bg-red-500/20 text-red-400',
                           )}
                         >
-                          {b.paymentStatus}
+                          {paymentLabel(b)}
                         </span>
                       </div>
                     </div>

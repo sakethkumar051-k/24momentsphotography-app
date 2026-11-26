@@ -273,6 +273,8 @@ input[type=checkbox], input[type=radio] { accent-color: #C9A84C; width: 18px; he
 .glass-gold { background: #242015; border: 1px solid #67582F; box-shadow: none; }
 .panel { border-radius: 16px; box-shadow: 0 2px 6px #00000015; }
 .panel-header { padding: 20px 22px; gap: 14px; flex-wrap: wrap; }
+/* Let the title block shrink so a close button stays on the same row instead of wrapping under it. */
+.panel-header > div:first-child { flex: 1 1 220px; min-width: 0; }
 .panel-title { font-size: 17px; color: #F5F2EA; }
 .panel-sub { font-size: 13px; color: #A1A1AC; }
 .eyebrow { font-size: 12px; color: #A1A1AC; }

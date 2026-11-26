@@ -27,7 +27,8 @@ test('same path on same disk is duplicate regardless of slash spelling/case; ano
 });
 test('capacity prevents overfill and shrinking below usage but editing subtracts current size', () => {
   assert.equal(typeof mod.exports.assertFolderFits,'function');
-  assert.throws(()=>mod.exports.assertFolderFits({...folder,id:'f2',folderPath:'B',sizeGb:41},disk,[folder]),/capacity/i);
+  // Adding a folder explains the free space instead of the disk-shrink message.
+  assert.throws(()=>mod.exports.assertFolderFits({...folder,id:'f2',folderPath:'B',sizeGb:41},disk,[folder]),/Not enough free space on this disk: 40 GB free, this folder is 41 GB/);
   assert.doesNotThrow(()=>mod.exports.assertFolderFits({...folder,sizeGb:100},disk,[folder]));
   assert.throws(()=>mod.exports.assertDiskFits({...disk,capacityGb:59},[folder]),/capacity/i);
 });

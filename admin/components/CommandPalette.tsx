@@ -26,7 +26,11 @@ import {
   CornerDownLeft,
   ArrowUp,
   ArrowDown,
+  CalendarDays,
+  Settings,
 } from 'lucide-react';
+import { SHOOT_LABELS } from '@/lib/shoot-catalogue';
+import { humanize } from '@/lib/labels';
 
 type ResultKind =
   | 'nav'
@@ -46,7 +50,9 @@ interface Result {
 }
 
 const NAV_ITEMS: Result[] = [
-  { id: 'nav-operations', kind: 'nav', label: 'Costs, salary & attendance', sub: 'Freelancers, travel, leave and project profit', href: '/operations', icon: BarChart3 },
+  { id: 'nav-operations', kind: 'nav', label: 'Costs, pay & attendance', sub: 'Freelancers, salary, travel, leave and project profit', href: '/operations', icon: BarChart3 },
+  { id: 'nav-calendar', kind: 'nav', label: 'Calendar', sub: 'Upcoming shoots and functions', href: '/schedule', icon: CalendarDays },
+  { id: 'nav-settings', kind: 'nav', label: 'Studio settings', sub: 'Studio details, UPI and advance %', href: '/settings', icon: Settings },
   {
     id: 'nav-dashboard',
     kind: 'nav',
@@ -71,7 +77,7 @@ const NAV_ITEMS: Result[] = [
   {
     id: 'nav-team',
     kind: 'nav',
-    label: 'Team',
+    label: 'Team members',
     href: '/photographers',
     icon: Camera,
   },
@@ -239,7 +245,7 @@ export function CommandPalette() {
             return {
               id: `b-${d.id}`,
               kind: 'booking' as const,
-              label: `${data.customerName ?? 'Booking'} · ${data.serviceType ?? ''}`,
+              label: `${data.customerName ?? 'Booking'} · ${data.customLabel || SHOOT_LABELS[data.serviceType as keyof typeof SHOOT_LABELS] || humanize(data.serviceType)}`,
               sub: `Booking · #${shortId(d.id)}`,
               href: `/bookings?open=${d.id}`,
               icon: Calendar,

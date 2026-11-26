@@ -46,7 +46,7 @@ export interface DocumentData {
 }
 
 function rupees(paise: number): string {
-  return `Rs ${(paise / 100).toLocaleString('en-IN')}`;
+  return `Rs ${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, '')}`;
 }
 
 function formatDay(date: Date | null): string {

@@ -36,11 +36,11 @@ export const POST = defineFn(
     return wedding.customerId as string;
     });
 
-    const rupees = (input.advanceAmount / 100).toLocaleString('en-IN');
+    const rupees = (input.advanceAmount / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, '');
     await sendPushNotification(
       customerId,
       'Cash advance due',
-      `Please pay ₹${rupees} in cash at the studio to confirm your wedding.`,
+      `Please pay ₹${rupees} by cash or UPI to confirm your wedding.`,
       { type: 'advance_requested', weddingId: input.weddingId },
     );
 

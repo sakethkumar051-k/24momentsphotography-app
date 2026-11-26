@@ -180,11 +180,20 @@ export const POST = defineFn(
       );
     }
 
+    // "Crew dispatched" must not label a function "Team assigned" when nobody
+    // has been assigned to it yet.
+    const hasCrew = ['brideSide', 'groomSide'].some(side => {
+      const team = eventData[side];
+      return !!team?.teamLeadId || (team?.photographerIds?.length ?? 0) > 0 || (team?.videographerIds?.length ?? 0) > 0;
+    });
+    const derivedStatus = deriveEventStatus(input.stage);
+    const eventStatusUpdate = derivedStatus.status === 'team_assigned' && !hasCrew ? {} : derivedStatus;
+
     await eventRef.update({
       'progress.stage': input.stage,
       'progress.history': FieldValue.arrayUnion(stageEntry),
       'progress.updatedAt': FieldValue.serverTimestamp(),
-      ...deriveEventStatus(input.stage),
+      ...eventStatusUpdate,
       updatedAt: FieldValue.serverTimestamp(),
     });
 
@@ -221,7 +230,7 @@ export const POST = defineFn(
     }
     if (customerId) {
       const eventLabel =
-        eventData.customLabel || eventData.eventType || 'Event';
+        eventData.customLabel || String(eventData.eventType || 'Event').replace(/_/g, ' ').replace(/\b\w/g, (letter: string) => letter.toUpperCase());
       await sendPushNotification(
         customerId,
         `${eventLabel}`,
@@ -235,7 +244,7 @@ export const POST = defineFn(
     }
     if (!isAdmin) {
       const eventLabel =
-        eventData.customLabel || eventData.eventType || 'Event';
+        eventData.customLabel || String(eventData.eventType || 'Event').replace(/_/g, ' ').replace(/\b\w/g, (letter: string) => letter.toUpperCase());
       await notifyAllAdmins(
         'Stage updated',
         `${eventLabel}: ${STAGE_LABELS[input.stage]}`,

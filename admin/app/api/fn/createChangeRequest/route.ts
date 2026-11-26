@@ -3,6 +3,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase-admin';
 import { defineFn, FnError } from '@/lib/api-fn';
 import { notifyAllAdmins } from '@/lib/notifications';
+import { SHOOT_LABELS } from '@/lib/shoot-catalogue';
 
 const Schema = z.object({
   parentType: z.enum(['booking', 'wedding']),
@@ -69,7 +70,7 @@ export const POST = defineFn(
     const label =
       input.parentType === 'wedding'
         ? `${parent.brideName ?? ''} & ${parent.groomName ?? ''}`.trim()
-        : String(parent.serviceType ?? 'Shoot').replace(/_/g, ' ');
+        : String(parent.customLabel || SHOOT_LABELS[parent.serviceType as keyof typeof SHOOT_LABELS] || String(parent.serviceType ?? 'Shoot').replace(/_/g, ' '));
 
     transaction.create(ref, {
       parentType: input.parentType,

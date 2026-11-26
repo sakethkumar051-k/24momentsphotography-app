@@ -20,7 +20,7 @@ const Schema = z.object({
   endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   location: z.string().trim().min(1).max(600), notes: z.string().trim().max(4000).default(''),
 }).strict().superRefine((value, ctx) => {
-  if (value.create && value.eventType === 'other' && !value.customLabel) ctx.addIssue({ code: 'custom', path: ['customLabel'], message: 'Name the special event.' });
+  if (value.eventType === 'other' && (value.create ? !value.customLabel : value.customLabel === '')) ctx.addIssue({ code: 'custom', path: ['customLabel'], message: 'Name the special event.' });
 });
 
 export async function GET(request: NextRequest) {
@@ -52,7 +52,9 @@ export async function POST(request: NextRequest) {
         ...(input.serviceRequirements !== undefined ? {serviceRequirements: input.serviceRequirements} : {}),
         ...(input.coverageSide !== undefined ? {coverageSide: input.coverageSide} : {}),
         eventType: input.eventType,
-        ...(input.customLabel !== undefined ? { customLabel: input.customLabel || null } : {}),
+        // Only a special ("other") function keeps a custom name; switching to a
+        // named type must drop the old label or it would keep showing.
+        ...(input.eventType !== 'other' ? { customLabel: null } : input.customLabel !== undefined ? { customLabel: input.customLabel } : {}),
         eventDate: Timestamp.fromDate(new Date(input.date + 'T12:00:00+05:30')),
         startTime: input.startTime, endTime: input.endTime, location: input.location, notes: input.notes,
         brideName: details.brideName ?? null, groomName: details.groomName ?? null,
