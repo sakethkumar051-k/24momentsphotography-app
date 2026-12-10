@@ -60,6 +60,7 @@ import { LifecycleStepper } from '@/components/LifecycleStepper';
 import { BookingInstallmentsPanel } from '@/components/BookingInstallmentsPanel';
 import RecordPaymentDialog from '@/components/RecordPaymentDialog';
 import RecordCashButton from '@/components/RecordCashButton';
+import DeleteRecordButton from '@/components/DeleteRecordButton';
 import BookingDeliveryPanel from '@/components/BookingDeliveryPanel';
 import AdminTopbar from '@/components/ui/AdminTopbar';
 import {
@@ -654,7 +655,7 @@ export default function BookingsPage() {
         <div
           className="studio-record-header grid items-center"
           style={{
-            gridTemplateColumns: '2fr 1.1fr 1fr 1fr 1.1fr 1fr 110px',
+            gridTemplateColumns: '2fr 1.1fr 1fr 1fr 1.1fr 1fr 140px',
             padding: '10px 22px',
             fontSize: 10,
             color: '#8A8A95',
@@ -680,7 +681,7 @@ export default function BookingsPage() {
                 key={i}
                 className="grid items-center animate-pulse"
                 style={{
-                  gridTemplateColumns: '2fr 1.1fr 1fr 1fr 1.1fr 1fr 110px',
+                  gridTemplateColumns: '2fr 1.1fr 1fr 1fr 1.1fr 1fr 140px',
                   padding: '14px 22px',
                   borderBottom: '1px solid rgba(255,255,255,0.12)',
                 }}
@@ -697,7 +698,7 @@ export default function BookingsPage() {
                   key={b.id}
                   className="studio-record-row studio-record-bookings grid items-center cursor-pointer transition-colors"
                   style={{
-                    gridTemplateColumns: '2fr 1.1fr 1fr 1fr 1.1fr 1fr 110px',
+                    gridTemplateColumns: '2fr 1.1fr 1fr 1fr 1.1fr 1fr 140px',
                     padding: '14px 22px',
                     borderBottom:
                       i < filtered.length - 1
@@ -824,7 +825,7 @@ export default function BookingsPage() {
                     ) : null}
                   </div>
 
-                  <div className="text-right" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center justify-end gap-[4px]" onClick={(e) => e.stopPropagation()}>
                     {b.paymentStatus === 'paid' && b.advance?.status === 'paid' ? (
                       <span className="text-[11px]" style={{ color: '#65B998' }}>
                         Paid
@@ -837,6 +838,18 @@ export default function BookingsPage() {
                         onClick={() => setCashBooking(b)}
                       />
                     )}
+                    <DeleteRecordButton
+                      compact
+                      what={`the booking for ${b.customerName || 'this customer'}`}
+                      warning="All quotation, installments, payments, crew assignments, deliveries and chat for this booking will be removed."
+                      endpoint="/api/admin/bookings"
+                      body={{ bookingId: b.id }}
+                      onError={(message) => setToast({ message, type: 'error' })}
+                      onDeleted={async () => {
+                        await queryClient.invalidateQueries({ queryKey: ['bookings'] });
+                        setToast({ message: 'Booking deleted', type: 'success' });
+                      }}
+                    />
                   </div>
                 </div>
               );
@@ -1094,6 +1107,18 @@ function BookingDetail({
           {cashOutstanding && (
             <RecordCashButton onClick={() => setShowRecordCash(true)} />
           )}
+          <DeleteRecordButton
+            what={`the booking for ${booking.customerName || 'this customer'}`}
+            warning="All quotation, installments, payments, crew assignments, deliveries and chat for this booking will be removed."
+            endpoint="/api/admin/bookings"
+            body={{ bookingId: booking.id }}
+            onError={(message) => onToast(message, 'error')}
+            onDeleted={async () => {
+              await queryClient.invalidateQueries({ queryKey: ['bookings'] });
+              onToast('Booking deleted', 'success');
+              onClose();
+            }}
+          />
           <button
             onClick={onClose}
             className="p-2 rounded-lg hover:bg-white/[0.06]"

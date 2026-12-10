@@ -42,6 +42,7 @@ import { EventDeliveryPanel } from '@/components/EventDeliveryPanel';
 import EventCrewChat from '@/components/EventCrewChat';
 import RecordPaymentDialog from '@/components/RecordPaymentDialog';
 import RecordCashButton from '@/components/RecordCashButton';
+import DeleteRecordButton from '@/components/DeleteRecordButton';
 import { weddingPaymentSummary } from '@/lib/payment-math';
 import {
   Heart,
@@ -159,6 +160,7 @@ function useWeddings() {
 
 export default function WeddingsAdminPage() {
   const { data: weddings, isLoading, isError, error } = useWeddings();
+  const listQueryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [statusFilter, setStatusFilter] = useState('');
@@ -375,7 +377,7 @@ export default function WeddingsAdminPage() {
         <div
           className="studio-record-header grid items-center"
           style={{
-            gridTemplateColumns: '2.2fr 1.4fr 1.2fr 1.4fr 1fr 60px',
+            gridTemplateColumns: '2.2fr 1.4fr 1.2fr 1.4fr 1fr 72px',
             padding: '10px 22px',
             fontSize: 10,
             color: '#8A8A95',
@@ -400,7 +402,7 @@ export default function WeddingsAdminPage() {
                 key={i}
                 className="grid items-center animate-pulse"
                 style={{
-                  gridTemplateColumns: '2.2fr 1.4fr 1.2fr 1.4fr 1fr 60px',
+                  gridTemplateColumns: '2.2fr 1.4fr 1.2fr 1.4fr 1fr 72px',
                   padding: '14px 22px',
                   borderBottom: '1px solid rgba(255,255,255,0.12)',
                 }}
@@ -421,7 +423,7 @@ export default function WeddingsAdminPage() {
                   key={w.id}
                   className="studio-record-row studio-record-weddings grid items-center cursor-pointer transition-colors"
                   style={{
-                    gridTemplateColumns: '2.2fr 1.4fr 1.2fr 1.4fr 1fr 60px',
+                    gridTemplateColumns: '2.2fr 1.4fr 1.2fr 1.4fr 1fr 72px',
                     padding: '14px 22px',
                     borderBottom:
                       i < filtered.length - 1
@@ -560,10 +562,22 @@ export default function WeddingsAdminPage() {
                     )}
                   </div>
 
-                  {/* chevron */}
-                  <div className="text-right">
+                  {/* delete + chevron */}
+                  <div className="flex items-center justify-end gap-[2px]">
+                    <DeleteRecordButton
+                      compact
+                      what={`the wedding of ${w.brideName ?? ''} & ${w.groomName ?? ''}`}
+                      warning="All functions, quotation, installments, payments, crew assignments, deliveries and chat for this wedding will be removed."
+                      endpoint="/api/admin/weddings"
+                      body={{ weddingId: w.id }}
+                      onError={(message) => setToast({ message, type: 'error' })}
+                      onDeleted={async () => {
+                        await listQueryClient.invalidateQueries({ queryKey: ['weddings'] });
+                        setToast({ message: 'Wedding deleted', type: 'success' });
+                      }}
+                    />
                     <ChevronDown
-                      style={{ color: '#8A8A95', transform: 'rotate(-90deg)', width: 14, height: 14, marginLeft: 'auto' }}
+                      style={{ color: '#8A8A95', transform: 'rotate(-90deg)', width: 14, height: 14 }}
                     />
                   </div>
                 </div>
@@ -730,6 +744,18 @@ function WeddingDetail({
         {live.advance?.status !== 'paid' && (
           <RecordCashButton onClick={() => setShowRecordCash(true)} />
         )}
+        <DeleteRecordButton
+          what={`the wedding of ${live.brideName ?? ''} & ${live.groomName ?? ''}`}
+          warning="All functions, quotation, installments, payments, crew assignments, deliveries and chat for this wedding will be removed."
+          endpoint="/api/admin/weddings"
+          body={{ weddingId: live.id }}
+          onError={(message) => onToast(message, 'error')}
+          onDeleted={async () => {
+            await queryClient.invalidateQueries({ queryKey: ['weddings'] });
+            onToast('Wedding deleted', 'success');
+            onClose();
+          }}
+        />
         <button
           onClick={onClose}
           className="p-2 rounded-lg hover:bg-white/[0.06]"

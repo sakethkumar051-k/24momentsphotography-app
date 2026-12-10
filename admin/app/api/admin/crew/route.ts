@@ -4,6 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { verifyAdmin } from '@/lib/auth';
 import { adminDb } from '@/lib/firebase-admin';
 import { loadCrew } from '@/lib/admin-list-data';
+import { deleteTeamMember, DeleteMemberError } from '@/lib/admin-delete';
 import { isSameRequestOrigin } from '@/lib/request-origin';
 import { isValidIndianMobile, normalizeIndianMobile } from '@/lib/validators';
 
@@ -53,5 +54,22 @@ export async function PATCH(request: NextRequest) {
     if (e instanceof Error && e.message === 'Crew member not found') return NextResponse.json({ error: e.message }, { status: 404 });
     console.error('crew update failed', e);
     return NextResponse.json({ error: 'Could not update crew member. Try again.' }, { status: 500 });
+  }
+}
+
+/** Permanently removes sign-in and profile; past job/payment records keep the uid. */
+export async function DELETE(request: NextRequest) {
+  const admin = await verifyAdmin();
+  if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!isSameRequestOrigin(request)) return NextResponse.json({ error: 'Cross-origin request rejected' }, { status: 403 });
+  const parsed = z.object({ uid: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) }).safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: 'Choose a valid team member.' }, { status: 400 });
+  try {
+    await deleteTeamMember(parsed.data.uid, admin.uid);
+    return NextResponse.json({ success: true });
+  } catch (e) {
+    if (e instanceof DeleteMemberError) return NextResponse.json({ error: e.message }, { status: e.status });
+    console.error('crew delete failed', e);
+    return NextResponse.json({ error: 'Could not delete team member. Try again.' }, { status: 500 });
   }
 }

@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { emailError, nameError, passwordError, phoneError } from '@/lib/validators';
 import AdminTopbar from '@/components/ui/AdminTopbar';
 import LoadError from '@/components/studio/LoadError';
+import DeleteRecordButton from '@/components/DeleteRecordButton';
 import {
   UserPlus,
   X,
@@ -81,6 +82,7 @@ export default function PhotographersPage() {
   const [certModal, setCertModal] = useState<PhotographerRow | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<TeamRole | ''>('');
+  const [deleteNotice, setDeleteNotice] = useState<{ message: string; ok: boolean } | null>(null);
 
   const toggleActive = useMutation({
     mutationFn: async ({
@@ -232,7 +234,8 @@ export default function PhotographersPage() {
       <div className="flex-1 overflow-auto" style={{ padding: 22 }}>
 
       {toggleActive.isError && <p role="alert" className="mb-4 text-red-300">{toggleActive.error.message}</p>}
-      <p className="mb-4 text-xs text-gray-400">Archive removes access and future assignment eligibility while retaining job and payment history. Restore reactivates the same member.</p>
+      {deleteNotice && <p role="status" className={cn('mb-4', deleteNotice.ok ? 'text-emerald-300' : 'text-red-300')}>{deleteNotice.message}</p>}
+      <p className="mb-4 text-xs text-gray-400">Archive removes access and future assignment eligibility while retaining job and payment history. Restore reactivates the same member. Delete permanently removes the member’s sign-in and profile.</p>
       {isError && <LoadError subject="team members" retry={() => { void refetch(); }} />}
       {/* Table */}
       <div className="glass-card overflow-hidden">
@@ -323,6 +326,20 @@ export default function PhotographersPage() {
                               {p.isActive ? 'Archive' : 'Restore'}
                             </span>
                           </button>
+                          <DeleteRecordButton
+                            what={`team member ${p.name}`}
+                            warning="Their sign-in and profile are removed. Past jobs and payments stay in the records."
+                            endpoint="/api/admin/crew"
+                            body={{ uid: p.uid }}
+                            onError={(message) => setDeleteNotice({ message, ok: false })}
+                            onDeleted={async () => {
+                              await Promise.all([
+                                queryClient.invalidateQueries({ queryKey: ['team-members'] }),
+                                queryClient.invalidateQueries({ queryKey: ['studio-operations'] }),
+                              ]);
+                              setDeleteNotice({ message: `${p.name} was deleted.`, ok: true });
+                            }}
+                          />
                           {(p.role === 'photographer' || p.capabilities?.includes('photographer')) && (
                             <button
                               onClick={() => setCertModal(p)}
